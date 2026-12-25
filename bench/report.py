@@ -55,7 +55,10 @@ def trial_table(ids, output):
                 task=tag,
                 run=run,
                 mode=mode,
-                status="finished" if r else err or "incomplete",
+                status=("length" if r.get("stop") == "length" else "finished")
+                if r
+                else err or "incomplete",
+                stop=r.get("stop"),
                 compactions=compactions,
                 summary_tokens=summary_tokens,
                 seed=trials[0].get("seed") if trials else None,
