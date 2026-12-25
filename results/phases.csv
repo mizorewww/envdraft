@@ -16,3 +16,12 @@ log-summary-date-ranges-longer-p1,ordinary,4,943,3584,8224,4656.36,2945.94
 log-summary-date-ranges-longer-p2,ordinary,8,1286,2973,21280,4776.97,1904.75
 log-summary-date-ranges-stock-p1,ordinary,4,943,3584,8224,4507.26,2873.83
 log-summary-date-ranges-stock-p2,ordinary,8,1286,2973,21280,4695.22,1908.23
+polyglot-c-py-learned-p3,ordinary,54,11865,34400,1109696,34963.66,24497.9
+polyglot-c-py-learned-p3,summary,7,7160,15055,384,26481.39,9780.04
+polyglot-c-py-learned-p3,after_summary,7,1507,155747,9408,4729.59,104613.49
+polyglot-c-py-stock-p3,ordinary,71,12242,17695,1312704,35601.47,15409.9
+polyglot-c-py-width-p3,ordinary,96,16472,13906,1551904,33106.97,12651.26
+regex-log-ar-p3,ordinary,50,10020,20092,679808,118038.72,14711.91
+regex-log-learned-p3,ordinary,33,7159,5505,249760,20071.02,4160.39
+regex-log-stock-p3,ordinary,33,7159,5505,249760,20172.93,4191.9
+regex-log-width-p3,ordinary,66,15720,14332,989088,44326.39,11526.24

@@ -1,0 +1,7 @@
+turn,rep,mode,output_class,tokens,cycles,swaps,overlap,decode_ms,elapsed_ms
+6,0,stock,other_1,583,147,0,0,2890.06,5980.1
+6,0,learned,other_2,806,206,1,2,4051.884,7147.47
+6,1,learned,other_2,806,206,1,2,4046.607,7145.73
+6,1,stock,other_1,583,147,0,0,2868.187,5953.46
+6,2,stock,other_1,583,147,0,0,2829.681,5914.19
+6,2,learned,other_2,806,206,1,2,4039.171,7136.93
