@@ -1,0 +1,28 @@
+{
+  "rows": 1280,
+  "train_eligible": 1886213,
+  "threshold": 5.0,
+  "held_out": {
+    "natural": {
+      "eligible": 68911,
+      "wide": 6789,
+      "sum_extra": 73600,
+      "selected_extra": 29159,
+      "selected_full": 3160
+    },
+    "line_edit": {
+      "eligible": 177747,
+      "wide": 162725,
+      "sum_extra": 1084237,
+      "selected_extra": 1049640,
+      "selected_full": 121663
+    },
+    "shell_copy": {
+      "eligible": 212495,
+      "wide": 209116,
+      "sum_extra": 1676164,
+      "selected_extra": 1671022,
+      "selected_full": 208299
+    }
+  }
+}

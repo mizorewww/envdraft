@@ -6,7 +6,7 @@ import re
 import struct
 from pathlib import Path
 
-MODES = dict(stock=0, ar=1, longer=2, learned=3, neural=4)
+MODES = dict(stock=0, ar=1, longer=2, learned=3, neural=4, width=5, length32=6)
 
 
 def texts(m):

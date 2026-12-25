@@ -186,7 +186,15 @@ def run(task, mode, runid):
         assert all(
             r["id"] in stats
             and stats[r["id"]][0]
-            == ["stock", "ar", "longer", "learned", "neural"].index(mode)
+            == [
+                "stock",
+                "ar",
+                "longer",
+                "learned",
+                "neural",
+                "width",
+                "length32",
+            ].index(mode)
             for r in reqs
         )
         record["native"] = {
@@ -233,7 +241,7 @@ if __name__ == "__main__":
         "--modes",
         nargs="+",
         default=["ar", "stock", "longer", "learned"],
-        choices=["ar", "stock", "longer", "learned", "neural"],
+        choices=["ar", "stock", "longer", "learned", "neural", "width", "length32"],
     )
     p.add_argument("--id", default=secrets.token_hex(4))
     args = p.parse_args()

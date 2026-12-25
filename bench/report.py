@@ -23,6 +23,11 @@ def trial_table(ids, output):
         tag, mode, run = folder.name.rsplit("-", 2)
         result = folder / "result.json"
         r = json.loads(result.read_text()) if result.exists() else {}
+        failure = folder / "failure.json"
+        err = (
+            json.loads(failure.read_text()).get("error") if failure.is_file() else None
+        )
+        compactions = 0
         events = []
         if (folder / "pi.jsonl").exists():
             for line in (folder / "pi.jsonl").read_text().splitlines():
@@ -30,11 +35,13 @@ def trial_table(ids, output):
                     e = json.loads(line)
                 except ValueError:
                     continue
+                if e.get("type") == "compaction_end":
+                    compactions += 1
                 if e.get("type") == "tool_execution_start":
                     events.append(
                         json.dumps([e["toolName"], e["args"]], sort_keys=True)
                     )
-        stats = r.get("timing", {})
+
         cycles = r.get("native", {})
         tokens = sum(i.get("timings", {}).get("predicted_n", 0) for i in trials)
         ms = sum(i.get("timings", {}).get("predicted_ms", 0) for i in trials)
@@ -44,7 +51,8 @@ def trial_table(ids, output):
                 task=tag,
                 run=run,
                 mode=mode,
-                status="finished" if r else "incomplete",
+                status="finished" if r else err or "incomplete",
+                compactions=compactions,
                 seed=trials[0].get("seed") if trials else None,
                 reward=r.get("reward"),
                 passed=r.get("tests", {}).get("passed"),
@@ -56,8 +64,10 @@ def trial_table(ids, output):
                 output_tokens=tokens,
                 decode_ms=round(ms, 2),
                 decode_tps=throughput,
-                prefill_ms=round(stats["prompt_ms"], 2) if stats else None,
-                prep_ms=round(r["prepare_ms"], 2) if r else None,
+                prefill_ms=round(
+                    sum(i.get("timings", {}).get("prompt_ms", 0) for i in trials), 2
+                ),
+                prep_ms=round(sum(i["prepare_ms"] for i in trials), 2),
                 actions_digest=hashlib.sha256(json.dumps(events).encode()).hexdigest(),
                 **{
                     k: cycles.get(k)
@@ -123,6 +133,8 @@ def replay_table(path):
                 decode_tps=round(n * 1000 / sum(r["ms"] for r in a), 2),
                 elapsed_ms=round(sum(r["elapsed"] for r in a), 2),
                 cycles=sum(r["native"][0] for r in a),
+                rows=sum(r["native"][1] for r in a),
+                prep_ms=round(sum(r["prep"] for r in a), 2),
                 switches=sum(r["native"][4] for r in a),
             )
     print(json.dumps(result, indent=2))

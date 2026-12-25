@@ -8,6 +8,8 @@ from pathlib import Path
 
 import httpx
 
+from router.bank import MODES
+
 root = Path(".local")
 
 
@@ -37,6 +39,8 @@ def one(client, request, mode):
         for l in (root / "native.tsv").read_text().splitlines()
         if l.startswith(str(row["id"]) + " ")
     ]
+    if len(native) != 1 or native[0][1] != MODES[mode]:
+        raise RuntimeError("Native mode or telemetry mismatch")
     stats = row["timings"]
     return dict(
         mode=mode,
@@ -57,6 +61,7 @@ def main():
     p.add_argument("--limit", type=int, default=256)
     p.add_argument("--rounds", type=int, default=1)
     p.add_argument("--out", default="replay")
+    p.add_argument("--all-turns", action="store_true")
     args = p.parse_args()
     # Use the first, second and third generation, and last generation; do not pick fast completions.
     inputs = []
@@ -64,7 +69,11 @@ def main():
         trace = requests(tag)
         if not trace:
             raise ValueError(tag)
-        for i in sorted(set([0, 1, 2, len(trace) - 1])):
+        for i in (
+            range(len(trace))
+            if args.all_turns
+            else sorted(set([0, 1, 2, len(trace) - 1]))
+        ):
             if i >= len(trace):
                 continue
             req = json.loads((root / "requests" / f"{trace[i]['id']}.json").read_text())

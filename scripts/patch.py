@@ -1,5 +1,6 @@
 """Apply the adapter only to a clean, pinned checkout. Build from that directory."""
 
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,10 @@ def sub(a, b):
 sub(
     '#include "model/Runtime.hpp"',
     '#include "model/Runtime.hpp"\n#include "model/EnvDraft.hpp"',
+)
+sub(
+    "    if (value.verifyRows == VerifyRows::All) {",
+    '    if (value.verifyRows == VerifyRows::All && !std::getenv("ENVDRAFT_WIDE")) {',
 )
 sub("    LookupIndex lookup;", "    LookupIndex lookup;\n    envdraft::Router router;")
 sub(
@@ -65,7 +70,10 @@ sub(
 sub(
     "  const ops::StepRows step = choice.step;",
     """  const bool singleRow = !impl_->forcedStep && width == 1 && requests[0]->router.mode == envdraft::Router::AR;
-  const ops::StepRows step = singleRow ? StepCosts::forced(width,width,std::nullopt) : choice.step;""",
+  const bool wideCopy = !impl_->forcedStep && !impl_->verifyBudget && !constrained && width==1 &&
+      impl_->mostStepRows >= kDecodeRows && holds[0] >= kDecodeRows && requests[0]->router.wide;
+  const ops::StepRows step = singleRow ? StepCosts::forced(width,width,std::nullopt) :
+      wideCopy ? StepCosts::forced(width,kDecodeRows,std::nullopt) : choice.step;""",
 )
 sub(
     "  for (Impl::DecodeLaneResult &lane : lanes)\n    lane.drafted = drafted;",
@@ -78,8 +86,13 @@ sub(
     """      entry.router.observe(entry.lookupChain, {targetTokens, laneResult.retained-1},laneResult.rows.rows);
       entry.generatedTokens += laneResult.retained;""",
 )
-if p.read_text() not in (before, t):
+# Permit upgrading the exact runtime adapter from commit 106a601.
+v1 = "c6d82c6f8af7757e9d9417782e3cd2967e615f52af00e2083efd9aa917ccf411"
+if (
+    p.read_text() not in (before, t)
+    and hashlib.sha256(p.read_bytes()).hexdigest() != v1
+):
     sys.exit("Refusing to overwrite local Runtime.cpp changes")
 p.write_text(t)
-for name in ("EnvDraft.hpp", "Policy.inc"):
+for name in ("EnvDraft.hpp", "Policy.inc", "Width.hpp", "Width.inc"):
     shutil.copyfile(root / "native" / name, p.parent / name)
