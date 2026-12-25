@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 590" width="1280" height="590" role="img" aria-labelledby="title desc">
+<title id="title">单次异步任务的延迟分解</title>
+<desc id="desc">四次运行均通过六个测试。原版投机解码生成的 token 更多，压缩消耗额外时间。</desc>
+<style>text{font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}</style>
+<rect x="0.00" y="0" width="1280.00" height="590" fill="#F8FAFB"/>
+<text x="43.00" y="48" fill="#102F3A" font-size="34" font-weight="750" text-anchor="start">同一题里，解码更快也可能耗时更长</text>
+<text x="43.00" y="84" fill="#496573" font-size="19" font-weight="500" text-anchor="start">Terminal-Bench 2.0   /   cancel-async-tasks     ·     Qwen4-35B-A3B 4-bit     ·     M3 Max     ·     四次均通过 6 项测试</text>
+<rect x="45.00" y="116" width="17.00" height="17" fill="#116E75"/>
+<text x="71.00" y="131" fill="#102F3A" font-size="18" font-weight="550" text-anchor="start">其余模型推理</text>
+<rect x="323.00" y="116" width="17.00" height="17" fill="#8C589B"/>
+<text x="349.00" y="131" fill="#102F3A" font-size="18" font-weight="550" text-anchor="start">摘要请求</text>
+<rect x="532.00" y="116" width="17.00" height="17" fill="#C36530"/>
+<text x="558.00" y="131" fill="#102F3A" font-size="18" font-weight="550" text-anchor="start">摘要后首轮输入</text>
+<rect x="826.00" y="116" width="17.00" height="17" fill="#8A9FAA"/>
+<text x="852.00" y="131" fill="#102F3A" font-size="18" font-weight="550" text-anchor="start">工具与其余开销</text>
+<rect x="218.00" y="182" width="1.00" height="300" fill="#D6E1E4"/>
+<text x="218.00" y="173" fill="#496573" font-size="16" font-weight="500" text-anchor="middle">0</text>
+<rect x="355.55" y="182" width="1.00" height="300" fill="#D6E1E4"/>
+<text x="355.55" y="173" fill="#496573" font-size="16" font-weight="500" text-anchor="middle">150</text>
+<rect x="493.10" y="182" width="1.00" height="300" fill="#D6E1E4"/>
+<text x="493.10" y="173" fill="#496573" font-size="16" font-weight="500" text-anchor="middle">300</text>
+<rect x="630.65" y="182" width="1.00" height="300" fill="#D6E1E4"/>
+<text x="630.65" y="173" fill="#496573" font-size="16" font-weight="500" text-anchor="middle">450</text>
+<rect x="768.20" y="182" width="1.00" height="300" fill="#D6E1E4"/>
+<text x="768.20" y="173" fill="#496573" font-size="16" font-weight="500" text-anchor="middle">600</text>
+<rect x="905.75" y="182" width="1.00" height="300" fill="#D6E1E4"/>
+<text x="905.75" y="173" fill="#496573" font-size="16" font-weight="500" text-anchor="middle">750</text>
+<rect x="1043.30" y="182" width="1.00" height="300" fill="#D6E1E4"/>
+<text x="1043.30" y="173" fill="#496573" font-size="16" font-weight="500" text-anchor="middle">900</text>
+<text x="43.00" y="173" fill="#496573" font-size="17" font-weight="650" text-anchor="start">耗时（秒）</text>
+<text x="1140.00" y="173" fill="#496573" font-size="17" font-weight="650" text-anchor="middle">解码 token/s</text>
+<text x="43.00" y="221" fill="#102F3A" font-size="21" font-weight="660" text-anchor="start">逐 token</text>
+<text x="43.00" y="244" fill="#496573" font-size="16" font-weight="500" text-anchor="start">9,559 tokens</text>
+<rect x="218.00" y="204" width="121.36" height="38" fill="#116E75"/>
+<text x="278.68" y="230" fill="#FFFFFF" font-size="17" font-weight="640" text-anchor="middle">132.3 s</text>
+<rect x="339.36" y="204" width="0.00" height="38" fill="#8C589B"/>
+<rect x="339.36" y="204" width="0.00" height="38" fill="#C36530"/>
+<rect x="339.36" y="204" width="10.54" height="38" fill="#8A9FAA"/>
+<text x="359.89" y="230" fill="#102F3A" font-size="18" font-weight="700" text-anchor="start">143.83 s</text>
+<text x="1140.00" y="230" fill="#102F3A" font-size="22" font-weight="680" text-anchor="middle">74.3</text>
+<text x="43.00" y="294" fill="#102F3A" font-size="21" font-weight="660" text-anchor="start">原版投机解码</text>
+<text x="43.00" y="317" fill="#496573" font-size="16" font-weight="500" text-anchor="start">74,163 tokens</text>
+<rect x="218.00" y="277" width="253.45" height="38" fill="#116E75"/>
+<text x="344.72" y="303" fill="#FFFFFF" font-size="17" font-weight="640" text-anchor="middle">276.4 s</text>
+<rect x="471.45" y="277" width="162.62" height="38" fill="#8C589B"/>
+<text x="552.76" y="303" fill="#FFFFFF" font-size="17" font-weight="640" text-anchor="middle">177.3 s</text>
+<rect x="634.06" y="277" width="315.09" height="38" fill="#C36530"/>
+<text x="791.61" y="303" fill="#FFFFFF" font-size="17" font-weight="640" text-anchor="middle">343.6 s</text>
+<rect x="949.16" y="277" width="14.50" height="38" fill="#8A9FAA"/>
+<text x="973.66" y="303" fill="#102F3A" font-size="18" font-weight="700" text-anchor="start">813.15 s</text>
+<text x="1140.00" y="303" fill="#102F3A" font-size="22" font-weight="680" text-anchor="middle">184.6</text>
+<text x="43.00" y="367" fill="#102F3A" font-size="21" font-weight="660" text-anchor="start">更长后缀规则</text>
+<text x="43.00" y="390" fill="#496573" font-size="16" font-weight="500" text-anchor="start">19,330 tokens</text>
+<rect x="218.00" y="350" width="96.68" height="38" fill="#116E75"/>
+<rect x="314.68" y="350" width="7.97" height="38" fill="#8C589B"/>
+<rect x="322.65" y="350" width="22.00" height="38" fill="#C36530"/>
+<rect x="344.65" y="350" width="97.82" height="38" fill="#8A9FAA"/>
+<text x="452.47" y="376" fill="#102F3A" font-size="18" font-weight="700" text-anchor="start">244.79 s</text>
+<text x="1140.00" y="376" fill="#102F3A" font-size="22" font-weight="680" text-anchor="middle">180.2</text>
+<text x="43.00" y="440" fill="#102F3A" font-size="21" font-weight="660" text-anchor="start">学习路由</text>
+<text x="43.00" y="463" fill="#496573" font-size="16" font-weight="500" text-anchor="start">12,383 tokens</text>
+<rect x="218.00" y="423" width="60.19" height="38" fill="#116E75"/>
+<rect x="278.19" y="423" width="0.00" height="38" fill="#8C589B"/>
+<rect x="278.19" y="423" width="0.00" height="38" fill="#C36530"/>
+<rect x="278.19" y="423" width="19.51" height="38" fill="#8A9FAA"/>
+<text x="307.70" y="449" fill="#102F3A" font-size="18" font-weight="700" text-anchor="start">86.91 s</text>
+<text x="1140.00" y="449" fill="#102F3A" font-size="22" font-weight="680" text-anchor="middle">199.2</text>
+<rect x="43.00" y="496" width="1186.00" height="1" fill="#CFDDE2"/>
+<text x="43.00" y="530" fill="#102F3A" font-size="20" font-weight="650" text-anchor="start">原版投机解码执行了 22 次压缩。摘要请求与压缩后首轮输入合计 521 秒，占该次运行的 64%。</text>
+<text x="43.00" y="563" fill="#496573" font-size="17" font-weight="500" text-anchor="start">每组仅一次，seed 42。不同策略走出了不同的工具轨迹。色块表示观测到的耗时，不能直接推算改进策略能节省的时间。</text>
+</svg>
