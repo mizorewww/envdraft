@@ -125,3 +125,12 @@ WIDE=1 scripts/serve.sh
 ```
 
 用 `bench.phases` 将完成的实验按 Pi 事件分解为普通生成、生成摘要和摘要之后的第一轮。逐个检查输出长度。如果有重试、取消或日志丢失导致无法一一对齐，脚本停止以免混淆阶段。用 `bench.compare` 从本机 JSONL 生成不带内容的 CSV。其 matched 列要求同一位置各组的输出 token 数，以及可见文本和工具参数拼接后的摘要相等。执行次数较少，不能用来声明稳定提升。
+
+## 检查采样轨迹的第一次分叉
+
+在使用相同 seed 的两条已录制轨迹上，先重建 Qwen4 实际输入并对照每条推理日志的输入长度。随后对首次分叉位置的单条 stock 输入做多次独立冷重放。仅后一步需要正在运行的 all 引擎和以 `--seed 42 --port 18383` 启动的网关。它没有还原之前的缓存或重新运行整题。
+
+```bash
+"$SPLASH/.venv/bin/python" -m bench.first_change cancel-async-tasks-stock-p2 cancel-async-tasks-learned-p2
+.venv/bin/python -m bench.branch cancel-async-tasks-stock-p2 cancel-async-tasks-learned-p2 --output .local/branch-repeat.csv
+```

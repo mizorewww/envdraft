@@ -21,9 +21,9 @@ def requests(tag):
     ]
 
 
-def one(client, request, mode):
+def one(client, request, mode, port=18382):
     tag = "rp-" + secrets.token_hex(6)
-    url = f"http://127.0.0.1:18382/{mode}/{tag}/v1/chat/completions"
+    url = f"http://127.0.0.1:{port}/{mode}/{tag}/v1/chat/completions"
     with client.stream("POST", url, json=request, timeout=180) as resp:
         resp.raise_for_status()
         for _ in resp.iter_bytes():

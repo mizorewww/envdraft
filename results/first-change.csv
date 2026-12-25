@@ -1,0 +1,7 @@
+turn,same_rendered_input,same_settings,same_output_digest_and_length,input_length_left,left_tokens,right_tokens,left_switches,right_switches
+1,1,1,1,1495,56,56,0,0
+2,1,1,1,1578,678,678,0,0
+3,1,1,1,2275,970,970,0,0
+4,1,1,1,3264,1236,1236,0,0
+5,1,1,1,4519,1061,1061,0,0
+6,1,1,0,5599,722,689,0,1

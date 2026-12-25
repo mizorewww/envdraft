@@ -1,7 +1,15 @@
 task,run,mode,status,compactions,summary_tokens,seed,reward,passed,tests,agent_s,requests,tools,repeat,output_tokens,decode_ms,decode_tps,prefill_ms,prep_ms,actions_digest,cycles,rows,hits,expanded,switched,coincident,raw,transformed,compiler
 cancel-async-tasks,p1,ar,finished,0,0,,1,6,6,60.468,16,15,4,4409,52257.13,84.07,2064.26,8.5,d48b38871fb91a501b337f29ece30312eea8b9c5c4698e39d4cac8f0ab44cf56,4393,4393,0,0,0,0,0,0,0
+cancel-async-tasks,p2,ar,finished,0,0,42,1,6,6,143.833,18,17,1,9559,128431.36,74.29,3913.08,10.59,ca4c79925b4b74246a1da01cd6270dea9b66a007121724aef0192a12e792fcaf,9541,9541,0,0,0,0,0,0,0
+cancel-async-tasks,p2,learned,finished,0,0,42,1,6,6,86.914,26,25,2,12383,62046.75,199.16,3596.43,310.42,1e3c67eda7a62d648ff3acd4deba62cd1309f387db9d7e1c46378ad66e88b9cd,3181,25440,756,649,14,63,0,14,0
+cancel-async-tasks,p2,longer,finished,2,1299,42,1,6,6,244.787,34,31,3,19330,107098.34,180.17,31011.72,549.35,bcb7433e52e714ecfc45f97fcc0c6ece274d655c79944aebcf1d6f8605dc38bd,5277,42216,1229,1229,53,188,0,53,0
 cancel-async-tasks,p1,stock,incomplete,0,0,,,,,,59,59,6,13864,50156.86,275.24,5322.09,48.39,7527e7b876c974a2ab4fd89b5798448ead6c74b4ddfdb4178a5b195ea5718451,,,,,,,,,
+cancel-async-tasks,p2,stock,finished,22,32956,42,1,6,6,813.151,84,61,5,74163,401207.96,184.64,396126.25,41.65,66a9a87bb2f30e99c65acccab589ebc7ad6f3dcb9d6db0e0fa3cefcb28f58ac1,16613,132904,0,0,0,0,0,0,0
 log-summary-date-ranges,p1,ar,finished,0,0,,1,2,2,19.705,5,4,0,1037,15598.76,66.16,3547.97,2.66,f7dd71db8a732a16da3963c3c2bcee824e54d0c50f8c604d418d76518089b418,1032,1032,0,0,0,0,0,0,0
+log-summary-date-ranges,p2,ar,finished,0,0,42,1,2,2,53.149,9,8,0,3693,44912.45,82.03,7388.82,3.95,2bf3fe5fef371faaf18545cbaa1a0f08152f0164cf329d65ef9722c1ed69c558,3684,3684,0,0,0,0,0,0,0
 log-summary-date-ranges,p1,learned,finished,0,0,,1,2,2,10.292,4,3,0,943,6079.91,154.44,3764.58,14.02,0a462f310f075a47c0afd86efbff6642b126c8faf76f2a2fed8ecc239a6d894c,170,1360,30,30,0,0,0,0,0
+log-summary-date-ranges,p2,learned,finished,0,0,42,1,2,2,7.112,8,7,0,1286,4730.78,270.15,1911.13,21.8,41d1ede14004e52a22dd09bee44e9705bc77675cb6f3b7da0d0dfdefefe85fdd,239,1912,20,20,0,0,0,0,0
 log-summary-date-ranges,p1,longer,finished,0,0,,1,2,2,8.068,4,3,0,943,4656.36,201.66,2945.94,11.8,0a462f310f075a47c0afd86efbff6642b126c8faf76f2a2fed8ecc239a6d894c,170,1360,30,30,0,0,0,0,0
+log-summary-date-ranges,p2,longer,finished,0,0,42,1,2,2,7.199,8,7,0,1286,4776.97,267.53,1904.75,22.06,41d1ede14004e52a22dd09bee44e9705bc77675cb6f3b7da0d0dfdefefe85fdd,239,1912,20,20,0,0,0,0,0
 log-summary-date-ranges,p1,stock,finished,0,0,,1,2,2,7.791,4,3,0,943,4507.26,208.33,2873.83,1.79,0a462f310f075a47c0afd86efbff6642b126c8faf76f2a2fed8ecc239a6d894c,170,1360,0,0,0,0,0,0,0
+log-summary-date-ranges,p2,stock,finished,0,0,42,1,2,2,7.046,8,7,0,1286,4695.22,272.19,1908.23,3.31,41d1ede14004e52a22dd09bee44e9705bc77675cb6f3b7da0d0dfdefefe85fdd,239,1912,0,0,0,0,0,0,0
