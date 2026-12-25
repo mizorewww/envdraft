@@ -134,3 +134,13 @@ WIDE=1 scripts/serve.sh
 "$SPLASH/.venv/bin/python" -m bench.first_change cancel-async-tasks-stock-p2 cancel-async-tasks-learned-p2
 .venv/bin/python -m bench.branch cancel-async-tasks-stock-p2 cancel-async-tasks-learned-p2 --output .local/branch-repeat.csv
 ```
+
+## 本次重放与受控变换
+
+```bash
+.venv/bin/python -m bench.compare .local/replay1.jsonl --out .local/replay-repeat.csv
+.venv/bin/python -m bench.pairs .local/allw1.jsonl .local/autow1.jsonl --out .local/paired.csv
+.venv/bin/python -m bench.targets --runs 4 --out .local/targets-repeat.csv
+```
+
+pairs 给出 stock 总解码时间除以对照组总解码时间、单请求比值的中位数以及含预填充的总时间比。全部输入都保留，另列输出长度和可见摘要一致的子集。输入由同一个请求对象复制给各组。targets 在第一次重命名示例返回过短的情况下额外提供一次用户指令和完整文件，要求输出所有行。该实验使用人为构造的四份新数据，每个场景交替调换 longer 与 learned 的顺序，分别报告缓存和未缓存的成本。两个场景都用代码检查输出是否满足精确要求。均不执行生成的代码。
