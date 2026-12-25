@@ -1,6 +1,6 @@
 import unittest
 
-from bench.loops import runs
+from bench.loops import block, runs
 
 
 class LoopTests(unittest.TestCase):
@@ -34,3 +34,11 @@ class LoopTests(unittest.TestCase):
             ),
             [0, 0, 0, 0, "", 0],
         )
+
+
+class BlockTests(unittest.TestCase):
+    def test_blocks(self):
+        self.assertEqual(block("XABABABA"), (1, 2, 3, 6))
+        self.assertEqual(block("AABBBBA"), (2, 1, 4, 4))
+        self.assertEqual(block("ABCDE"), (0, 0, 0, 0))
+        self.assertEqual(block("ABCABCABC"), (0, 3, 3, 9))

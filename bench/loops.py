@@ -7,14 +7,33 @@ from itertools import groupby
 from pathlib import Path
 
 
-def runs(events):
+def block(actions):
+    """Longest consecutive complete repetition, smallest period on ties."""
+    start = period = repeats = span = 0
+    for k in range(1, len(actions) // 2 + 1):
+        n = 0
+        for i in range(k, len(actions)):
+            n = n + 1 if actions[i] == actions[i - k] else 0
+            if n >= k and k + n > span and n % k == 0:
+                start, period, repeats, span = i + 1 - (k + n), k, 1 + n // k, k + n
+    return start, period, repeats, span
+
+
+def runs(events, extended=False):
+    turns = []
+    turn = 0
+    tokens = {0: 0}
     calls = {}
     actions = []
     for e in events:
+        if e.get("type") == "message_end" and e["message"]["role"] == "assistant":
+            turn += 1
+            tokens[turn] = e["message"]["usage"]["output"]
         if e.get("type") == "tool_execution_start":
-            calls[e["toolCallId"]] = (e["toolName"], e["args"])
+            calls[e["toolCallId"]] = (e["toolName"], e["args"], turn)
         if e.get("type") == "tool_execution_end":
-            name, args = calls.pop(e["toolCallId"])
+            name, args, idx = calls.pop(e["toolCallId"])
+            turns.append(idx)
             # Preserve the complete result, including errors. A changed observation breaks a run.
             actions.append(
                 (
@@ -24,8 +43,13 @@ def runs(events):
                     ),
                 )
             )
+    extension = []
+    if extended:
+        start, period, repeats, span = block(actions)
+        total = sum(tokens[t] for t in set(turns[start : start + span]))
+        extension = [start + 1 if span else None, period, repeats, span, total]
     if not actions:
-        return [0, 0, 0, 0, "", 0]
+        return [0, 0, 0, 0, "", 0] + extension
     groups = [(key[0], sum(1 for _ in group)) for key, group in groupby(actions)]
     longest = max(groups, key=lambda x: x[1])
     return [
@@ -35,7 +59,7 @@ def runs(events):
         len(actions) - len(groups),
         longest[0] if longest[1] > 1 else "",
         longest[1],
-    ]
+    ] + extension
 
 
 def read_lines(path):
@@ -57,7 +81,7 @@ def main():
     with open(a.out, "w") as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(
-            "trial graded complete_calls distinct_call_result_pairs repeated_runs adjacent_duplicates most_repeated_tool longest_run".split()
+            "trial graded complete_calls distinct_call_result_pairs repeated_runs adjacent_duplicates most_repeated_tool longest_run block_start block_period repeats block_calls block_turn_tokens".split()
         )
         for path in sorted(Path(".local/trials").glob("*/pi.jsonl")):
             tag = path.parent.name
@@ -66,7 +90,7 @@ def main():
                     [
                         tag,
                         int((path.parent / "result.json").is_file()),
-                        *runs(read_lines(path)),
+                        *runs(read_lines(path), extended=True),
                     ]
                 )
 
