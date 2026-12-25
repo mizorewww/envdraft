@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${SPLASH:?set SPLASH to the patched checkout}"
-export ENVDRAFT_BANK="$PWD/.local/request.bin" ENVDRAFT_STATS="$PWD/.local/native.tsv"
+state="${ENVDRAFT_STATE:-$PWD/.local}"
+export ENVDRAFT_BANK="$state/request.bin" ENVDRAFT_STATS="$state/native.tsv"
 if [[ "${WIDE:-0}" == 1 ]]; then export ENVDRAFT_WIDE=1; fi
 exec "$SPLASH/splash" serve --model mlx-community/Qwen4-35B-A3B-4bit \
   --model-dir "$PWD/.local/Qwen4-35B-A3B-4bit" --draft-model "$PWD/.local/Qwen4-35B-A3B-DFlash2" \

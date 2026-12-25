@@ -4,6 +4,7 @@ import asyncio
 import fcntl
 import hashlib
 import json
+import os
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -16,10 +17,10 @@ from tokenizers import Tokenizer
 from router.bank import MODES, publish, views
 from router.compiler import proposals
 
-ROOT = Path(".local")
+ROOT = Path(os.environ.get("ENVDRAFT_STATE", ".local"))
 BASE = "http://127.0.0.1:18381"
 lock = asyncio.Lock()
-tok = Tokenizer.from_file(str(ROOT / "Qwen4-35B-A3B-4bit/tokenizer.json"))
+tok = Tokenizer.from_file(".local/Qwen4-35B-A3B-4bit/tokenizer.json")
 
 
 @asynccontextmanager

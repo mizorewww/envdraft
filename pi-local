@@ -1,0 +1,21 @@
+#!/bin/bash
+# Run stock Pi from the original working directory with only ephemeral model settings.
+set -eu
+export ENVDRAFT_WORKDIR="$PWD"
+cd "$(dirname "$0")"
+export SPLASH="${SPLASH:-/tmp/research/speculative-m3/repos/splash}"
+if [[ ! -x .venv/bin/python || ! -f .local/Qwen4-35B-A3B-4bit/tokenizer.json ]]; then
+    echo "请先按 README 安装本地环境和权重。" >&2
+    exit 1
+fi
+if [[ ! -e "$SPLASH" ]]; then
+    rev=9b9c018a3c98277a1c245917b24a96858ec18f5a
+    git clone --depth 1 https://github.com/incoai/splash "$SPLASH"
+    git -C "$SPLASH" fetch --depth 1 origin "$rev"
+    git -C "$SPLASH" checkout --detach FETCH_HEAD
+fi
+if [[ ! -x "$SPLASH/build/splash" || ! -x "$SPLASH/.venv/bin/python" || ! -f "$SPLASH/runtime/model/Width.inc" ]]; then
+    .venv/bin/python scripts/patch.py "$SPLASH"
+    make -C "$SPLASH" -j4 all install-environment
+fi
+exec .venv/bin/python -m router.localpi "$@"

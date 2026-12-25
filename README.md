@@ -2,6 +2,17 @@
 
 在 Mac 上让 Qwen4 写代码时，历史工具输出、已经读到的文件和 TypeScript 能否提供比现成 DFlash2 + prompt lookup 更好的草稿？这个仓库记录实际运行、失败和可复现对照。先看 [实验记录](RESULTS.md) 和 [逐任务数据](results/terminal.csv)。
 
+## 本机直接使用
+
+已安装下面的依赖和模型后，可以从任意工作目录启动本机的 Pi。当前工作目录是工具操作的位置，按实际需要选择。默认走 stock，输出贪心，关闭 thinking。交互式调用启用原版工具，调试时可以传 `--no-tools`。可通过 `ENVDRAFT_MODE` 切换策略，`ENVDRAFT_SEED=42` 启用采样。临时配置与本地模型进程随 Pi 退出回收，不改变已有 Pi 配置。单机独占端口 18381 和 18382。此入口不开启基准的原始请求录制。
+
+```bash
+~/Developer/envdraft/pi-local
+ENVDRAFT_MODE=width ~/Developer/envdraft/pi-local --no-tools -p '只回答 2+3 的结果'
+```
+
+当默认的临时 Splash 检出已被系统清理，启动器会重新获取固定源码并编译。初次运行还需完整安装说明中的本机环境与模型。当前实现只适合串行本地实验。
+
 ## 这一版在学什么
 
 每一轮，Splash 已经有一条来自当前前缀的复制候选。另一个索引只收当前请求中已经可见的消息，保存原文、JSON 转义、去缩进、heredoc 正文和可推导的 TypeScript 变换。使用 Pi 的 read 结果和已经出现的单处 edit 映射，在内存 TypeScript Language Service 中寻找符号引用。它不读取用户目录，不运行模型生成的代码。没有完整依赖图时语义候选可能错误。所有替换均走原生验证器。
@@ -122,6 +133,8 @@ WIDE=1 scripts/serve.sh
 .venv/bin/python bench/report.py --ids p1 p2 p3
 .venv/bin/python -m bench.actions --ids p1 p2 p3
 .venv/bin/python -m bench.phases --ids p1 p2 p3
+.venv/bin/python -m bench.loops --ids p1 p2 p3
+.venv/bin/python scripts/plot.py
 ```
 
 用 `bench.phases` 将完成的实验按 Pi 事件分解为普通生成、生成摘要和摘要之后的第一轮。逐个检查输出长度。如果有重试、取消或日志丢失导致无法一一对齐，脚本停止以免混淆阶段。用 `bench.compare` 从本机 JSONL 生成不带内容的 CSV。其 matched 列要求同一位置各组的输出 token 数，以及可见文本和工具参数拼接后的摘要相等。执行次数较少，不能用来声明稳定提升。
@@ -144,3 +157,6 @@ WIDE=1 scripts/serve.sh
 ```
 
 pairs 给出 stock 总解码时间除以对照组总解码时间、单请求比值的中位数以及含预填充的总时间比。全部输入都保留，另列输出长度和可见摘要一致的子集。输入由同一个请求对象复制给各组。targets 在第一次重命名示例返回过短的情况下额外提供一次用户指令和完整文件，要求输出所有行。该实验使用人为构造的四份新数据，每个场景交替调换 longer 与 learned 的顺序，分别报告缓存和未缓存的成本。两个场景都用代码检查输出是否满足精确要求。均不执行生成的代码。
+
+
+`bench.loops` 只比较已完成工具调用的名称、参数、完整返回对象和错误标记。它寻找连续重复的整段操作，报告最长的完整重复区间，长度相同时取周期较短的那一个。block_turn_tokens 是这些操作所在的助手回合输出量，包含说明和首次执行。内容相同的写入仍可能有文件副作用，重复读取也可能用于轮询，因此这个计数不能证明可以安全跳过动作。代码只记录观察，不干预 Pi。

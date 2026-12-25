@@ -37,7 +37,7 @@ def engine(profile, log):
                 time.sleep(1)
             else:
                 raise TimeoutError(str(log))
-            print(profile, "ready", flush=True)
+            print(profile, "ready", file=sys.stderr, flush=True)
             yield
         finally:
             if proc.poll() is None:
