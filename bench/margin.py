@@ -20,7 +20,7 @@ from router.bank import publish, views
 from router.compiler import proposals
 
 ROOT = Path(".local")
-LABELS = "positions stock longer learned oracle better worse switches extra_raw extra_transformed extra_compiler".split()
+LABELS = "positions stock longer learned oracle better worse switches extra_raw extra_transformed extra_compiler full15 past7 length32_wide length32_extra predicted_wide predicted_extra".split()
 
 
 def render(tok, ms, tools, add):
@@ -111,7 +111,7 @@ def main():
                     stats = list(map(int, raw.split()))
                     assert len(stats) == len(LABELS) and stats[0] == len(y) - 1
                     assert max(stats[1:4]) <= stats[4] and stats[4] - stats[1] == sum(
-                        stats[8:]
+                        stats[8:11]
                     )
                     out.writerow([tag, i, name, cap, *stats])
             print(

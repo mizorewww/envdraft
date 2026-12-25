@@ -28,6 +28,7 @@ def trial_table(ids, output):
             json.loads(failure.read_text()).get("error") if failure.is_file() else None
         )
         compactions = 0
+        summary_tokens = 0
         events = []
         if (folder / "pi.jsonl").exists():
             for line in (folder / "pi.jsonl").read_text().splitlines():
@@ -37,6 +38,9 @@ def trial_table(ids, output):
                     continue
                 if e.get("type") == "compaction_end":
                     compactions += 1
+                    summary_tokens += ((e.get("result") or {}).get("usage") or {}).get(
+                        "output", 0
+                    )
                 if e.get("type") == "tool_execution_start":
                     events.append(
                         json.dumps([e["toolName"], e["args"]], sort_keys=True)
@@ -53,6 +57,7 @@ def trial_table(ids, output):
                 mode=mode,
                 status="finished" if r else err or "incomplete",
                 compactions=compactions,
+                summary_tokens=summary_tokens,
                 seed=trials[0].get("seed") if trials else None,
                 reward=r.get("reward"),
                 passed=r.get("tests", {}).get("passed"),

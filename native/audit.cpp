@@ -31,12 +31,31 @@ int main() {
   size_t base = 0, oracle = 0, rule = 0, policy = 0, better = 0, worse = 0,
          switches = 0;
   std::array<size_t, 4> benefit{};
+  size_t full = 0, anyExtra = 0, ruleWide = 0, ruleTokens = 0, learnWide = 0,
+         learnTokens = 0;
   for (unsigned j = 0; j + 1 < m; ++j) {
     index.append(answer.subspan(j, 1));
     Tokens actual = answer.subspan(j + 1);
     Tokens chain = index.proposals(cap);
     auto len = index.match().length;
     size_t x = lcp(chain, actual);
+    if (cap == 15) {
+      const size_t extra = x > 7 ? x - 7 : 0;
+      full += x == 15;
+      anyExtra += extra > 0;
+      router.mode = envdraft::Router::Length32;
+      router.choose(index.tokens(), j, cap, chain, len);
+      if (router.wide) {
+        ++ruleWide;
+        ruleTokens += extra;
+      }
+      router.mode = envdraft::Router::Width;
+      router.choose(index.tokens(), j, cap, chain, len);
+      if (router.wide) {
+        ++learnWide;
+        learnTokens += extra;
+      }
+    }
     // Force the bank's longest candidate by comparing against no incumbent.
     Tokens extra;
     uint32_t length = 0;
@@ -61,5 +80,7 @@ int main() {
   }
   std::cout << m - 1 << ' ' << base << ' ' << rule << ' ' << policy << ' '
             << oracle << ' ' << better << ' ' << worse << ' ' << switches << ' '
-            << benefit[1] << ' ' << benefit[2] << ' ' << benefit[3] << '\n';
+            << benefit[1] << ' ' << benefit[2] << ' ' << benefit[3] << ' '
+            << full << ' ' << anyExtra << ' ' << ruleWide << ' ' << ruleTokens
+            << ' ' << learnWide << ' ' << learnTokens << '\n';
 }

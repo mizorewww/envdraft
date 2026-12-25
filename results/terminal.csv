@@ -1,0 +1,7 @@
+task,run,mode,status,compactions,summary_tokens,seed,reward,passed,tests,agent_s,requests,tools,repeat,output_tokens,decode_ms,decode_tps,prefill_ms,prep_ms,actions_digest,cycles,rows,hits,expanded,switched,coincident,raw,transformed,compiler
+cancel-async-tasks,p1,ar,finished,0,0,,1,6,6,60.468,16,15,4,4409,52257.13,84.07,2064.26,8.5,d48b38871fb91a501b337f29ece30312eea8b9c5c4698e39d4cac8f0ab44cf56,4393,4393,0,0,0,0,0,0,0
+cancel-async-tasks,p1,stock,incomplete,0,0,,,,,,59,59,6,13864,50156.86,275.24,5322.09,48.39,7527e7b876c974a2ab4fd89b5798448ead6c74b4ddfdb4178a5b195ea5718451,,,,,,,,,
+log-summary-date-ranges,p1,ar,finished,0,0,,1,2,2,19.705,5,4,0,1037,15598.76,66.16,3547.97,2.66,f7dd71db8a732a16da3963c3c2bcee824e54d0c50f8c604d418d76518089b418,1032,1032,0,0,0,0,0,0,0
+log-summary-date-ranges,p1,learned,finished,0,0,,1,2,2,10.292,4,3,0,943,6079.91,154.44,3764.58,14.02,0a462f310f075a47c0afd86efbff6642b126c8faf76f2a2fed8ecc239a6d894c,170,1360,30,30,0,0,0,0,0
+log-summary-date-ranges,p1,longer,finished,0,0,,1,2,2,8.068,4,3,0,943,4656.36,201.66,2945.94,11.8,0a462f310f075a47c0afd86efbff6642b126c8faf76f2a2fed8ecc239a6d894c,170,1360,30,30,0,0,0,0,0
+log-summary-date-ranges,p1,stock,finished,0,0,,1,2,2,7.791,4,3,0,943,4507.26,208.33,2873.83,1.79,0a462f310f075a47c0afd86efbff6642b126c8faf76f2a2fed8ecc239a6d894c,170,1360,0,0,0,0,0,0,0
