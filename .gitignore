@@ -1,0 +1,14 @@
+.local/
+.gpuhub/
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+node_modules/
+.env*
+jobs/
+*.safetensors
+*.gguf
+*.parquet
+*.jsonl
+.DS_Store
