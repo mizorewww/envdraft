@@ -29,18 +29,18 @@ int main(int argc, char **argv) {
   }
 
   const uint32_t orders[] = {1, 2, 3, 4, 2, 2, 2, 2, 2, 1,
-                             1, 1, 1, 1, 1, 2, 2, 2, 1};
-  for (unsigned m = 11; m <= 29; ++m) {
+                             1, 1, 1, 1, 1, 2, 2, 2, 2, 1};
+  for (unsigned m = 11; m <= 30; ++m) {
     uint32_t data[] = {0x454e5631, 418, m, 0};
     std::ofstream(argv[1], std::ios::binary).write((char *)data, sizeof(data));
     envdraft::Router r;
     r.load(100);
-    assert(r.mode == (m == 29 ? 0 : m));
+    assert(r.mode == (m == 30 ? 0 : m));
     assert(r.expertOrder() == orders[m - 11]);
-    assert(r.integrated() == ((m >= 21 && m <= 26) || m == 28));
+    assert(r.integrated() == ((m >= 21 && m <= 26) || m == 28 || m == 29));
     assert(r.sustained() == (m == 18 || m == 19 || m == 27));
     envdraft::Scope active(true, r.expertOrder(), r.directCoefficients());
-    assert(envdraft::expert.turbo == (m == 27 || m == 28));
+    assert(envdraft::expert.turbo == (m == 27 || m == 28 || m == 29));
     assert(envdraft::expert.active);
     {
       envdraft::Scope off(false, 1);
@@ -49,6 +49,36 @@ int main(int argc, char **argv) {
     assert(envdraft::expert.active && envdraft::expert.order == orders[m - 11]);
   }
   assert(!envdraft::expert.active && !envdraft::expert.turbo);
+  {
+    envdraft::Router r;
+    r.mode = envdraft::Router::ToolWide;
+    std::vector<uint32_t> read(34, 32), shell(34, 41), old(15, 58);
+    for (unsigned i = 1; i < shell.size(); ++i)
+      shell[i] = 100 + i;
+    read[0] = shell[0] = 248058;
+    r.tournament.add(12, read);
+    r.tournament.add(7, shell);
+    uint32_t length = 0;
+    envdraft::Tokens chain;
+    r.choose(envdraft::Tokens(read).first(1), 0, 15, chain, length);
+    assert(r.selected == 12 && chain.size() == 15 && r.hostChain());
+    assert(r.canExpand(false, false) && !r.canExpand(true, false) &&
+           !r.canExpand(false, true));
+    r.observe(chain, chain.first(1), 16);
+    assert(!r.wide && !r.selected && !r.fullCopies);
+    r.tournament.state[0] = 2;
+    chain = old;
+    r.choose(envdraft::Tokens(shell).first(1), 0, 15, chain, length);
+    assert(r.wide && r.selected == 7 && chain[0] == 101);
+    r.observe(chain, chain, 16);
+    assert(r.fullCopies == 1);
+    chain = {};
+    length = 0;
+    r.choose(envdraft::Tokens(shell).first(17), 16, 7, chain, length);
+    assert(!r.wide && chain.size() == 7);
+    r.observe(chain, chain, 8);
+    assert(!r.wide && r.follow.empty());
+  }
 
   {
     uint32_t data[] = {0x454e5631, 193, 20, UINT32_MAX, 3,  7, 5,

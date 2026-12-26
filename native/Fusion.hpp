@@ -139,6 +139,41 @@ struct Tournament {
     }
     return chosen;
   }
+  // IDs match router.fusion.SOURCES. The learned tournament normally
+  // ignores ties on the first seven tokens. For a 16-row host step we
+  // also need to decide who supplies the continuation after that tie.
+  static constexpr unsigned patch = 4, python = 5, shell = 7, read = 12;
+  unsigned toolOffer(unsigned chosen, unsigned generated, unsigned anchor,
+                     Tokens stock, unsigned nativeLength) const {
+    const auto last = state[0], calls = state[1];
+    if (!generated && anchor == 248058) {
+      // Observation -> check -> repair -> recheck. A tool provider can
+      // only win here if its actual proposal can fill an entire block.
+      if (!last && offers[read].rest.size() >= 15)
+        return read;
+      if (last >= 2 && last <= 4 && offers[shell].rest.size() >= 15)
+        return shell;
+      if (last == 1 && calls <= 3 && offers[python].rest.size() >= 15)
+        return python;
+      return chosen;
+    }
+    for (unsigned k : {read, shell, python, patch}) {
+      const auto &o = offers[k];
+      if (o.length < 12 || o.rest.size() < 7 ||
+          (chosen && o.length <= offers[chosen].length))
+        continue;
+      if (o.length >= nativeLength || k == read || (k == shell && last == 2) ||
+          common(stock, o.rest) >= 7)
+        chosen = k;
+    }
+    return chosen;
+  }
+
+  static bool canFill(unsigned kind, unsigned generated, unsigned length) {
+    return length >= 8 || kind == read || kind == shell ||
+           (kind == python && (!generated || length >= 5));
+  }
+
   // Track even losing providers, but only update from tokens actually
   // committed beyond the anchor. A truncated step gives partial evidence.
   void observe(Tokens committed, unsigned rows) {

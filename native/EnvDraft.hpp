@@ -67,7 +67,8 @@ public:
     Shared = 25,
     Stack = 26,
     Turbo = 27,
-    FusionFast = 28
+    FusionFast = 28,
+    ToolWide = 29
   };
   // The gateway atomically exchanges the pending header for a complete
   // token bank. Never block decode on a producer or consume another request.
@@ -79,18 +80,19 @@ public:
   Tokens follow;
   uint32_t skips = 0;
   bool integrated() const {
-    return (mode >= Fusion && mode <= Stack) || mode == FusionFast;
+    return (mode >= Fusion && mode <= Stack) || mode == FusionFast ||
+           mode == ToolWide;
   }
   bool directCoefficients() const {
-    return mode == Turbo || mode == FusionFast;
+    return mode == Turbo || mode == FusionFast || mode == ToolWide;
   }
   bool sustained() const {
     return mode == Sustain || mode == Reuse || mode == Turbo;
   }
   uint32_t expertOrder() const {
-    if (mode == FusionFast || mode == Stack || mode == Heavy ||
-        mode == WidthHeavy || mode == Direct || mode == DirectWide ||
-        sustained())
+    if (mode == ToolWide || mode == FusionFast || mode == Stack ||
+        mode == Heavy || mode == WidthHeavy || mode == Direct ||
+        mode == DirectWide || sustained())
       return 2;
     if (mode == Light)
       return 3;
@@ -99,7 +101,8 @@ public:
     return 1;
   }
   bool hostChain() const {
-    return mode == Fast || mode == Guarded || mode == Hybrid || sustained() ||
+    return mode == ToolWide || mode == Fast || mode == Guarded ||
+           mode == Hybrid || sustained() ||
            (mode == Swe && selected && sweHost);
   }
   bool canExpand(bool sampled, bool forced) const {
@@ -163,7 +166,7 @@ public:
     serial = incoming;
     mode = route;
     const bool pending = (mode == Swe || integrated()) && n == UINT32_MAX;
-    if (!in || (n > 128 && !pending) || mode > FusionFast ||
+    if (!in || (n > 128 && !pending) || mode > ToolWide ||
         vocab >= (1u << 21)) {
       mode = Stock;
       return;
@@ -252,18 +255,28 @@ public:
     }
     if (integrated()) {
       follow = {};
+      if (mode == ToolWide)
+        wide = chain.size() == 15 && length >= 8;
       if (!cap || !tournament.find(hist.last(
                       std::min<size_t>(hist.size(), size_t(generated) + 1))))
         return;
       ++hits;
-      const auto k = tournament.pick(generated, chain, length, mode == Pool,
-                                     mode == Static);
+      auto k = tournament.pick(generated, chain, length, mode == Pool,
+                               mode == Static);
+      if (mode == ToolWide) {
+        wide = chain.size() == 15 &&
+               (length >= 24 || (length >= 12 && fullCopies));
+        k = tournament.toolOffer(k, generated, hist.back(), chain, length);
+      }
       if (!k)
         return;
       const auto &o = tournament.offers[k];
       follow = o.rest;
       chain = follow.first(std::min<size_t>(cap, follow.size()));
       length = std::max(3u, o.length);
+      if (mode == ToolWide)
+        wide =
+            chain.size() == 15 && Tournament::canFill(k, generated, o.length);
       selected = k;
       ++counts[k];
       ++switched;

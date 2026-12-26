@@ -96,7 +96,9 @@ sub(
     const auto reach = 2 * step.rows - 1;
     // Keep the neural tail near the end of a short match. After a miss,
     // the ordinary Run path rebuilds any draft that did not run ahead.
-    ahead = requests[0]->lookup.proposals(reach).size() < reach;
+    const auto &router = requests[0]->router;
+    ahead = router.mode == envdraft::Router::ToolWide && router.selected
+        ? router.follow.size() < reach : requests[0]->lookup.proposals(reach).size() < reach;
   }
   if (width == 1 && requests[0]->router.mode == envdraft::Router::Tail &&
       !impl_->forcedStep && !impl_->verifyBudget && !constrained && !proposals[0].forced &&
@@ -279,6 +281,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "1d4cc4432500bc48d0e5f4cce0c6d9a62650e3b6c6e38b1ab8c3703f2f1f9af0",
     "03f3bd067fce6a61356a8c039e52cabfba3cf01a9b730db5f2270b4bf3d86385",
     "4f5358954cfa729053f1db132a7930c4224e6e605a39ecaadaffbc306cbd3724",
     "446aef812e8c605b7313072c22abf54f70f634f317825859dbc1a659ed2b5766",
