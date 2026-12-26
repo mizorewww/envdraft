@@ -15,7 +15,7 @@ from tuning.live import gateway
 from tuning.projects import PROJECTS
 
 
-def run(project, state, tag, *, regressions=False):
+def fixture(project, *, regressions=False):
     prompt = (
         f"Fix the implementation in core.py in this directory. {project.issue} "
         "Reproduce the issue with python check.py, inspect the source and fix it. "
@@ -36,6 +36,11 @@ def run(project, state, tag, *, regressions=False):
         "core.py": project.code,
         "check.py": "from core import *\n" + project.visible + "\n",
     }
+    return files, prompt, test
+
+
+def run(project, state, tag, *, regressions=False):
+    files, prompt, test = fixture(project, regressions=regressions)
     return run_files(
         state / project.key,
         dict(task=project.key, split=project.split, tag=tag),
