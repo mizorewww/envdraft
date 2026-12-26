@@ -55,6 +55,13 @@ class FullTurnTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_report()
 
+    def test_truncated_turn_is_reported_and_fails_the_gate(self):
+        self.rows[-1]["audit"]["finish"] = "length"
+        passed, rows = self.run_report()
+        self.assertFalse(passed)
+        self.assertEqual(len(rows), len(self.rows))
+        self.assertEqual(rows[-1][-2], "length")
+
     def test_cache_or_audit_mismatch(self):
         for attr, value in (("cached", 64), ("count", 1)):
             with self.subTest(attr=attr):

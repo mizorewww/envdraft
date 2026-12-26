@@ -105,7 +105,9 @@ def summarize(rows, route, writer):
         len(CASES),
     )
     print("finish reasons", dict(Counter(r["audit"]["finish"] for r in rows)))
-    return min(scores) > 300
+    return min(scores) > 300 and all(
+        r["audit"]["finish"] in {"stop", "tool_calls"} for r in rows
+    )
 
 
 def run_round(rep, state, route, suite, log):
@@ -187,7 +189,9 @@ def main():
             ]
         )
         passed = summarize(rows, args.mode, writer)
-    print("all three runs above 300 tok/s", passed)
+    print("three complete runs above 300 tok/s", passed)
+    if not passed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
