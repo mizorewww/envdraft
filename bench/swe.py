@@ -192,7 +192,18 @@ def check(key, text, expected, calls=None):
     return text.rstrip("\n") == expected.rstrip("\n")
 
 
-def request(client, state, case, body, expected, route, combo="all", *, audit_row=None):
+def request(
+    client,
+    state,
+    case,
+    body,
+    expected,
+    route,
+    combo="all",
+    *,
+    audit_row=None,
+    limit=None,
+):
     tag = "route-" + secrets.token_hex(6)
     mode = route if route in MODES else "swe"
     opts = dict(features=True)
@@ -209,7 +220,9 @@ def request(client, state, case, body, expected, route, combo="all", *, audit_ro
         json=dict(
             body,
             stream=False,
-            max_tokens=192 if case.startswith("pi-") else 512,
+            max_tokens=limit
+            if limit is not None
+            else (192 if case.startswith("pi-") else 512),
             _swe=opts,
         ),
     )
@@ -237,6 +250,8 @@ def request(client, state, case, body, expected, route, combo="all", *, audit_ro
         audit_row.update(
             count=len(ids.split()), cached=timing["cache_n"], prompt=timing["prompt_n"]
         )
+        if limit is not None:
+            audit_row["finish"] = out["choices"][0]["finish_reason"]
     decision = r.get("route", {})
     return dict(
         case=case,
