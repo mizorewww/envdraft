@@ -5,7 +5,7 @@ from unittest.mock import mock_open, patch
 
 import numpy as np
 
-from bench.prose import Replay, count, examples, targets
+from bench.prose import TOOL_CALL, Replay, count, examples, targets
 from tests.test_direct import fixture
 
 
@@ -17,6 +17,20 @@ class ProseTests(unittest.TestCase):
         ):
             self.assertEqual(list(examples([Path("empty")])), [])
             f.assert_not_called()
+
+    def test_sample_split_uses_only_first_token(self):
+        state = replace(fixture(), offset=1)
+        with (
+            patch.object(Path, "read_text", return_value='{"split":"dev","serial":11}'),
+            patch.object(
+                Path, "open", mock_open(read_data=TOOL_CALL.to_bytes(4, "little"))
+            ),
+            patch("bench.prose.steps", return_value=[state]),
+        ):
+            self.assertEqual(list(examples([Path("fake")])), [])
+            self.assertEqual(
+                list(examples([Path("fake")], tools=True)), [("dev", state)]
+            )
 
     def test_tree_has_no_label_input(self):
         s = fixture()

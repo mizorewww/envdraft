@@ -17,14 +17,14 @@ INTERCEPT = np.array([0, -0.35, -0.8, -0.75, -0.75, -0.85, -0.45])
 TOOL_CALL = 248058
 
 
-def examples(roots):
+def examples(roots, *, tools=False):
     for path in roots:
         for line in path.with_suffix(".jsonl").read_text().splitlines():
             m = json.loads(line)
             if m["split"] not in ("train", "dev"):
                 continue
             with (path / f"{m['serial']}.ids").open("rb") as f:
-                if struct.unpack("<I", f.read(4))[0] == TOOL_CALL:
+                if (struct.unpack("<I", f.read(4))[0] == TOOL_CALL) != tools:
                     continue
             for s in steps(path, m):
                 # Only the unforced, neural-only tree can be replayed here.
@@ -130,4 +130,8 @@ def fit(data):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", nargs="+", type=Path)
-    print(json.dumps(fit(list(examples(parser.parse_args().roots))), indent=2))
+    parser.add_argument(
+        "--tools", action="store_true", help="calibrate inside tool calls"
+    )
+    args = parser.parse_args()
+    print(json.dumps(fit(list(examples(args.roots, tools=args.tools))), indent=2))
