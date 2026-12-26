@@ -1,4 +1,7 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from bench import commit_jobs
@@ -7,6 +10,48 @@ from bench.swe300_live import TASKS, maintenance, report, schedule, summarize
 
 
 class LiveSweepTests(unittest.TestCase):
+    def test_checked_command_totals(self):
+        from bench.swe300_live import command_totals
+
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            row = {
+                "timeout": False,
+                "mode": "toolwide",
+                "requests": 1,
+                "cycles": 3,
+                "verify_rows": 32,
+                "tokens": 16,
+                "decode_ms": 73.5,
+            }
+            req = {
+                "tag": "ok",
+                "id": 46,
+                "status": 200,
+                "mode": "toolwide",
+                "timings": {"predicted_n": 16, "predicted_ms": 73.5},
+                "command_ms": [2, 3, 71.5, 72.8, 64.5, 4.0, 3.0, 3],
+            }
+            (root / "native.tsv").write_text("46 29 3 32\n")
+            path = root / "requests.jsonl"
+            path.write_text(json.dumps(req))
+            result = command_totals(root, "ok", row)
+            self.assertEqual(result["target_ms"], 64.5)
+            self.assertEqual(result["ahead_steps"], 3)
+            self.assertNotIn("id", result)
+            with self.assertRaises(ValueError):
+                command_totals(root, "bad-tag", row)
+            req["command_ms"][-1] = 2
+            path.write_text(json.dumps(req))
+            with self.assertRaises(ValueError):
+                command_totals(root, "ok", row)
+            self.assertTrue(
+                all(
+                    x is None
+                    for x in command_totals(root, "ok", {"timeout": True}).values()
+                )
+            )
+
     def setUp(self):
         self.rows = [
             {

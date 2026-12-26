@@ -2,6 +2,8 @@
 
 import argparse
 import csv
+import json
+import math
 import os
 import tempfile
 from pathlib import Path
@@ -35,6 +37,69 @@ COLUMNS = [
     "cache_n",
     "agent_s",
 ]
+
+
+STAGES = [
+    "draft_steps",
+    "ahead_steps",
+    "gpu_ms",
+    "wall_ms",
+    "target_ms",
+    "draft_ms",
+    "tail_ms",
+]
+
+
+def command_totals(state, tag, row):
+    """Reduce audited per-request counters without publishing prompts or digests."""
+    if row["timeout"]:
+        return dict.fromkeys(STAGES)
+    stats = {}
+    for line in (state / "native.tsv").read_text().splitlines():
+        serial, route, cycles, rows, *_ = map(int, line.split())
+        if serial in stats:
+            raise ValueError("duplicate audit serial")
+        stats[serial] = route, cycles, rows
+    totals = [0.0] * len(STAGES)
+    seen = set()
+    steps = tokens = verified = 0
+    decode = 0.0
+    for line in (state / "requests.jsonl").read_text().splitlines():
+        req = json.loads(line)
+        if req["tag"] != tag:
+            continue
+        serial = req["id"]
+        if serial not in stats or serial in seen or req["status"] != 200:
+            raise ValueError("invalid audit serial or status")
+        route, cycles, rows = stats[serial]
+        values = req["command_ms"]
+        if (
+            req["mode"] != row["mode"]
+            or route != MODES[row["mode"]]
+            or len(values) != len(STAGES) + 1
+            or cycles != values[-1]
+            or any(not math.isfinite(v) or v < 0 for v in values)
+            or any(int(v) != v or v > cycles for v in values[:2])
+        ):
+            raise ValueError("inconsistent command timings")
+        seen.add(serial)
+        steps += cycles
+        verified += rows
+        tokens += req["timings"]["predicted_n"]
+        decode += req["timings"]["predicted_ms"]
+        for i, value in enumerate(values[:-1]):
+            totals[i] += value
+    if (len(seen), steps, verified, tokens) != (
+        row["requests"],
+        row["cycles"],
+        row["verify_rows"],
+        row["tokens"],
+    ) or not math.isclose(decode, row["decode_ms"], abs_tol=0.001):
+        raise ValueError("incomplete command timings")
+    return {
+        k: int(totals[i]) if i < 2 else round(totals[i], 3)
+        for i, k in enumerate(STAGES)
+    }
 
 
 def maintenance():
@@ -75,6 +140,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--save", type=Path, required=True)
     parser.add_argument("--repo", action="store_true", help="run EnvDraft commit tasks")
+    parser.add_argument(
+        "--costs", action="store_true", help="include Metal command timing totals"
+    )
     parser.add_argument("--mode", choices=MODES, default="toolwide")
     parser.add_argument("--draft", type=Path, default=root / "Qwen4-35B-A3B-DFlash2-v5")
     args = parser.parse_args()
@@ -84,7 +152,8 @@ def main():
     print("draft", args.draft.name, "mode", args.mode, flush=True)
     tasks = dict(jobs()) if args.repo else maintenance()
     with args.save.open("x", newline="") as out:
-        writer = csv.DictWriter(out, fieldnames=COLUMNS, lineterminator="\n")
+        fields = COLUMNS + (STAGES if args.costs else [])
+        writer = csv.DictWriter(out, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
         for rep, names in enumerate(schedule(tasks)):
             for port in (18381, 18382):
@@ -111,7 +180,10 @@ def main():
                                 tasks[name],
                             )
                             rows.append(row)
-                            writer.writerow(report(row))
+                            public = report(row)
+                            if args.costs:
+                                public.update(command_totals(state, tag, row))
+                            writer.writerow(public)
                             out.flush()
                             print(
                                 rep,
