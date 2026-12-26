@@ -72,7 +72,7 @@ sub(
     """      tree.calibration = {acceptance.slope, acceptance.intercepts};
       // The first committed token distinguishes free text from Qwen tool XML.
       // Reweight draft branches only. The target sampler is unchanged.
-      if (entry.router.mode == envdraft::Router::ToolWide && lanes == 1 &&
+      if (entry.router.toolsEnabled() && lanes == 1 &&
           !verifyBudget && !policy.samples() && !proposals[lane].forced &&
           entry.constraint == ConstraintMode::None && entry.generatedTokens &&
           entry.generatedTokens <= entry.tokens.size() &&
@@ -111,7 +111,7 @@ sub(
     // Keep the neural tail near the end of a short match. After a miss,
     // the ordinary Run path rebuilds any draft that did not run ahead.
     const auto &router = requests[0]->router;
-    ahead = router.mode == envdraft::Router::ToolWide && router.selected
+    ahead = router.toolsEnabled() && router.selected
         ? router.follow.size() < reach : requests[0]->lookup.proposals(reach).size() < reach;
   }
   if (width == 1 && !impl_->forcedStep && !impl_->verifyBudget && !constrained &&
@@ -299,6 +299,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "1a949d04f18152a3e2df7a9490c1efacd83944848476ea75edbfc68ccc5ef68e",
     "666bb78eae6282884b33032f06a881101344482b926d235d9839f498e8c16d6c",
     "a5072810e9c80cb28ce45bed865696dc1ffe39d8a285bdb34e17180d8fbc5836",
     "1d4cc4432500bc48d0e5f4cce0c6d9a62650e3b6c6e38b1ab8c3703f2f1f9af0",
@@ -317,6 +318,7 @@ if p.read_text() != t:
     p.write_text(t)
 for name in (
     "Budget.hpp",
+    "Budget.inc",
     "Expert.hpp",
     "EnvDraft.hpp",
     "Fusion.hpp",

@@ -1,0 +1,43 @@
+{
+  "extra_ms": 8.0,
+  "price": 2.4,
+  "total": 1156,
+  "train": {
+    "eligible": 1059,
+    "changed": 79,
+    "toolwide": {
+      "wide": 545,
+      "extra_tokens": 2393,
+      "net": 1085.0
+    },
+    "tree": {
+      "wide": 510,
+      "extra_tokens": 2478,
+      "net": 1254.0
+    },
+    "oracle": {
+      "wide": 389,
+      "extra_tokens": 2889,
+      "net": 1955.4
+    }
+  },
+  "dev": {
+    "eligible": 51,
+    "changed": 4,
+    "toolwide": {
+      "wide": 43,
+      "extra_tokens": 243,
+      "net": 139.8
+    },
+    "tree": {
+      "wide": 41,
+      "extra_tokens": 254,
+      "net": 155.6
+    },
+    "oracle": {
+      "wide": 33,
+      "extra_tokens": 252,
+      "net": 172.8
+    }
+  }
+}

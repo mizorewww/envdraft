@@ -21,6 +21,7 @@
 namespace envdraft {
 #include "Policy.inc"
 #include "Width.inc"
+#include "Budget.inc"
 using Tokens = std::span<const uint32_t>;
 
 class Router {
@@ -69,7 +70,7 @@ public:
     Stack = 26,
     Turbo = 27,
     FusionFast = 28,
-    ToolWide = 29
+    ToolWide = 29, Budget = 30
   };
   // The gateway atomically exchanges the pending header for a complete
   // token bank. Never block decode on a producer or consume another request.
@@ -80,18 +81,19 @@ public:
   Tournament tournament;
   Tokens follow;
   uint32_t skips = 0;
+  bool toolsEnabled() const { return mode == ToolWide || mode == Budget; }
   bool integrated() const {
     return (mode >= Fusion && mode <= Stack) || mode == FusionFast ||
-           mode == ToolWide;
+           toolsEnabled();
   }
   bool directCoefficients() const {
-    return mode == Turbo || mode == FusionFast || mode == ToolWide;
+    return mode == Turbo || mode == FusionFast || toolsEnabled();
   }
   bool sustained() const {
     return mode == Sustain || mode == Reuse || mode == Turbo;
   }
   uint32_t expertOrder() const {
-    if (mode == ToolWide || mode == FusionFast || mode == Stack ||
+    if (toolsEnabled() || mode == FusionFast || mode == Stack ||
         mode == Heavy || mode == WidthHeavy || mode == Direct ||
         mode == DirectWide || sustained())
       return 2;
@@ -102,14 +104,14 @@ public:
     return 1;
   }
   bool hostChain() const {
-    return mode == ToolWide || mode == Fast || mode == Guarded ||
+    return toolsEnabled() || mode == Fast || mode == Guarded ||
            mode == Hybrid || sustained() ||
            (mode == Swe && selected && sweHost);
   }
   // Hitting a proposed message terminator consumes the whole remaining
   // call. On a miss the next step simply runs its ordinary neural draft.
   bool expectsEnd(unsigned width) const {
-    return mode == ToolWide && selected && !follow.empty() &&
+    return toolsEnabled() && selected && !follow.empty() &&
            follow.size() <= width && follow.back() == endMessage;
   }
   bool canExpand(bool sampled, bool forced) const {
@@ -174,7 +176,7 @@ public:
     serial = incoming;
     mode = route;
     const bool pending = (mode == Swe || integrated()) && n == UINT32_MAX;
-    if (!in || (n > 128 && !pending) || mode > ToolWide ||
+    if (!in || (n > 128 && !pending) || mode > Budget ||
         vocab >= (1u << 21)) {
       mode = Stock;
       return;
@@ -227,15 +229,19 @@ public:
   void choose(Tokens hist, uint32_t generated, unsigned cap, Tokens &chain,
               uint32_t &length) {
     propose(hist, generated, cap, chain, length);
-    if (!budget.path || chain.size() != 15)
+    if ((!budget.path && mode != Budget) || chain.size() != 15)
       return;
     const bool tool = hist.size() > generated &&
                       hist[hist.size() - 1 - generated] == toolCall;
     const auto features = budgetFeatures(
         hist, generated, chain, length, selected, fullCopies, tool,
         tournament.state[0], tournament.state[1], wide, follow.size());
-    budget.add(features, chain);
-    wide = false;
+    if (budget.path) {
+      budget.add(features, chain);
+      wide = false;
+    } else {
+      wide = budgetWide(features);
+    }
   }
   void propose(Tokens hist, uint32_t generated, unsigned cap, Tokens &chain,
               uint32_t &length) {
@@ -283,7 +289,7 @@ public:
       const bool tool = hist.size() > generated &&
                         hist[hist.size() - 1 - generated] == toolCall;
       const bool nativeWide = chain.size() == 15 && (tool || length >= 32);
-      if (mode == ToolWide)
+      if (toolsEnabled())
         wide = nativeWide && length >= 8;
       if (!cap || !tournament.find(hist.last(
                       std::min<size_t>(hist.size(), size_t(generated) + 1))))
@@ -291,7 +297,7 @@ public:
       ++hits;
       auto k = tournament.pick(generated, chain, length, mode == Pool,
                                mode == Static);
-      if (mode == ToolWide) {
+      if (toolsEnabled()) {
         wide = nativeWide && (length >= 24 || (length >= 12 && fullCopies));
         k = tournament.toolOffer(k, generated, hist.back(), chain, length);
       }
@@ -301,7 +307,7 @@ public:
       follow = o.rest;
       chain = follow.first(std::min<size_t>(cap, follow.size()));
       length = std::max(3u, o.length);
-      if (mode == ToolWide)
+      if (toolsEnabled())
         wide =
             chain.size() == 15 && Tournament::canFill(k, generated, o.length);
       selected = k;

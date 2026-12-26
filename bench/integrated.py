@@ -94,7 +94,7 @@ def main():
     ):
         m, exp = rename_case(77, True, 4, True)
         warmup = ["stock", "fusion", "fusion"]
-        if any(m.partition("-")[0] in {"turbo", "fusionfast", "toolwide"} for m in a.modes):
+        if any(m.partition("-")[0] in {"turbo", "fusionfast", "toolwide", "budget"} for m in a.modes):
             warmup.append("turbo")  # compile the direct AF4G64 pipelines before timing
         for mode in warmup:
             r = request(client, state, "warm", dict(messages=m), exp, mode)

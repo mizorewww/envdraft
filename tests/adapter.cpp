@@ -29,18 +29,18 @@ int main(int argc, char **argv) {
   }
 
   const uint32_t orders[] = {1, 2, 3, 4, 2, 2, 2, 2, 2, 1,
-                             1, 1, 1, 1, 1, 2, 2, 2, 2, 1};
-  for (unsigned m = 11; m <= 30; ++m) {
+                             1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 1};
+  for (unsigned m = 11; m <= 31; ++m) {
     uint32_t data[] = {0x454e5631, 418, m, 0};
     std::ofstream(argv[1], std::ios::binary).write((char *)data, sizeof(data));
     envdraft::Router r;
     r.load(100);
-    assert(r.mode == (m == 30 ? 0 : m));
+    assert(r.mode == (m == 31 ? 0 : m));
     assert(r.expertOrder() == orders[m - 11]);
-    assert(r.integrated() == ((m >= 21 && m <= 26) || m == 28 || m == 29));
+    assert(r.integrated() == ((m >= 21 && m <= 26) || m == 28 || m == 29 || m == 30));
     assert(r.sustained() == (m == 18 || m == 19 || m == 27));
     envdraft::Scope active(true, r.expertOrder(), r.directCoefficients());
-    assert(envdraft::expert.turbo == (m == 27 || m == 28 || m == 29));
+    assert(envdraft::expert.turbo == (m == 27 || m == 28 || m == 29 || m == 30));
     assert(envdraft::expert.active);
     {
       envdraft::Scope off(false, 1);
@@ -49,6 +49,24 @@ int main(int argc, char **argv) {
     assert(envdraft::expert.active && envdraft::expert.order == orders[m - 11]);
   }
   assert(!envdraft::expert.active && !envdraft::expert.turbo);
+  {
+    envdraft::Router r;
+    r.mode = envdraft::Router::Budget;
+    std::vector<uint32_t> history(42, 20), candidate(15, 90);
+    history[0] = envdraft::toolCall;
+    envdraft::Tokens chain = candidate;
+    uint32_t length = 10;
+    r.choose(history, 41, 15, chain, length);
+    assert(!r.wide && !r.budget.path && r.budget.samples.empty());
+    r.observe(chain, chain.first(3), 8);
+    length = 24;
+    r.choose(history, 41, 15, chain, length);
+    assert(r.wide && !r.canExpand(false, true) && !r.canExpand(true, false));
+    r.observe(chain, chain, 16);
+    chain = chain.first(4);
+    r.choose(history, 41, 4, chain, length);
+    assert(!r.wide);
+  }
   {
     envdraft::Router r;
     r.mode = envdraft::Router::ToolWide;

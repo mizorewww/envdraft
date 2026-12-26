@@ -22,7 +22,7 @@ def ensure_free(port):
 
 def main():
     label = mode = os.getenv("ENVDRAFT_MODE", "stock")
-    tuned = ("fusion-v5", "fusionfast-v5", "toolwide-v5")
+    tuned = ("fusion-v5", "fusionfast-v5", "toolwide-v5", "budget-v5")
     if mode in tuned:
         draft = Path(
             os.getenv("ENVDRAFT_DRAFT", ".local/Qwen4-35B-A3B-DFlash2-v5")
