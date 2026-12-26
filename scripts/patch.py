@@ -162,7 +162,12 @@ sub(
 )
 sub(
     "      draftModel.addSelection(graph, selection, draft);",
-    """      draftModel.addSelection(graph, selection, draft);
+    """      const auto mode = entries[0]->router.mode;
+      envdraft::GrowScope grow(lanes == 1 && !verifyBudget && step.rows == 8 &&
+          step.laneCap == 8 && floor == 0 && !proposals[0].forced && !proposals[0].chain() &&
+          (mode == envdraft::Router::Direct || mode == envdraft::Router::DirectWide) &&
+          entries[0]->constraint == ConstraintMode::None && !samplingPolicy(*entries[0]).samples());
+      draftModel.addSelection(graph, selection, draft);
       if (lanes == 1 && entries[0]->router.mode == envdraft::Router::Tree &&
           !verifyBudget && step.rows == 8 && step.laneCap == 8 && floor == 0 &&
           !proposals[0].forced && !samplingPolicy(*entries[0]).samples() &&
@@ -177,6 +182,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "53793c2b007ac08cd71ccd02d15832ae1fde511b4e4717961ed68e02bde6f7f9",
     "686be01db2f5d29b3c72eae4f9b08293f2c7f8490501622983bb523520622fdf",
     "18bd4b10b92bb9ff4555f691fd31bb1b060e39a4fa4ee6628a644b725e38b12d",
     "9c5e7dd7b7f506feb67f7964061e44d7dd314c1a52d399942fe40094e97503ce",
@@ -280,3 +286,33 @@ content = (
 )
 if not shader.exists() or shader.read_text() != content:
     shader.write_text(content)
+
+file_patch(
+    "runtime/ops/DraftSelector.cpp",
+    [
+        (
+            '#include "ops/DraftSelector.hpp"',
+            '#include "ops/DraftSelector.hpp"\n#include "model/Expert.hpp"',
+        ),
+        (
+            '  graph.add("draft_select_tree",',
+            """  if (envdraft::grow && count == 1 && positions == 7 && softcap == 0 &&
+      tree.children[0] && tree.depth[0] >= 7 && !tree.chain[0] && tree.temperature[0] == 0) {
+    graph.add("envdraft_grow",
+              {buffers.candidates, buffers.unary, buffers.partialValues, buffers.treeTokens, buffers.trees,
+               buffers.treeScores, buffers.treeSizes, buffers.treeCaps}, tree, {1,1,1}, {128,1,1});
+    return;
+  }
+  graph.add("draft_select_tree",""",
+        ),
+    ],
+)
+
+direct = s / "runtime/metal/kernels/decode/envdraft_direct.metal"
+source = (
+    (root / "native/Direct.metal")
+    .read_text()
+    .replace('#include "Direct.inc"', (root / "native/Direct.inc").read_text())
+)
+if not direct.exists() or direct.read_text() != source:
+    direct.write_text(source)

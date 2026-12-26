@@ -8,11 +8,40 @@ from pathlib import Path
 FIELDS = "case rep mode valid prompt cached n count digest ms elapsed prefill cycles rows draft ahead accepted tested gpu wall target head tail seen".split()
 
 
+def read_rows(path):
+    if path.suffix != ".csv":
+        for line in path.read_text().splitlines():
+            yield json.loads(line)
+        return
+    with path.open(newline="") as stream:
+        for row in csv.DictReader(stream):
+            for key in ("rep", "prompt", "cached", "count", "n", "cycles"):
+                row[key] = int(row[key])
+            for key in ("ms", "elapsed"):
+                row[key] = float(row[key])
+            row["valid"] = {"": None, "True": True, "False": False}[
+                row.get("valid", "")
+            ]
+            yield row
+
+
+def unique_outputs(groups, baseline, previous=()):
+    """Keep the first request per baseline sequence, preserving every paired mode."""
+    seen = {(r["digest"], r["n"]) for p in previous for r in read_rows(p)}
+    result = {}
+    for key, group in groups.items():
+        ref = group[baseline]
+        sequence = ref["digest"], ref["n"]
+        if sequence not in seen:
+            result[key] = group
+            seen.add(sequence)
+    return result
+
+
 def collect(paths):
     groups = {}
     for path in paths:
-        for line in path.read_text().splitlines():
-            r = json.loads(line)
+        for r in read_rows(path):
             if r["count"] != r["n"]:
                 raise ValueError("incomplete token audit")
             if r.get("profile") == "auto":
@@ -82,10 +111,26 @@ def main():
     p.add_argument("runs", type=Path, nargs="+")
     p.add_argument("--out", type=Path)
     p.add_argument("--baseline", default="stock")
+    p.add_argument(
+        "--unique",
+        action="store_true",
+        help="count equal baseline token sequences once",
+    )
+    p.add_argument(
+        "--exclude-seen",
+        action="append",
+        type=Path,
+        default=[],
+        help="also exclude baseline sequences present in this earlier CSV or JSONL",
+    )
     args = p.parse_args()
     groups, modes = collect(args.runs)
     if args.baseline not in modes:
         p.error("Missing baseline in this run")
+    if args.unique or args.exclude_seen:
+        groups = unique_outputs(groups, args.baseline, args.exclude_seen)
+        if not groups:
+            p.error("No unseen baseline sequences remain")
     if args.out:
         with args.out.open("x", newline="") as f:
             writer = csv.DictWriter(

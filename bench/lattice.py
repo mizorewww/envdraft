@@ -29,6 +29,9 @@ class Step:
     candidates: np.ndarray
     prob: np.ndarray
     future: np.ndarray
+    unary: np.ndarray | None = None
+    edges: np.ndarray | None = None
+    history: np.ndarray | None = None
 
     def labels(self):
         """A hit requires the entire path from the current anchor."""
@@ -127,10 +130,12 @@ def steps(path, meta):
         candidates = take(p * K).reshape(p, K)
         unary = take(p * K, "<f4").reshape(p, K)
         prob = np.zeros((p, K, K), np.float32)
+        edges = None
         if p:
             prob[0] = take(K, "<f4")
             prob[1:] = take((p - 1) * K * K, "<f4").reshape(p - 1, K, K)
             # Qwen4-35B-A3B DFlash2 greedy has no selector soft cap.
+            edges = prob.copy()
             prob += unary[:, None, :]
             prob -= prob.max(-1, keepdims=True)
             np.exp(prob, out=prob)
@@ -159,6 +164,9 @@ def steps(path, meta):
             candidates,
             prob,
             future,
+            unary,
+            edges,
+            ids[max(0, off - 256) : off],
         )
     if len(data) != pos or len(ids) - expected not in (0, 1):
         raise ValueError("incomplete trace")

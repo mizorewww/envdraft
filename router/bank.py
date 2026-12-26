@@ -22,6 +22,10 @@ MODES = dict(
     light=13,
     tiers=14,
     widthheavy=15,
+    direct=16,
+    directwide=17,
+    sustain=18,
+    reuse=19,
 )
 
 

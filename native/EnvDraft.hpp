@@ -51,13 +51,19 @@ public:
     Heavy = 12,
     Light = 13,
     Tiers = 14,
-    WidthHeavy = 15
+    WidthHeavy = 15,
+    Direct = 16,
+    DirectWide = 17,
+    Sustain = 18,
+    Reuse = 19
   };
   bool wide = false;
   uint32_t rows = 0, fullCopies = 0;
   static constexpr uint32_t minMatch = 24;
+  bool sustained() const { return mode == Sustain || mode == Reuse; }
   uint32_t expertOrder() const {
-    if (mode == Heavy || mode == WidthHeavy)
+    if (mode == Heavy || mode == WidthHeavy || mode == Direct ||
+        mode == DirectWide || sustained())
       return 2;
     if (mode == Light)
       return 3;
@@ -66,7 +72,7 @@ public:
     return 1;
   }
   bool hostChain() const {
-    return mode == Fast || mode == Guarded || mode == Hybrid;
+    return mode == Fast || mode == Guarded || mode == Hybrid || sustained();
   }
   bool canExpand(bool sampled, bool forced) const {
     return wide && (!hostChain() || (!sampled && !forced));
@@ -114,7 +120,7 @@ public:
     serial = get();
     mode = get();
     const unsigned n = get();
-    if (!in || n > 128 || mode > WidthHeavy || vocab >= (1u << 21)) {
+    if (!in || n > 128 || mode > Reuse || vocab >= (1u << 21)) {
       mode = Stock;
       return;
     }
@@ -150,14 +156,26 @@ public:
   }
   void choose(Tokens hist, uint32_t generated, unsigned cap, Tokens &chain,
               uint32_t &length) {
-    if (mode == Fast || mode == Guarded) {
+    if (mode == Fast || mode == Guarded || sustained()) {
+      // A native lookup is a subspan of the request's existing tokens.
+      // Wait for two fully verified spans, with a second 16-row block
+      // still available before skipping the neural lookahead.
+      if (sustained()) {
+        // Reuse only expands a span entirely inside the incoming prompt.
+        // The index includes the pending anchor after the generated prefix.
+        const auto excluded = mode == Reuse ? size_t(generated) + 1 : 0;
+        const auto end = hist.size() - std::min(hist.size(), excluded);
+        wide = fullCopies >= 2 && length >= 32 && chain.size() == 15 &&
+               end >= 31 && size_t(chain.data() - hist.data()) <= end - 31;
+        return;
+      }
       // Guarded waits for the highest-confidence native length bucket.
       const unsigned threshold = mode == Guarded ? 64 : minMatch;
       wide = chain.size() == 15 && length >= threshold && fullCopies >= 2;
       return;
     }
-    if (mode == Width || mode == WidthHeavy || mode == Length32 ||
-        mode == Hybrid) {
+    if (mode == Width || mode == WidthHeavy || mode == DirectWide ||
+        mode == Length32 || mode == Hybrid) {
       wide = chain.size() == 15 &&
              (mode == Length32 ? length >= 32
                                : expectedExtra(widthFeatures(
@@ -221,7 +239,7 @@ public:
   void observe(Tokens chain, Tokens committed, unsigned rows) {
     ++cycles;
     verifyRows += rows;
-    if (mode == Fast || mode == Guarded) {
+    if (mode == Fast || mode == Guarded || sustained()) {
       // Exclude the anchor, which is supplied by the target. Check that
       // every accepted token actually came from the lookup path.
       const bool full =

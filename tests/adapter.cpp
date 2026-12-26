@@ -28,13 +28,13 @@ int main(int argc, char **argv) {
     assert(bad.empty());
   }
 
-  const uint32_t orders[] = {1, 2, 3, 4, 2, 1};
-  for (unsigned m = 11; m <= 16; ++m) {
+  const uint32_t orders[] = {1, 2, 3, 4, 2, 2, 2, 2, 2, 1};
+  for (unsigned m = 11; m <= 20; ++m) {
     uint32_t data[] = {0x454e5631, 418, m, 0};
     std::ofstream(argv[1], std::ios::binary).write((char *)data, sizeof(data));
     envdraft::Router r;
     r.load(100);
-    assert(r.mode == (m == 16 ? 0 : m));
+    assert(r.mode == (m == 20 ? 0 : m));
     assert(r.expertOrder() == orders[m - 11]);
     envdraft::Scope active(true, r.expertOrder());
     assert(envdraft::expert.active);
@@ -101,6 +101,37 @@ int main(int argc, char **argv) {
   length = 64;
   guarded.choose(repeated, 64, 15, seq, length);
   assert(guarded.canExpand(false, false) && guarded.hostChain());
+  envdraft::Router sustain;
+  sustain.mode = envdraft::Router::Sustain;
+  sustain.observe(seq, seven, 8);
+  sustain.choose(repeated, 64, 15, seq, length);
+  assert(!sustain.wide);
+  sustain.observe(seq, seven, 8);
+  length = 31;
+  sustain.choose(repeated, 72, 15, seq, length);
+  assert(!sustain.wide);
+  length = 32;
+  auto nearEnd = envdraft::Tokens(repeated).subspan(130, 15);
+  sustain.choose(repeated, 72, 15, nearEnd, length);
+  assert(!sustain.wide);
+  auto enough = envdraft::Tokens(repeated).subspan(129, 15);
+  sustain.choose(repeated, 72, 15, enough, length);
+  assert(sustain.canExpand(false, false) && sustain.hostChain());
+  assert(!sustain.canExpand(true, false) && !sustain.canExpand(false, true));
+  sustain.observe(enough, enough.first(14), 16);
+  sustain.choose(repeated, 87, 15, seq, length);
+  assert(!sustain.wide && !sustain.fullCopies);
+  envdraft::Router reuse;
+  reuse.mode = envdraft::Router::Reuse;
+  reuse.observe(seq, seven, 8);
+  reuse.observe(seq, seven, 8);
+  reuse.choose(repeated, 88, 15, seq, length);
+  assert(reuse.canExpand(false, false) && reuse.hostChain());
+  // The 31st candidate now reaches this response's first generated token.
+  reuse.choose(repeated, 89, 15, seq, length);
+  assert(!reuse.canExpand(false, false));
+  reuse.choose(repeated, 64, 15, enough, length);
+  assert(!reuse.canExpand(false, false));
   envdraft::Router hybrid;
   hybrid.mode = envdraft::Router::Hybrid;
   wide.choose(repeated, 64, 15, seq, length);

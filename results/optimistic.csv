@@ -1,0 +1,13 @@
+case,mode,ms,cycles,decoded,retained,pool,top4,all_edges,learned_steps,learned_gain,lookup_steps,lookup_gain,other_steps,other_gain,adjusted
+python,heavy,1839.062,102,511,512,562,626,659,92,136,9,11,1,0,658
+ts,heavy,2226.608,125,511,512,565,655,708,96,135,27,58,2,3,707
+zh,heavy,3374.878,193,511,511,558,662,765,187,246,4,8,2,0,765
+rust,heavy,1820.614,105,511,511,585,653,674,80,118,24,44,1,1,674
+log-summary-date-ranges-ar-p1@2,heavy,1646.523,86,458,458,526,556,602,72,129,14,15,0,0,602
+log-summary-date-ranges-ar-p1@4,heavy,1440.742,74,376,376,426,486,507,47,95,27,36,0,0,507
+log-summary-date-ranges-ar-p2@2,heavy,1051.799,56,208,208,231,271,289,44,62,12,19,0,0,289
+log-summary-date-ranges-ar-p2@3,heavy,1050.056,55,267,267,289,332,358,30,57,25,34,0,0,358
+regex-log-ar-p3@0,heavy,1332.184,73,351,351,373,405,447,38,59,35,37,0,0,447
+regex-log-ar-p3@1,heavy,1433.802,76,401,401,465,549,577,42,112,34,64,0,0,577
+regex-log-ar-p3@3,heavy,521.588,28,177,177,187,193,193,2,0,26,16,0,0,193
+regex-log-ar-p3@4,heavy,1259.673,65,450,450,472,488,490,23,38,42,2,0,0,490

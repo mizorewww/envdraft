@@ -13,11 +13,14 @@ from pathlib import Path
 
 import httpx
 
+from bench.prompts import EXTRA, TRAIN
 from bench.replay import requests, root
 from bench.width_pair import engine
 from router.bank import MODES
 
 PROMPTS = {
+    **TRAIN,
+    **EXTRA,
     "go": "Write a Go package implementing an LRU cache using a hash map and doubly linked list with a lock. Include tests and benchmark code, all in Go.",
     "sql": "Output PostgreSQL migrations and example SQL queries for a task queue supporting leases, worker expiry and retries with backoff.",
     "cpp": "Write an idiomatic C++20 implementation of a stable k-way merge for input ranges, including test cases for ties. Return only compilable source code.",

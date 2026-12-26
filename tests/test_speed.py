@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from bench.speed import edit_case
-from bench.speed_report import collect, speed, summary
+from bench.speed_report import collect, speed, summary, unique_outputs
 
 
 class SpeedTests(unittest.TestCase):
@@ -48,6 +48,29 @@ class SpeedTests(unittest.TestCase):
         self.assertEqual(summary(groups, "stock", "hybrid")["same_decode"], 0.5)
         self.assertEqual(stats["same_base_tps"], 300)
         self.assertAlmostEqual(stats["tps"], 1090.91)
+
+    def test_filter_uses_complete_baseline_and_keeps_both_arms(self):
+        groups, _ = self.read(
+            [
+                {},
+                dict(mode="heavy", digest="b"),
+                dict(case="two"),
+                dict(case="two", mode="heavy"),
+                dict(case="three", digest="c"),
+                dict(case="three", mode="heavy"),
+            ]
+        )
+        self.assertEqual(
+            list(unique_outputs(groups, "stock")), [("one", 0), ("three", 0)]
+        )
+        history = self.path.with_suffix(".csv")
+        history.write_text(
+            "case,rep,mode,n,count,digest,prompt,cached,ms,elapsed,cycles\n"
+            "other,0,stock,7,7,a,8,0,25,26,4\n"
+        )
+        kept = unique_outputs(groups, "stock", [history])
+        self.assertEqual(list(kept), [("three", 0)])
+        self.assertEqual(set(kept["three", 0]), {"stock", "heavy"})
 
     def test_auto_modes_are_distinct(self):
         _, modes = self.read(

@@ -7,6 +7,12 @@
 #include <stdexcept>
 
 namespace envdraft {
+inline thread_local bool grow = false;
+struct GrowScope {
+  bool saved = grow;
+  explicit GrowScope(bool on) { grow = on; }
+  ~GrowScope() { grow = saved; }
+};
 struct Expert {
   bool active;
   uint32_t polls, order;

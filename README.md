@@ -1,6 +1,6 @@
 # EnvDraft
 
-在 M3 Max 上给 Qwen4 35B-A3B 加速。当前实验只改 Splash 的投机解码，保留目标权重、目标验证和 Pi 的工具行为。先看 [M3 Max 专家调度和 DFlash2 选树实验](VERIFY.md)，再看 [验证宽度、耗时和输出一致性](SPEED.md)。之前的 [候选来源实验](RESULTS.md) 和 [Terminal-Bench 结果](results/terminal.csv) 仍可查阅。
+在 M3 Max 上给 Qwen4 35B-A3B 加速。当前实验只改 Splash 的投机解码，保留目标权重、目标验证和 Pi 的工具行为。最新的 [全候选构树实测与速度预估](DIRECT.md) 对比了学习构树和长匹配扩宽策略。另见 [M3 Max 专家调度和 DFlash2 选树实验](VERIFY.md) 和 [验证宽度、耗时和输出一致性](SPEED.md)。之前的 [候选来源实验](RESULTS.md) 和 [Terminal-Bench 结果](results/terminal.csv) 仍可查阅。
 
 ## 本机直接使用
 
@@ -9,9 +9,14 @@
 ```bash
 ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=heavy ~/Developer/envdraft/pi-local
+ENVDRAFT_MODE=reuse ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=auto ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=hybrid ~/Developer/envdraft/pi-local --no-tools -p '只回答 2+3 的结果'
 ```
+
+`reuse` 只在输入中有经过连续验证的长匹配时扩宽。18 个请求中有 17 个和 `heavy` 的完整输出一致。
+
+`direct` 在没有上下文匹配时用小网络直接分配七个验证位置。`directwide` 再对长匹配启用扩宽策略。这两个实验选项会改变部分生成路径，见 [实测和限制](DIRECT.md)。
 
 `heavy` 启用先算多行专家的调度，保留原有选树策略。`auto` 在启动时选用上游的自适应验证策略，`auto-heavy` 额外启用专家调度。其余模式在 `--verify-rows all` 下运行。
 
@@ -50,6 +55,10 @@ export SPLASH=/tmp/research/speculative-m3/repos/splash
 | tiers | 先运行共享专家和三行以上专家，再双行、单行 |
 | tree | 用学习到的节点分数在 GPU 选出七个父子相连的候选，仍由目标验证 |
 | widthheavy | 在 width 基础上对最多八行的验证步骤启用 heavy |
+| direct | 在 heavy 基础上用小网络从每层 16 个候选直接构树 |
+| directwide | 在 direct 基础上对上下文长匹配启用 width |
+| sustain | 在 heavy 基础上，连续两次完整命中、前缀至少 32 个 token 且后续候选充足时直接验证 16 行 |
+| reuse | 只允许 sustain 从传入提示中扩宽，排除本次回复的自匹配 |
 | longer | 增加整个候选库，只在后缀严格更长时替换 |
 | learned | 相同候选库，用两棵学习树选择 |
 | length32 | 原有候选可延展到 15 个 token 且已匹配至少 32 个时，尝试 16 行验证 |
