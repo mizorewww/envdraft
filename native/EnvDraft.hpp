@@ -105,6 +105,12 @@ public:
            mode == Hybrid || sustained() ||
            (mode == Swe && selected && sweHost);
   }
+  // Hitting a proposed message terminator consumes the whole remaining
+  // call. On a miss the next step simply runs its ordinary neural draft.
+  bool expectsEnd(unsigned width) const {
+    return mode == ToolWide && selected && !follow.empty() &&
+           follow.size() <= width && follow.back() == endMessage;
+  }
   bool canExpand(bool sampled, bool forced) const {
     return wide && ((!hostChain() && mode != Swe) || (!sampled && !forced));
   }
@@ -255,8 +261,13 @@ public:
     }
     if (integrated()) {
       follow = {};
+      // Repeated words in a summary can have short exact matches. Require
+      // more evidence to widen native lookups outside a tool call.
+      const bool tool = hist.size() > generated &&
+                        hist[hist.size() - 1 - generated] == toolCall;
+      const bool nativeWide = chain.size() == 15 && (tool || length >= 32);
       if (mode == ToolWide)
-        wide = chain.size() == 15 && length >= 8;
+        wide = nativeWide && length >= 8;
       if (!cap || !tournament.find(hist.last(
                       std::min<size_t>(hist.size(), size_t(generated) + 1))))
         return;
@@ -264,8 +275,7 @@ public:
       auto k = tournament.pick(generated, chain, length, mode == Pool,
                                mode == Static);
       if (mode == ToolWide) {
-        wide = chain.size() == 15 &&
-               (length >= 24 || (length >= 12 && fullCopies));
+        wide = nativeWide && (length >= 24 || (length >= 12 && fullCopies));
         k = tournament.toolOffer(k, generated, hist.back(), chain, length);
       }
       if (!k)

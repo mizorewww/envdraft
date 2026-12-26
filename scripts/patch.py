@@ -76,7 +76,7 @@ sub(
           !verifyBudget && !policy.samples() && !proposals[lane].forced &&
           entry.constraint == ConstraintMode::None && entry.generatedTokens &&
           entry.generatedTokens <= entry.tokens.size() &&
-          entry.tokens[entry.tokens.size() - entry.generatedTokens] != 248058) {
+          entry.tokens[entry.tokens.size() - entry.generatedTokens] != envdraft::toolCall) {
         tree.calibration.slope = 0.85F;
         for (auto &z : tree.calibration.intercepts) z -= 0.55F;
       }""",
@@ -114,6 +114,10 @@ sub(
     ahead = router.mode == envdraft::Router::ToolWide && router.selected
         ? router.follow.size() < reach : requests[0]->lookup.proposals(reach).size() < reach;
   }
+  if (width == 1 && !impl_->forcedStep && !impl_->verifyBudget && !constrained &&
+      !proposals[0].forced && !Impl::samplingPolicy(*requests[0]).samples() &&
+      requests[0]->router.expectsEnd(step.rows))
+    ahead = false;
   if (width == 1 && requests[0]->router.mode == envdraft::Router::Tail &&
       !impl_->forcedStep && !impl_->verifyBudget && !constrained && !proposals[0].forced &&
       !Impl::samplingPolicy(*requests[0]).samples() && step.rows == 8 &&
@@ -295,6 +299,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "666bb78eae6282884b33032f06a881101344482b926d235d9839f498e8c16d6c",
     "a5072810e9c80cb28ce45bed865696dc1ffe39d8a285bdb34e17180d8fbc5836",
     "1d4cc4432500bc48d0e5f4cce0c6d9a62650e3b6c6e38b1ab8c3703f2f1f9af0",
     "03f3bd067fce6a61356a8c039e52cabfba3cf01a9b730db5f2270b4bf3d86385",

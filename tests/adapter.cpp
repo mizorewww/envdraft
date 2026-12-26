@@ -78,6 +78,21 @@ int main(int argc, char **argv) {
     assert(!r.wide && chain.size() == 7);
     r.observe(chain, chain, 8);
     assert(!r.wide && r.follow.empty());
+    std::vector<uint32_t> text(35, 50);
+    length = 12;
+    chain = old;
+    r.choose(text, 2, 15, chain, length);
+    assert(!r.wide);
+    length = 32;
+    r.choose(text, 2, 15, chain, length);
+    assert(r.wide);
+    r.follow = old;
+    r.selected = 7;
+    assert(!r.expectsEnd(16));
+    old.back() = envdraft::endMessage;
+    assert(!r.expectsEnd(8) && r.expectsEnd(16));
+    r.observe(chain, chain.first(1), 16);
+    assert(!r.expectsEnd(16));
   }
 
   {

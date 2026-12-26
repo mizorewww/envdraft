@@ -10,6 +10,8 @@
 namespace envdraft {
 using Tokens = std::span<const uint32_t>;
 inline constexpr size_t kinds = 13;
+// Special IDs in Qwen4's pinned tokenizer.
+inline constexpr uint32_t toolCall = 248058, endMessage = 248046;
 using Evidence = std::array<float, 28>;
 #include "Fusion.inc"
 
@@ -48,8 +50,7 @@ struct Tournament {
     }
     if (kind < 2 || kind >= kinds)
       return;
-    // 248058 is a single <tool_call> in this pinned Qwen tokenizer.
-    if (ids.size() >= 4 && ids[0] == 248058)
+    if (ids.size() >= 4 && ids[0] == toolCall)
       starts.push_back({ids, 1, kind});
     for (unsigned j = 3; j < ids.size(); ++j)
       index[key(ids.first(j))].push_back({ids, j, kind});
@@ -58,7 +59,7 @@ struct Tournament {
     offers = {};
     if (hist.empty())
       return false;
-    const bool start = hist.back() == 248058;
+    const bool start = hist.back() == toolCall;
     if (!start && hist.size() < 3)
       return false;
     const auto it = start ? index.end() : index.find(key(hist));
@@ -146,7 +147,7 @@ struct Tournament {
   unsigned toolOffer(unsigned chosen, unsigned generated, unsigned anchor,
                      Tokens stock, unsigned nativeLength) const {
     const auto last = state[0], calls = state[1];
-    if (!generated && anchor == 248058) {
+    if (!generated && anchor == toolCall) {
       // Observation -> check -> repair -> recheck. A tool provider can
       // only win here if its actual proposal can fill an entire block.
       if (!last && offers[read].rest.size() >= 15)
