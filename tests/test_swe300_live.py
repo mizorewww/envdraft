@@ -1,8 +1,9 @@
 import unittest
+from unittest.mock import patch
 
+from bench import commit_jobs
 from bench.swe300 import PROJECTS
-from bench.swe300_live import schedule, summarize
-from tuning.rollout import fixture
+from bench.swe300_live import TASKS, maintenance, schedule, summarize
 
 
 class LiveSweepTests(unittest.TestCase):
@@ -20,12 +21,13 @@ class LiveSweepTests(unittest.TestCase):
         ]
 
     def test_rotate_and_keep_grader_private(self):
-        rounds = list(schedule())
+        tasks = maintenance()
+        rounds = list(schedule(tasks))
         self.assertEqual(len(rounds), 3)
         for position in zip(*rounds, strict=True):
-            self.assertCountEqual([p.key for p in position], list(PROJECTS))
-        for project in rounds[0]:
-            files, prompt, grade = fixture(project)
+            self.assertCountEqual(position, list(PROJECTS))
+        for project in (p for p in TASKS if p.split == "test"):
+            files, prompt, grade = tasks[project.key]
             self.assertEqual(files["core.py"], project.code)
             self.assertIn(project.visible, files["check.py"])
             self.assertIn(project.issue, prompt)
@@ -38,6 +40,22 @@ class LiveSweepTests(unittest.TestCase):
         self.assertEqual(summarize(self.rows), 150)
         self.rows[-1]["timeout"] = True
         self.assertIsNone(summarize(self.rows))
+
+    def test_commit_jobs_only_expose_one_original_file(self):
+        with patch.object(
+            commit_jobs.subprocess, "check_output", return_value=b"original"
+        ) as git:
+            tasks = dict(commit_jobs.jobs())
+        self.assertEqual(len(tasks), 3)
+        self.assertEqual(git.call_count, 3)
+        for name, (files, prompt, check) in tasks.items():
+            self.assertEqual(list(files.values()), ["original"])
+            self.assertIn(next(iter(files)), prompt)
+            self.assertNotIn("runpy.run_path", prompt)
+            compile(check, name, "exec")
+        for call in git.call_args_list:
+            self.assertTrue(call.args[0][2].startswith(commit_jobs.START + ":"))
+        self.assertEqual(len(list(schedule(tasks))), 3)
 
     def test_fail_closed_on_missing_telemetry_or_projects(self):
         with self.assertRaises(ValueError):

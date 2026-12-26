@@ -6,6 +6,7 @@ import os
 import tempfile
 from pathlib import Path
 
+from bench.commit_jobs import jobs
 from bench.fusion_live import isolated, measure
 from bench.swe300 import PROJECTS
 from bench.width_pair import command, engine, root
@@ -36,16 +37,21 @@ COLUMNS = [
 ]
 
 
-def schedule():
+def maintenance():
     projects = [pr for pr in TASKS if pr.split == "test"]
     if sorted(pr.key for pr in projects) != sorted(PROJECTS):
         raise ValueError("recorded projects and live projects differ")
-    for i in range(len(projects)):
-        yield projects[i:] + projects[:i]
+    return {pr.key: fixture(pr) for pr in projects}
 
 
-def summarize(rows):
-    if sorted(row["task"] for row in rows) != sorted(PROJECTS):
+def schedule(tasks):
+    names = list(tasks)
+    for i in range(len(names)):
+        yield names[i:] + names[:i]
+
+
+def summarize(rows, expected=PROJECTS):
+    if sorted(row["task"] for row in rows) != sorted(expected):
         raise ValueError("incomplete or duplicated live suite")
     if any(r["timeout"] for r in rows):
         return None
@@ -61,17 +67,19 @@ def summarize(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--save", type=Path, required=True)
+    parser.add_argument("--repo", action="store_true", help="run EnvDraft commit tasks")
     parser.add_argument("--mode", choices=MODES, default="toolwide")
     parser.add_argument("--draft", type=Path, default=root / "Qwen4-35B-A3B-DFlash2-v5")
     args = parser.parse_args()
     draft = args.draft.resolve()
     if not (draft / "model.safetensors").is_file():
         parser.error("missing draft weights")
-    print("draft", draft.name, "mode", args.mode, flush=True)
+    print("draft", args.draft.name, "mode", args.mode, flush=True)
+    tasks = dict(jobs()) if args.repo else maintenance()
     with args.save.open("x", newline="") as out:
         writer = csv.DictWriter(out, fieldnames=COLUMNS, lineterminator="\n")
         writer.writeheader()
-        for rep, projects in enumerate(schedule()):
+        for rep, names in enumerate(schedule(tasks)):
             for port in (18381, 18382):
                 ensure_free(port)
             rows = []
@@ -84,29 +92,29 @@ def main():
                         gateway(state / "gateway.log"),
                     ):
                         command("bench/smoke.py", "stock")
-                        for i, project in enumerate(projects):
-                            tag = f"live-{rep}-{project.key}"
+                        for i, name in enumerate(names):
+                            tag = f"live-{rep}-{name}"
                             row, _ = measure(
                                 state,
-                                project.key,
+                                name,
                                 tag,
                                 args.mode,
                                 rep,
                                 i,
-                                fixture(project),
+                                tasks[name],
                             )
                             rows.append(row)
                             writer.writerow({k: row[k] for k in COLUMNS})
                             out.flush()
                             print(
                                 rep,
-                                project.key,
+                                name,
                                 row["passed"],
                                 row["requests"],
                                 row["decode_tps"],
                                 flush=True,
                             )
-            print(rep, "all", summarize(rows), flush=True)
+            print(rep, "all", summarize(rows, tasks), flush=True)
 
 
 if __name__ == "__main__":
