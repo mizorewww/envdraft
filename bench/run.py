@@ -209,6 +209,10 @@ def run(task, mode, runid):
         }
         record["prepare_ms"] = sum(r["prepare_ms"] for r in reqs)
         record["output_hashes"] = [r["text_args_sha256"] for r in reqs]
+        if os.getenv("ENVDRAFT_TOKEN_DIGEST") == "1":
+            if len(ends) != len(reqs) or len({r["id"] for r in reqs}) != len(reqs):
+                raise RuntimeError("incomplete or duplicate Pi token audits")
+            record["tokens_sha256"] = [r["tokens_sha256"] for r in reqs]
         print(
             tag,
             record["reward"],

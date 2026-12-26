@@ -14,6 +14,7 @@ import aiohttp
 from aiohttp import web
 from tokenizers import Tokenizer
 
+from router import fusion
 from router.bank import MODES, publish, views
 from router.compiler import Compiler, proposals
 from router.swe import dispatch, read_policy
@@ -64,7 +65,22 @@ async def handle(request):
             ]
         decision = None
         options = body.pop("_swe", {}) if os.getenv("ENVDRAFT_SWEEP") == "1" else {}
-        if mode == "swe":
+        if mode in fusion.MODES:
+            decision = await tasks.enter_async_context(
+                fusion.dispatch(
+                    ROOT / "request.bin",
+                    mode,
+                    seq,
+                    body,
+                    tok,
+                    request.app["compiler"],
+                    request.app["policy"],
+                    options.get("combo", "all"),
+                    request.app["snapshot"],
+                )
+            )
+            count = decision["bank_n"]
+        elif mode == "swe":
             if os.getenv("ENVDRAFT_SWEEP") == "1" and (
                 control := os.getenv("ENVDRAFT_CONTROL")
             ):
@@ -135,6 +151,23 @@ async def handle(request):
                 data["route"] = decision
                 data["bank_n"] = decision["bank_n"]
             data["text_args_sha256"] = for_hash.hexdigest()
+            if os.getenv("ENVDRAFT_TOKEN_DIGEST") == "1" and resp.status == 200:
+                # Only for isolated, serial benchmarks, with lookahead intact.
+                audit = Path(os.environ["ENVDRAFT_AUDIT"])
+                for _ in range(100):
+                    if audit.is_file():
+                        lines = audit.read_bytes().splitlines()
+                        if (
+                            len(lines) == 2
+                            and lines[0].split()[:1] == [str(seq).encode()]
+                            and len(lines[1].split())
+                            == data.get("timings", {}).get("predicted_n")
+                        ):
+                            data["tokens_sha256"] = hashlib.sha256(lines[1]).hexdigest()
+                            break
+                    await asyncio.sleep(0.001)
+                else:
+                    raise RuntimeError("token audit unavailable or inconsistent")
             with (ROOT / "requests.jsonl").open("a") as f:
                 f.write(json.dumps(data) + "\n")
             return output
@@ -143,6 +176,7 @@ async def handle(request):
 async def setup(app):
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=950)) as c:
         app["client"] = c
+        app["snapshot"] = fusion.snapshot(os.environ.get("ENVDRAFT_PROJECT_SNAPSHOT"))
         app["compiler"] = Compiler()
         app["policy"] = read_policy()
         try:

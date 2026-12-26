@@ -1,0 +1,5 @@
+split,requests,active,windows,matched,lookup,tree,raw_plus,frame_plus,full_plus,beyond_both,force_loss,useful,cold_us,warm_us,tokenize_us,active_cold_us,active_warm_us,active_tokenize_us
+train,87,41,1573,139,1558,5531,0,74,209,135,100,13,21.42,21.08,0.21,38.42,31.5,98.33
+dev,15,8,235,26,179,841,0,23,61,38,16,3,28.83,24.92,63.17,35.98,31.02,71.31
+project_hit,4,4,22,22,0,0,126,0,146,20,0,4,111.83,31.25,30.48,111.83,31.25,30.48
+project_miss,4,0,4,0,0,0,0,0,0,0,0,0,109.08,28.69,0.21,0.0,0.0,0.0

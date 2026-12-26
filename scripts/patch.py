@@ -62,7 +62,9 @@ sub(
 )
 sub(
     "    const std::span<const uint32_t> copy = entry.lookup.proposals(rows + kDecodeRows - 1);",
-    """    if (entry.router.mode == envdraft::Router::Neural || entry.router.selected) return {};
+    """    if (entry.router.mode == envdraft::Router::Tail && entry.router.selected && entry.router.follow.size() > rows)
+      return copyChances(entry,entry.router.follow.subspan(rows, std::min<size_t>(kDecodeRows-1,entry.router.follow.size()-rows)),entry.lookupLength+rows);
+    if (entry.router.mode == envdraft::Router::Neural || entry.router.selected) return {};
     const std::span<const uint32_t> copy = entry.lookup.proposals(rows + kDecodeRows - 1);""",
 )
 sub(
@@ -95,6 +97,15 @@ sub(
     // Keep the neural tail near the end of a short match. After a miss,
     // the ordinary Run path rebuilds any draft that did not run ahead.
     ahead = requests[0]->lookup.proposals(reach).size() < reach;
+  }
+  if (width == 1 && requests[0]->router.mode == envdraft::Router::Tail &&
+      !impl_->forcedStep && !impl_->verifyBudget && !constrained && !proposals[0].forced &&
+      !Impl::samplingPolicy(*requests[0]).samples() && step.rows == 8 &&
+      requests[0]->router.selected && requests[0]->router.fullCopies >= 2 &&
+      requests[0]->lookupLength >= 20 && proposals[0].chain() >= 7 && proposals[0].chances[6] > 0.0F) {
+    if (drafted) ++requests[0]->router.skips;
+    drafted = false;
+    ahead = requests[0]->router.follow.size() < 8 + kDecodeRows - 1;
   }
   if (width == 1 && requests[0]->router.audit) {
     // Never read scratch from an earlier lookahead in the capture path.
@@ -267,6 +278,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "4f5358954cfa729053f1db132a7930c4224e6e605a39ecaadaffbc306cbd3724",
     "446aef812e8c605b7313072c22abf54f70f634f317825859dbc1a659ed2b5766",
     "c9acc0b2d301bd7eff4241d79a3643852ef34d6aaf81088eb7ff01cfd0b6bee4",
     "53793c2b007ac08cd71ccd02d15832ae1fde511b4e4717961ed68e02bde6f7f9",
@@ -278,7 +290,16 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     sys.exit("Refusing to overwrite local Runtime.cpp changes")
 if p.read_text() != t:
     p.write_text(t)
-for name in ("Expert.hpp", "EnvDraft.hpp", "Policy.inc", "Width.hpp", "Width.inc"):
+for name in (
+    "Expert.hpp",
+    "EnvDraft.hpp",
+    "Fusion.hpp",
+    "Fusion.inc",
+    "SharedBank.hpp",
+    "Policy.inc",
+    "Width.hpp",
+    "Width.inc",
+):
     src, dest = root / "native" / name, p.parent / name
     if not dest.exists() or src.read_bytes() != dest.read_bytes():
         shutil.copyfile(src, dest)

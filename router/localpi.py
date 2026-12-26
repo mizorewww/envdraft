@@ -21,9 +21,23 @@ def ensure_free(port):
 
 
 def main():
-    mode = os.getenv("ENVDRAFT_MODE", "stock")
+    label = mode = os.getenv("ENVDRAFT_MODE", "stock")
+    if mode == "fusion-v5":
+        draft = Path(
+            os.getenv("ENVDRAFT_DRAFT", ".local/Qwen4-35B-A3B-DFlash2-v5")
+        ).resolve()
+        if not all(
+            (draft / name).is_file() for name in ("config.json", "model.safetensors")
+        ):
+            raise SystemExit(
+                "本机缺少 v5 草稿权重。请按 GOAL.md 设置 ENVDRAFT_DRAFT，或使用 ENVDRAFT_MODE=fusion。"
+            )
+        os.environ["ENVDRAFT_DRAFT"] = str(draft)
+        mode = "fusion"
     if mode not in MODES and mode not in ("auto", "auto-heavy"):
-        raise SystemExit("可选模式 " + ", ".join([*MODES, "auto", "auto-heavy"]))
+        raise SystemExit(
+            "可选模式 " + ", ".join([*MODES, "auto", "auto-heavy", "fusion-v5"])
+        )
     # Auto chooses the upstream engine profile. It uses unmodified proposals.
     profile, route = ("auto", "stock") if mode == "auto" else ("all", mode)
     if mode == "auto-heavy":
@@ -46,7 +60,7 @@ def main():
                     "models": [
                         {
                             "id": "qwen4",
-                            "name": "Qwen4 35B A3B (" + mode + ")",
+                            "name": "Qwen4 35B A3B (" + label + ")",
                             "reasoning": False,
                             "input": ["text"],
                             "contextWindow": 32768,

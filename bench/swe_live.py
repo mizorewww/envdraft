@@ -122,7 +122,9 @@ def record(state, result, mode):
     )
     routed = [r for r in reqs if r.get("route", {}).get("arm") == "compiler"]
     arms = Counter(r.get("route", {}).get("arm", "stock") for r in reqs)
-    digest = [r["text_args_sha256"] for r in reqs]
+    digest = [(r["tokens_sha256"], r["text_args_sha256"]) for r in reqs]
+    if MODES[mode] >= 21:
+        routed = [r for r in reqs if stats[r["id"]][10]]
     return dict(
         task=result["task"],
         tag=result["tag"],
@@ -143,8 +145,12 @@ def record(state, result, mode):
         decode=round(sum(r["timings"]["predicted_ms"] for r in reqs), 2),
         cycles=sum(stats[r["id"]][2] for r in reqs),
         compiler=len(routed),
-        substitute=arms["substitute"],
-        format=arms["format"],
+        substitute=sum(stats[r["id"]][20] > 0 for r in reqs)
+        if MODES[mode] >= 21
+        else arms["substitute"],
+        format=sum(stats[r["id"]][9] > 0 for r in reqs)
+        if MODES[mode] >= 21
+        else arms["format"],
         ready_ms=" ".join(str(r["route"]["ready_ms"]) for r in routed),
         waited=sum(stats[r["id"]][11] for r in routed),
         switched=sum(stats[r["id"]][6] for r in reqs),
@@ -158,14 +164,23 @@ def main():
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--control", choices=["forced", "substitute", "sync", "shadow"])
     parser.add_argument("--fresh", action="store_true")
+    parser.add_argument(
+        "--mode", choices=[m for m, n in MODES.items() if n >= 20], default="swe"
+    )
     a = parser.parse_args()
+    if a.mode != "swe" and a.control:
+        parser.error("--control requires swe")
     if a.control:
         os.environ.update(ENVDRAFT_SWEEP="1", ENVDRAFT_CONTROL=a.control)
     for port in (18381, 18382):
         ensure_free(port)
     state = a.out.resolve()
     state.mkdir(mode=0o700)
-    os.environ["ENVDRAFT_STATE"] = str(state)
+    os.environ.update(
+        ENVDRAFT_STATE=str(state),
+        ENVDRAFT_AUDIT=str(state / "audit"),
+        ENVDRAFT_TOKEN_DIGEST="1",
+    )
     with (
         engine("all", state / "engine.log"),
         gateway(state / "gateway.log", capture=True),
@@ -175,7 +190,7 @@ def main():
         for rep in range(a.rounds):
             for i, name in enumerate(["handoff"] if a.fresh else ["guided", "open"]):
                 pair = []
-                for mode in ("stock", "swe")[:: -1 if (rep + i) % 2 else 1]:
+                for mode in ("stock", a.mode)[:: -1 if (rep + i) % 2 else 1]:
                     tag = f"{name}-{rep}-{mode}"
                     result = run_files(
                         state / tag,

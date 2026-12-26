@@ -192,11 +192,13 @@ def check(key, text, expected, calls=None):
     return text.rstrip("\n") == expected.rstrip("\n")
 
 
-def request(client, state, case, body, expected, route):
+def request(client, state, case, body, expected, route, combo="all"):
     tag = "route-" + secrets.token_hex(6)
-    mode = "stock" if route == "stock" else "swe"
+    mode = route if route in MODES else "swe"
     opts = dict(features=True)
-    if route not in ("auto", "stock"):
+    if MODES[mode] >= 21:
+        opts.update(combo=combo)
+    if route not in MODES and route != "auto":
         opts.update(
             arm=route.split("-")[-1],
             sync=route.startswith("sync-"),
@@ -252,8 +254,13 @@ def request(client, state, case, body, expected, route):
         rows=st[3],
         switched=st[6],
         matched=st[7],
-        waited=st[11] if mode == "swe" else 0,
-        missed=st[12] if mode == "swe" else 0,
+        sources="|".join(decision.get("available", [])),
+        decision=decision.get("status", ""),
+        counts=[*st[8:11], *st[13:22]] if st[1] >= 21 else [],
+        skips=st[22] if st[1] >= 21 else 0,
+        drafts=int(audit.split()[1]),
+        waited=st[11] if st[1] >= 20 else 0,
+        missed=st[12] if st[1] >= 20 else 0,
         ahead=int(audit.split()[2]),
         gpu=float(audit.split()[3]),
     )

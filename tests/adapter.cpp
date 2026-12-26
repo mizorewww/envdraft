@@ -28,13 +28,13 @@ int main(int argc, char **argv) {
     assert(bad.empty());
   }
 
-  const uint32_t orders[] = {1, 2, 3, 4, 2, 2, 2, 2, 2, 1, 1};
-  for (unsigned m = 11; m <= 21; ++m) {
+  const uint32_t orders[] = {1, 2, 3, 4, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 2, 1};
+  for (unsigned m = 11; m <= 27; ++m) {
     uint32_t data[] = {0x454e5631, 418, m, 0};
     std::ofstream(argv[1], std::ios::binary).write((char *)data, sizeof(data));
     envdraft::Router r;
     r.load(100);
-    assert(r.mode == (m == 21 ? 0 : m));
+    assert(r.mode == (m == 27 ? 0 : m));
     assert(r.expertOrder() == orders[m - 11]);
     envdraft::Scope active(true, r.expertOrder());
     assert(envdraft::expert.active);
@@ -168,5 +168,48 @@ int main(int argc, char **argv) {
     envdraft::Router tuned;
     tuned.load(100);
     assert(tuned.rows == (rows >= 2 && rows <= 16 ? rows : 0));
+  }
+
+  {
+    // The first token after the prompt may be the entire XML tool marker.
+    envdraft::Tournament t;
+    uint32_t tool[] = {248058, 11, 12, 13, 14, 15, 16, 17, 18};
+    t.add(6, tool);
+    assert(t.find(envdraft::Tokens(tool).first(1)));
+    assert(t.offers[6].length == 1 && t.offers[6].rest[0] == 11);
+    t.observe(envdraft::Tokens(tool).subspan(1, 7), 8);
+    assert(t.streak == 1 && t.wins[6] == 1 && t.seen[6] == 1);
+    assert(t.find(envdraft::Tokens(tool).first(4)));
+    assert(t.pick(3, {}, 0, true, false) == 6);
+    assert(t.pick(3, {}, 5, true, false) == 0);
+    assert(t.pick(3, t.offers[6].rest, 0, false, false) == 0);
+    assert(t.features(6, 3, {})[23] == 1);
+    t.observe(envdraft::Tokens(tool).first(1), 8);
+    assert(t.features(6, 4, {})[23] == -1 && t.streak == 0);
+  }
+  {
+    // Do not use a pending bank belonging to a later request. Keep the
+    // native chain intact up to the point where the right payload arrives.
+    uint32_t pending[] = {0x454e5631, 500, 22, UINT32_MAX};
+    std::ofstream(argv[1], std::ios::binary)
+        .write((char *)pending, sizeof(pending));
+    envdraft::Router r;
+    r.load(100);
+    uint32_t bad[] = {0x454e5631, 501, 22, 1, 6, 7, 11, 12, 13, 14, 15, 16, 17};
+    std::ofstream(argv[1], std::ios::binary).write((char *)bad, sizeof(bad));
+    uint32_t history[] = {11, 12, 13, 14};
+    envdraft::Tokens c{};
+    uint32_t length = 0;
+    r.choose(history, 3, 2, c, length);
+    assert(c.empty() && r.waited == 1);
+    bad[1] = 500;
+    std::ofstream(argv[1], std::ios::binary).write((char *)bad, sizeof(bad));
+    r.choose(history, 3, 2, c, length);
+    assert(c.size() == 2 && c.front() == 15 && r.selected == 6 &&
+           r.counts[6] == 1);
+    r.observe(c, c, 3);
+    assert(!r.selected && r.follow.empty() && r.matched == 2);
+    r.choose(history, 0, 2, c = {}, length);
+    assert(c.empty());
   }
 }

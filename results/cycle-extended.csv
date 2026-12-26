@@ -1,0 +1,13 @@
+split,policy,requests,cycles,candidates,picks,wins,losses,gained,lost,net
+train,oracle,214,5358,1853,921,921,0,3304,0,3304
+train,longest_unconditional,214,5358,1853,1594,730,275,2399,1024,1375
+train,staticGain,214,5358,1853,1031,724,63,2534,190,2344
+train,cycleGain,214,5358,1853,983,696,79,2424,197,2227
+dev,oracle,15,238,83,53,53,0,226,0,226
+dev,longest_unconditional,15,238,83,69,37,9,146,36,110
+dev,staticGain,15,238,83,69,43,4,180,11,169
+dev,cycleGain,15,238,83,63,39,11,166,26,140
+test,oracle,21,462,140,73,73,0,314,0,314
+test,longest_unconditional,21,462,140,113,54,16,219,62,157
+test,staticGain,21,462,140,95,59,4,252,8,244
+test,cycleGain,21,462,140,90,55,11,233,23,210

@@ -27,6 +27,12 @@ MODES = dict(
     sustain=18,
     reuse=19,
     swe=20,
+    fusion=21,
+    pool=22,
+    static=23,
+    tail=24,
+    shared=25,
+    stack=26,
 )
 
 
@@ -80,7 +86,7 @@ def views(messages):
 
 
 def publish(path, mode, seq, banks, *, pending=False):
-    if pending and (mode != "swe" or banks):
+    if pending and (MODES.get(mode, 0) < MODES["swe"] or banks):
         raise ValueError("only a pending SWE request can defer its bank")
     total = 0
     chunks = []

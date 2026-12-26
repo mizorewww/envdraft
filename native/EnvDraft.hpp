@@ -3,6 +3,8 @@
 // proposals, never paths or executable commands from an agent. Target
 // verification stays intact.
 #include "Expert.hpp"
+#include "Fusion.hpp"
+#include "SharedBank.hpp"
 #include "Width.hpp"
 #include <algorithm>
 #include <array>
@@ -10,6 +12,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <span>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -56,7 +59,13 @@ public:
     DirectWide = 17,
     Sustain = 18,
     Reuse = 19,
-    Swe = 20
+    Swe = 20,
+    Fusion = 21,
+    Pool = 22,
+    Static = 23,
+    Tail = 24,
+    Shared = 25,
+    Stack = 26
   };
   // The gateway atomically exchanges the pending header for a complete
   // token bank. Never block decode on a producer or consume another request.
@@ -64,10 +73,14 @@ public:
   bool wide = false, sweWide = false, sweHost = false;
   uint32_t rows = 0, fullCopies = 0;
   static constexpr uint32_t minMatch = 24;
+  Tournament tournament;
+  Tokens follow;
+  uint32_t skips = 0;
+  bool integrated() const { return mode >= Fusion && mode <= Stack; }
   bool sustained() const { return mode == Sustain || mode == Reuse; }
   uint32_t expertOrder() const {
-    if (mode == Heavy || mode == WidthHeavy || mode == Direct ||
-        mode == DirectWide || sustained())
+    if (mode == Stack || mode == Heavy || mode == WidthHeavy ||
+        mode == Direct || mode == DirectWide || sustained())
       return 2;
     if (mode == Light)
       return 3;
@@ -107,12 +120,24 @@ public:
   uint32_t mode = Stock, selected = 0;
   uint64_t serial = 0, cycles = 0, hits = 0, expanded = 0, switched = 0,
            matched = 0, verifyRows = 0;
-  std::array<uint64_t, 4> counts{};
+  std::array<uint64_t, kinds> counts{};
   void load(uint32_t vocab) {
     const char *file = std::getenv("ENVDRAFT_BANK");
     if (!file)
       return;
-    std::ifstream in(file, std::ios::binary);
+    std::ifstream disk;
+    std::istringstream mapped;
+    bool shared = pendingVocab && mode == Shared;
+    if (shared) {
+      std::string data;
+      // A failed publisher can also put an empty bank on the ordinary path.
+      shared = readShared(file, serial, mode, data);
+      if (shared)
+        mapped.str(std::move(data));
+    }
+    if (!shared)
+      disk.open(file, std::ios::binary);
+    std::istream &in = shared ? static_cast<std::istream &>(mapped) : disk;
     if (!in)
       return;
     auto get = [&]() {
@@ -123,12 +148,12 @@ public:
     if (get() != 0x454e5631)
       return;
     auto incoming = get(), route = get(), n = get();
-    if (pendingVocab && (!in || serial != incoming || route != Swe))
+    if (pendingVocab && (!in || serial != incoming || route != mode))
       return;
     serial = incoming;
     mode = route;
-    const bool pending = mode == Swe && n == UINT32_MAX;
-    if (!in || (n > 128 && !pending) || mode > Swe || vocab >= (1u << 21)) {
+    const bool pending = (mode == Swe || integrated()) && n == UINT32_MAX;
+    if (!in || (n > 128 && !pending) || mode > Stack || vocab >= (1u << 21)) {
       mode = Stock;
       return;
     }
@@ -154,7 +179,8 @@ public:
     uint32_t total = 0;
     for (unsigned i = 0; i < n; ++i) {
       const unsigned kind = get(), size = get();
-      if (!in || kind < 1 || kind > 3 || size > 65536 - total)
+      if (!in || kind < 1 || kind > (integrated() ? kinds - 1 : 3) ||
+          size > 65536 - total)
         return;
       total += size;
       Source src{kind, std::vector<uint32_t>(size)};
@@ -166,6 +192,10 @@ public:
     }
     for (unsigned i = 0; i < sources.size(); ++i) {
       Tokens t = sources[i].ids;
+      if (integrated()) {
+        tournament.add(sources[i].kind, t);
+        continue;
+      }
       for (unsigned j = 3; j < t.size(); ++j)
         buckets[key(t.first(j))].push_back({i, j});
     }
@@ -207,6 +237,25 @@ public:
       load(pendingVocab);
       if (pendingVocab)
         ++waited;
+    }
+    if (integrated()) {
+      follow = {};
+      if (!cap || !tournament.find(hist.last(
+                      std::min<size_t>(hist.size(), size_t(generated) + 1))))
+        return;
+      ++hits;
+      const auto k = tournament.pick(generated, chain, length, mode == Pool,
+                                     mode == Static);
+      if (!k)
+        return;
+      const auto &o = tournament.offers[k];
+      follow = o.rest;
+      chain = follow.first(std::min<size_t>(cap, follow.size()));
+      length = std::max(3u, o.length);
+      selected = k;
+      ++counts[k];
+      ++switched;
+      return;
     }
     if ((mode != Learned && mode != Longer && mode != Swe) || buckets.empty() ||
         hist.size() < 3 || cap == 0)
@@ -266,7 +315,12 @@ public:
   void observe(Tokens chain, Tokens committed, unsigned rows) {
     ++cycles;
     verifyRows += rows;
-    if (mode == Fast || mode == Guarded || sustained() || mode == Swe) {
+    if (integrated()) {
+      tournament.observe(committed, rows);
+      follow = {};
+    }
+    if (mode == Fast || mode == Guarded || sustained() || mode == Swe ||
+        integrated()) {
       // Exclude the anchor, which is supplied by the target. Check that
       // every accepted token actually came from the lookup path.
       const bool full =
@@ -313,8 +367,13 @@ public:
     out << serial << ' ' << mode << ' ' << cycles << ' ' << verifyRows << ' '
         << hits << ' ' << expanded << ' ' << switched << ' ' << matched << ' '
         << counts[1] << ' ' << counts[2] << ' ' << counts[3];
-    if (mode == Swe)
+    if (mode == Swe || integrated())
       out << ' ' << waited << ' ' << bool(pendingVocab);
+    if (integrated()) {
+      for (unsigned k = 4; k < kinds; ++k)
+        out << ' ' << counts[k];
+      out << ' ' << skips;
+    }
     out << '\n';
   }
 };

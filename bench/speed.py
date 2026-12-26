@@ -182,7 +182,11 @@ def main():
     for mode in a.modes:
         if mode.isdigit() and 2 <= int(mode) <= 16:
             continue
-        if mode not in MODES or mode in ("learned", "longer"):
+        if (
+            mode not in MODES
+            or mode in ("learned", "longer")
+            or MODES[mode] >= MODES["swe"]
+        ):
             p.error("Use the gateway for external banks. Widths must be 2 to 16.")
     for port in (18381, 18382):
         with socket.socket() as sock:
