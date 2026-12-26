@@ -1,0 +1,11 @@
+runtime,rep,task,mode,completion,passed,tests,requests,decoded,decode_ms,tps,agent_s,observed_tools,max_identical_commands,compactions
+2fdab0d,0,cancel-async-tasks,fusionfast,stopped_repeat,,,,,,,,23,16,0
+2fdab0d,0,cancel-async-tasks,stock,stopped_repeat,,,,,,,,30,26,8
+2fdab0d,0,cancel-async-tasks,toolwide,stop,5,6,18,6745,27181.224,248.149,37.675,17,1,0
+2fdab0d,0,log-summary-date-ranges,fusionfast,stop,2,2,4,935,3231.837,289.309,5.854,3,1,0
+2fdab0d,0,log-summary-date-ranges,stock,stop,2,2,4,937,3238.023,289.374,5.782,3,1,0
+2fdab0d,0,log-summary-date-ranges,toolwide,stop,2,2,4,940,3299.952,284.853,6.193,3,1,0
+110af0c,0,cancel-async-tasks,toolwide,timeout,,,,,,,,216,40,128
+110af0c,0,log-summary-date-ranges,toolwide,stop,2,2,4,940,3016.773,311.591,5.752,3,1,0
+110af0c,1,log-summary-date-ranges,toolwide,stop,2,2,4,940,3536.279,265.816,6.337,3,1,0
+110af0c,2,log-summary-date-ranges,toolwide,stop,2,2,4,940,3416.181,275.161,6.156,3,1,0
