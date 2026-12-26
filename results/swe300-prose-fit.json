@@ -1,0 +1,10 @@
+{
+  "train_steps": 1941,
+  "dev_steps": 95,
+  "train_before": 7747,
+  "dev_before": 370,
+  "train_after": 7771,
+  "dev_after": 373,
+  "slope": 0.85,
+  "bias": -0.55
+}
