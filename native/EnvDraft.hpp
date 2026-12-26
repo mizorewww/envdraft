@@ -2,6 +2,7 @@
 // An isolated, serial benchmark adapter. Inputs are already-tokenized
 // proposals, never paths or executable commands from an agent. Target
 // verification stays intact.
+#include "Budget.hpp"
 #include "Expert.hpp"
 #include "Fusion.hpp"
 #include "SharedBank.hpp"
@@ -115,6 +116,7 @@ public:
     return wide && ((!hostChain() && mode != Swe) || (!sampled && !forced));
   }
   const char *audit = nullptr;
+  BudgetLog budget;
   const char *capture = nullptr;
   std::vector<uint32_t> trace;
   uint64_t draftSteps = 0, aheadSteps = 0;
@@ -178,6 +180,8 @@ public:
       return;
     }
     audit = std::getenv("ENVDRAFT_AUDIT");
+    if (audit && mode == ToolWide)
+      budget.path = std::getenv("ENVDRAFT_COLLECT_BUDGET");
     if (audit)
       capture = std::getenv("ENVDRAFT_TREE_DIR");
     if (mode == Swe) {
@@ -221,6 +225,19 @@ public:
     }
   }
   void choose(Tokens hist, uint32_t generated, unsigned cap, Tokens &chain,
+              uint32_t &length) {
+    propose(hist, generated, cap, chain, length);
+    if (!budget.path || chain.size() != 15)
+      return;
+    const bool tool = hist.size() > generated &&
+                      hist[hist.size() - 1 - generated] == toolCall;
+    const auto features = budgetFeatures(
+        hist, generated, chain, length, selected, fullCopies, tool,
+        tournament.state[0], tournament.state[1], wide, follow.size());
+    budget.add(features, chain);
+    wide = false;
+  }
+  void propose(Tokens hist, uint32_t generated, unsigned cap, Tokens &chain,
               uint32_t &length) {
     if (mode == Fast || mode == Guarded || sustained()) {
       // A native lookup is a subspan of the request's existing tokens.
@@ -348,6 +365,8 @@ public:
     }
   }
   void observe(Tokens chain, Tokens committed, unsigned rows) {
+    if (budget.path)
+      budget.commit(1 + committed.size(), rows);
     ++cycles;
     verifyRows += rows;
     if (integrated()) {
@@ -379,6 +398,8 @@ public:
     if (!path || !serial)
       return;
     if (audit) {
+      if (budget.path)
+        budget.finish(serial, trace);
       if (capture && std::getenv("ENVDRAFT_LIVE_TRAIN")) {
         if (aheadSteps)
           throw std::logic_error("live captures require lookahead to be off");

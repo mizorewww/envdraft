@@ -52,6 +52,30 @@ int main(int argc, char **argv) {
   {
     envdraft::Router r;
     r.mode = envdraft::Router::ToolWide;
+    r.budget.path = ".";
+    std::vector<uint32_t> seq = {envdraft::toolCall, 8, 9};
+    std::vector<uint32_t> candidate(15, 33);
+    envdraft::Tokens chain = candidate;
+    uint32_t length = 32;
+    r.choose(seq, 2, 15, chain, length);
+    assert(!r.wide && r.budget.samples.size() == 1);
+    r.observe(chain, chain.first(4), 8);
+    auto &step = r.budget.samples.front();
+    assert(step.features[3] && step.features[10] && step.features[8] == 1);
+    assert(step.rows == 8 && step.retained == 5);
+    // A response may match even past the narrow step, but scoring it must
+    // not depend on the proposal buffer after the lookup index grows.
+    seq.insert(seq.end(), candidate.begin(), candidate.end());
+    candidate.clear();
+    assert(step.matched(seq) == 15);
+    seq[10] = 0;
+    assert(step.matched(seq) == 7);
+    seq.resize(4);
+    assert(step.matched(seq) == 1);
+  }
+  {
+    envdraft::Router r;
+    r.mode = envdraft::Router::ToolWide;
     std::vector<uint32_t> read(34, 32), shell(34, 41), old(15, 58);
     for (unsigned i = 1; i < shell.size(); ++i)
       shell[i] = 100 + i;
