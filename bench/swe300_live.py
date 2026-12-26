@@ -50,6 +50,13 @@ def schedule(tasks):
         yield names[i:] + names[:i]
 
 
+def report(row):
+    # On timeout the runner did not reconcile Pi events with the engine.
+    # An unmeasured count must not look like a measured zero.
+    fields = {"rep", "order", "task", "mode", "passed", "timeout"}
+    return {k: row[k] if k in fields or not row["timeout"] else None for k in COLUMNS}
+
+
 def summarize(rows, expected=PROJECTS):
     if sorted(row["task"] for row in rows) != sorted(expected):
         raise ValueError("incomplete or duplicated live suite")
@@ -104,13 +111,13 @@ def main():
                                 tasks[name],
                             )
                             rows.append(row)
-                            writer.writerow({k: row[k] for k in COLUMNS})
+                            writer.writerow(report(row))
                             out.flush()
                             print(
                                 rep,
                                 name,
                                 row["passed"],
-                                row["requests"],
+                                "timeout" if row["timeout"] else row["requests"],
                                 row["decode_tps"],
                                 flush=True,
                             )

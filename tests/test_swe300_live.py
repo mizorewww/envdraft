@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from bench import commit_jobs
 from bench.swe300 import PROJECTS
-from bench.swe300_live import TASKS, maintenance, schedule, summarize
+from bench.swe300_live import TASKS, maintenance, report, schedule, summarize
 
 
 class LiveSweepTests(unittest.TestCase):
@@ -63,3 +63,11 @@ class LiveSweepTests(unittest.TestCase):
         self.rows[-1]["requests"] = 0
         with self.assertRaises(ValueError):
             summarize(self.rows)
+
+    def test_timeout_counters_are_unknown(self):
+        row = self.rows[0] | {"rep": 1, "order": 0, "mode": "toolwide", "timeout": True}
+        public = report(row)
+        self.assertEqual(public["task"], row["task"])
+        self.assertTrue(public["timeout"])
+        for field in ("requests", "tools", "tokens", "decode_ms", "decode_tps"):
+            self.assertIsNone(public[field])
