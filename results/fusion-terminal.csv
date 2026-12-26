@@ -1,0 +1,9 @@
+task,tag,order,mode,stop,reward,passed,tests,agent_s,requests,tools,tokens,decode_ms,cycles,switched,tokens_match,responses_match
+log-summary-date-ranges,fusiontb1r0,0,stock,stop,1,2,2,6.21204,4,3,943,3422.889,170,0,1,1
+log-summary-date-ranges,fusiontb1r0,1,swe,stop,1,2,2,5.98712,4,3,943,3412.997,170,0,1,1
+log-summary-date-ranges,fusiontb1r0,2,fusion,stop,1,2,2,5.99611,4,3,938,3393.851,168,2,0,0
+log-summary-date-ranges,fusiontb1r0,3,ar,stop,1,2,2,15.23226,5,4,1037,12467.698,1032,0,0,0
+log-summary-date-ranges,fusiontb1r1,0,ar,stop,1,2,2,15.35885,5,4,1037,12562.142,1032,0,0,0
+log-summary-date-ranges,fusiontb1r1,1,fusion,stop,1,2,2,6.21379,4,3,938,3549.641,168,2,0,0
+log-summary-date-ranges,fusiontb1r1,2,swe,stop,1,2,2,5.93734,4,3,943,3351.483,170,0,1,1
+log-summary-date-ranges,fusiontb1r1,3,stock,stop,1,2,2,5.90984,4,3,943,3357.418,170,0,1,1

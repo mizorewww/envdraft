@@ -1,0 +1,3 @@
+task,tag,order,mode,stop,reward,passed,tests,agent_s,requests,tools,tokens,decode_ms,cycles,switched,tokens_match,responses_match
+multi-source-data-merger,fusiontunedmerger0,0,fusion,stop,1,3,3,33.48312,10,12,4487,23681.378,956,26,0,0
+multi-source-data-merger,fusiontunedmerger0,1,stock,stop,1,3,3,33.57264,11,13,4882,23308.565,1040,0,1,1

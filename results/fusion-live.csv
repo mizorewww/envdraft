@@ -1,0 +1,9 @@
+task,rep,order,mode,passed,timeout,read_write,wall_s,agent_s,tools,requests,tokens,decode_ms,decode_tps,prefill_ms,cache_n,gateway_ms,prepare_ms,ready_ms,ready_n,cycles,verify_rows,switched,matched,waited,pending,use_format,use_compiler,use_patch,use_python,use_tool,use_shell,use_syntax,use_retrieval,use_trace,use_substitute,use_read,same_lengths,same_tokens,same_hash,same_tools,paired_match
+python,0,0,stock,False,False,True,3.874,2.396,2,3,293,959.93,302.11,1031.102,3392,2006.53,1.065,,0,48,384,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,False,False,False,False,False
+python,0,1,fusion,False,False,True,3.739,2.263,2,3,299,873.214,338.98,1046.287,3424,1941.21,1.183,8.774,3,43,344,19,117,0,0,0,0,2,14,0,0,0,0,0,0,3,False,False,False,False,False
+ts,0,0,fusion,True,False,True,4.934,3.385,5,5,537,1841.662,288.87,1205.149,7200,3081.2,2.064,185.004,5,90,720,13,42,0,0,0,0,0,0,7,2,0,1,0,0,3,False,False,False,True,False
+ts,0,1,stock,True,False,True,4.933,3.389,5,5,527,1800.652,289.89,1185.619,7200,3009.58,1.946,,0,89,712,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,False,False,False,True,False
+python,1,0,fusion,False,False,True,3.657,2.196,2,3,299,857.631,345.14,1024.727,3424,1900.36,1.221,7.105,3,43,344,19,117,0,0,0,0,2,14,0,0,0,0,0,0,3,False,False,False,False,False
+python,1,1,stock,False,False,True,3.864,2.377,2,3,293,991.35,292.53,1033.924,3392,2040.12,1.348,,0,48,384,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,False,False,False,False,False
+ts,1,0,stock,True,False,True,4.933,3.398,5,5,527,1783.931,292.61,1198.692,7200,3011.56,2.114,,0,89,712,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,False,False,False,True,False
+ts,1,1,fusion,True,False,True,4.956,3.416,5,5,537,1843.069,288.65,1185.405,7200,3056.49,2.07,14.739,5,90,720,13,42,0,0,0,0,0,0,7,2,0,1,0,0,3,False,False,False,True,False

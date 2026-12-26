@@ -1,6 +1,6 @@
 # EnvDraft
 
-在 M3 Max 上给 Qwen4 35B-A3B 加速。当前实验只改 Splash 的投机解码，保留目标权重、目标验证和 Pi 的工具行为。最新的[五层联合训练](JOINT.md)用裸 Pi 的多轮工具轨迹训练草稿，并在 M3 Max 上测量整题耗时。此前的 [DFlash2 末层微调](TRAIN.md) 比较了三组草稿权重、同位置接受量与裸 Pi 任务耗时。[全候选构树实测与速度预估](DIRECT.md) 对比了学习构树和长匹配扩宽策略。另见 [M3 Max 专家调度和 DFlash2 选树实验](VERIFY.md) 和 [验证宽度、耗时和输出一致性](SPEED.md)。之前的 [候选来源实验](RESULTS.md) 和 [Terminal-Bench 结果](results/terminal.csv) 仍可查阅。
+在 M3 Max 上给 Qwen4 35B-A3B 加速。当前实验只改 Splash 的投机解码，保留目标权重、目标验证和 Pi 的工具行为。当前的[逐轮路由和裸 Pi 对照实验](GOAL.md)把代码、工具和历史候选合并到一个推理入口。[五层联合训练](JOINT.md)用裸 Pi 的多轮工具轨迹训练草稿，并在 M3 Max 上测量整题耗时。此前的 [DFlash2 末层微调](TRAIN.md) 比较了三组草稿权重、同位置接受量与裸 Pi 任务耗时。[全候选构树实测与速度预估](DIRECT.md) 对比了学习构树和长匹配扩宽策略。另见 [M3 Max 专家调度和 DFlash2 选树实验](VERIFY.md) 和 [验证宽度、耗时和输出一致性](SPEED.md)。之前的 [候选来源实验](RESULTS.md) 和 [Terminal-Bench 结果](results/terminal.csv) 仍可查阅。
 
 ## 本机直接使用
 
@@ -8,6 +8,8 @@
 
 ```bash
 ~/Developer/envdraft/pi-local
+ENVDRAFT_MODE=fusion ~/Developer/envdraft/pi-local
+ENVDRAFT_MODE=fusion-v5 ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=swe ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=heavy ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=reuse ~/Developer/envdraft/pi-local
@@ -28,6 +30,14 @@ ENVDRAFT_MODE=hybrid ~/Developer/envdraft/pi-local --no-tools -p '只回答 2+3 
 ```bash
 ENVDRAFT_DRAFT="$HOME/Developer/envdraft/.local/Qwen4-35B-A3B-DFlash2-of-v3" ~/Developer/envdraft/pi-local
 ```
+
+## 集成版
+
+用 `ENVDRAFT_MODE=fusion ~/Developer/envdraft/pi-local` 在当前项目启动原版 Pi。这台 Mac 上也已配好 `ENVDRAFT_MODE=fusion-v5 ~/Developer/envdraft/pi-local`，会同时加载 A6000 微调的草稿。其他机器需按 [训练方法](JOINT.md#集群上的秩-64-实验) 准备权重后设置 `ENVDRAFT_DRAFT`。去掉两项环境变量即可回到 stock。建议先用贪心模式。集成版不改目标模型权重，仍可能改变输出、执行的工具和任务结果。它是可选实验模式，完整对照、限制及复训命令见 [GOAL.md](GOAL.md)。
+
+- 首先根据当前已见消息，在 CPU 上准备适用的草稿。TypeScript 使用语言服务，Python 使用 AST，另有文本变换、工具序列化、Shell 及检索候选。每轮由小决策树决定是否把其中一条交给 Splash，GPU 保留 DFlash2 和目标验证。
+- 默认只看已提供的内容。可选 `ENVDRAFT_PROJECT_SNAPSHOT` 指向由你自己准备的绝对路径 JSON 文件，键是项目内文件名，值是文本。最多 48 个文件，单文件 16,384 字符，合计 98,304 字符，JSON 最大 512 KiB。同一网关进程会复用这份快照，切换项目须重启，避免加入敏感材料。模型不能指定本机目录供草稿器遍历。
+- 消融可设置 `pool`、`static`、`tail`、`shared`、`stack`。共享映射只覆盖进程间的候选传递。对照可用 `stock`、`swe`、`ar`。候选模式必须通过网关使用。
 
 ## SWE 草稿路由
 

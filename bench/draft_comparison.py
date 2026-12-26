@@ -12,6 +12,7 @@ equal complete output token streams, within a run. Unmatched pairs remain
 counted as forks. Timing across schedules is never pooled.
 """
 
+import argparse
 import csv
 import json
 from collections import defaultdict
@@ -309,9 +310,12 @@ def timings():
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", type=Path, default=(RESULTS / "fusion-drafts.csv"))
+    args = parser.parse_args()
     rows = [*frozen(), *timings()]
     fields = dict.fromkeys(k for row in rows for k in row)
-    with (RESULTS / "fusion-drafts.csv").open("w", newline="") as f:
+    with args.out.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(fields), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)

@@ -10,6 +10,7 @@ with lookahead disabled. CPU can overlap device work, so this ratio does not
 measure latency regression.
 """
 
+import argparse
 import asyncio
 import csv
 import json
@@ -184,6 +185,9 @@ async def collect(work):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", type=Path, default=OUT)
+    args = parser.parse_args()
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
     with tempfile.TemporaryDirectory(prefix="toolslab-cpu-") as folder:
         work = Path(folder).resolve()
@@ -200,7 +204,7 @@ def main():
             timeout=45,
         )
         rows = asyncio.run(asyncio.wait_for(collect(work), timeout=90))
-    with OUT.open("w", newline="") as f:
+    with args.out.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=rows[0].keys(), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)

@@ -1,0 +1,7 @@
+task,grade_detail,rep,order,mode,passed,timeout,read_write,wall_s,agent_s,tools,requests,tokens,decode_ms,decode_tps,prefill_ms,cache_n,gateway_ms,prepare_ms,ready_ms,ready_n,compiler_ready,errors,cycles,verify_rows,switched,matched,waited,pending,use_format,use_compiler,use_patch,use_python,use_tool,use_shell,use_syntax,use_retrieval,use_trace,use_substitute,use_read,same_lengths,same_tokens,same_hash,same_tools,paired_match
+python,python-ast-diff,0,0,stock,False,False,True,3.995,2.416,2,3,293,979.132,296.18,1033.304,3392,2027.81,1.207,,0,0,0,48,384,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,False,False,False,False,False
+python,python-ast-diff,0,1,swe,False,False,True,3.847,2.363,2,3,293,973.79,297.81,1039.976,3392,2028.03,1.597,,0,0,0,48,384,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True,True
+python,python-ast-diff,0,2,fusion,False,False,True,3.769,2.269,2,3,299,881.055,335.96,1027.893,3424,1929.2,1.337,8.376,3,0,0,43,344,19,117,0,0,0,0,2,14,0,0,0,0,0,0,3,False,False,False,False,False
+ts,exact,0,0,fusion,True,False,True,4.934,3.402,5,5,537,1802.87,295.09,1194.586,7200,3030.65,2.304,177.882,5,1,0,90,720,13,42,0,0,0,0,0,0,7,2,0,1,0,0,3,False,False,False,True,False
+ts,exact,0,1,swe,True,False,True,4.938,3.368,5,5,527,1787.533,292.02,1190.864,7200,3004.57,2.56,5.812,1,1,0,89,712,3,15,0,0,0,3,0,0,0,0,0,0,0,0,0,True,True,True,True,True
+ts,exact,0,2,stock,True,False,True,5.035,3.435,5,5,527,1813.622,287.82,1194.483,7200,3035.8,2.255,,0,0,0,89,712,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,False,False,False,True,False
