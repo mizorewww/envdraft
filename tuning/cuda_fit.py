@@ -128,9 +128,25 @@ def batch(data, idx):
     )
 
 
-def score(z, w, labels):
+def refresh(scores, y, valid, size):
+    """Build the current draft's shortlist without including the answer by hand."""
+    with torch.no_grad():
+        pool = scores.topk(size, dim=-1).indices
+        hit = pool == y.unsqueeze(-1)
+        found = hit.any(-1) & valid
+        path = found.long().cumprod(dim=1).bool()
+        # When a prefix falls out, train the full head to recover its first miss.
+        previous = torch.cat([torch.ones_like(path[:, :1]), path[:, :-1]], dim=1)
+        miss = previous & ~found & valid
+        idx = hit.long().argmax(-1)
+    return pool, idx, path, miss
+
+
+def score(z, w, labels, *, adaptive=False):
     y, valid, prev, idx, path, pool, lookup = labels
     scores = F.linear(z, w["head"]).float()
+    if adaptive:
+        pool, idx, path, miss = refresh(scores, y, valid, pool.shape[-1])
     code = F.linear(z, w["proj"]).bfloat16().float()
     query = code * w["pred"][prev].float()
     logits = scores.gather(-1, pool) + (
@@ -144,12 +160,13 @@ def score(z, w, labels):
     ).view_as(idx)
     wt = z.new_tensor(
         [1.0, 0.93, 0.86, 0.80, 0.74, 0.69, 0.64], dtype=FP
-    ) * torch.where(lookup[:, None], 0.65, 1.0)
+    ) * torch.where(lookup[:, None], 0.30 if adaptive else 0.65, 1.0)
+    head_wt = wt * (1 + miss.float()) if adaptive else wt
     bonus = (torch.exp(-torch.cumsum(edge, 1)) * path).sum(1)
     return torch.stack(
         [
-            (full * valid * wt).sum(),
-            (valid * wt).sum(),
+            (full * valid * head_wt).sum(),
+            (valid * head_wt).sum(),
             (edge * path * wt).sum(),
             (path * wt).sum(),
             (bonus * wt[:, 0]).sum(),
@@ -184,6 +201,8 @@ def train(a):
     torch.set_num_threads(min(6, int(os.getenv("GPUHUB_CPUS", "4"))))
     cfg = json.loads((a.inputs / "config.json").read_text())
     cfg.update(lr=a.lr, batch=a.batch, epochs=a.epochs, backend=device, smoke=a.smoke)
+    if a.adaptive:
+        cfg["adaptive"] = True
     torch.manual_seed(cfg["seed"])
     if not a.cpu:
         print("GPU", torch.cuda.get_device_name(), torch.__version__, flush=True)
@@ -274,7 +293,8 @@ def train(a):
         w = parametrized(raw, params)
         h = ref.float() + (forward(inputs, w).float() - h0.float())
         z = rms(h[:, 1:], w["norm.weight"]).half()
-        val = loss(score(z, w, labels))
+        # Keep development scoring on the original shared v5 pool.
+        val = loss(score(z, w, labels, adaptive=a.adaptive))
         val.backward()
         del w, h, z
         norm = torch.nn.utils.clip_grad_norm_(
@@ -328,4 +348,5 @@ if __name__ == "__main__":
     p.add_argument("--pause-at", type=int)
     p.add_argument("--cpu", action="store_true")
     p.add_argument("--smoke", action="store_true")
+    p.add_argument("--adaptive", action="store_true", help="refresh training shortlists")
     train(p.parse_args())
