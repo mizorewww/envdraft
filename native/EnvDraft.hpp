@@ -2,6 +2,7 @@
 // An isolated, serial benchmark adapter. Inputs are already-tokenized
 // proposals, never paths or executable commands from an agent. Target
 // verification stays intact.
+#include "Kernel.hpp"
 #include "Width.hpp"
 #include <algorithm>
 #include <array>
@@ -41,13 +42,63 @@ public:
     Learned = 3,
     Neural = 4,
     Width = 5,
-    Length32 = 6
+    Length32 = 6,
+    Tune = 7,
+    Fast = 8,
+    Compact = 9,
+    Shuffle = 10,
+    Direct = 11,
+    Packed = 12,
+    Fitted = 13
   };
   bool wide = false;
+  uint32_t rows = 0;
+  const char *audit = nullptr;
+  const char *labels = nullptr;
+  std::vector<std::array<float, 4>> observations;
+  std::array<float, 8> calibration{};
+  bool fitted = false;
+  template <class Labels> void train(const Labels &data) {
+    for (const auto &x : data)
+      observations.push_back(
+          {float(x.position), x.feature, float(x.accepted), x.cap});
+  }
+  std::vector<uint32_t> trace;
+  uint64_t draftSteps = 0, aheadSteps = 0;
+  double gpu = 0, wall = 0, target = 0, draft = 0, tail = 0;
+  uint32_t seen = 0;
+  void buffers(std::span<const double> seconds) {
+    if (!audit || seconds.size() < 2)
+      return;
+    ++seen;
+    target += seconds.back();
+    draft += seconds[seconds.size() - 2];
+    if (seconds.size() > 2)
+      tail += seconds.front();
+  }
+  void record(Tokens out, double gpuSeconds, double wallSeconds) {
+    if (!audit)
+      return;
+    gpu += gpuSeconds;
+    wall += wallSeconds;
+    trace.insert(trace.end(), out.begin(), out.end());
+  }
   uint32_t mode = Stock, selected = 0;
   uint64_t serial = 0, cycles = 0, hits = 0, expanded = 0, switched = 0,
            matched = 0, verifyRows = 0;
   std::array<uint64_t, 4> counts{};
+  Kernel selection() const {
+    switch (mode) {
+    case Shuffle:
+      return Kernel::Shuffle;
+    case Direct:
+      return Kernel::Direct;
+    case Packed:
+      return Kernel::Packed;
+    default:
+      return Kernel::Stock;
+    }
+  }
   void load(uint32_t vocab) {
     const char *file = std::getenv("ENVDRAFT_BANK");
     if (!file)
@@ -65,9 +116,28 @@ public:
     serial = get();
     mode = get();
     const unsigned n = get();
-    if (!in || n > 128 || mode > Length32 || vocab >= (1u << 21)) {
+    if (!in || n > 128 || mode > Fitted || vocab >= (1u << 21)) {
       mode = Stock;
       return;
+    }
+    audit = std::getenv("ENVDRAFT_AUDIT");
+    labels = std::getenv("ENVDRAFT_LABELS");
+    if (mode == Fitted) {
+      if (const auto *source = std::getenv("ENVDRAFT_FIT")) {
+        std::ifstream data(source);
+        for (float &x : calibration)
+          if (!(data >> x) || !(x >= -10 && x <= 10))
+            return;
+        fitted = calibration[0] > 0;
+      }
+    }
+    if (mode == Tune) {
+      const auto value = get();
+      if (!in || n || value < 2 || value > 16) {
+        mode = Stock;
+        return;
+      }
+      rows = value;
     }
     uint32_t total = 0;
     for (unsigned i = 0; i < n; ++i) {
@@ -90,6 +160,10 @@ public:
   }
   void choose(Tokens hist, uint32_t generated, unsigned cap, Tokens &chain,
               uint32_t &length) {
+    if (mode == Fast) {
+      wide = chain.size() == 15 && length >= 24;
+      return;
+    }
     if (mode == Width || mode == Length32) {
       wide = chain.size() == 15 &&
              (mode == Length32 ? length >= 32
@@ -168,6 +242,21 @@ public:
     const char *path = std::getenv("ENVDRAFT_STATS");
     if (!path || !serial)
       return;
+    if (labels && !observations.empty()) {
+      std::ofstream file(labels, std::ios::app);
+      for (const auto &x : observations)
+        file << serial << ' ' << x[0] << ' ' << x[1] << ' ' << x[2] << ' '
+             << x[3] << '\n';
+    }
+    if (audit) {
+      std::ofstream file(audit);
+      file << serial << ' ' << draftSteps << ' ' << aheadSteps << ' '
+           << gpu * 1000 << ' ' << wall * 1000 << ' ' << target * 1000 << ' '
+           << draft * 1000 << ' ' << tail * 1000 << ' ' << seen << '\n';
+      for (auto id : trace)
+        file << id << ' ';
+      file << '\n';
+    }
     std::ofstream(path, std::ios::app)
         << serial << ' ' << mode << ' ' << cycles << ' ' << verifyRows << ' '
         << hits << ' ' << expanded << ' ' << switched << ' ' << matched << ' '

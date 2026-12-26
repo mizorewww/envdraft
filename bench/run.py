@@ -5,8 +5,13 @@ import json
 import os
 import secrets
 import subprocess as sp
+import sys
 import time
 from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from router.bank import MODES
 
 DOCKER = ["docker", "--context", os.getenv("DOCKER_CONTEXT", "colima-envdraft")]
 CACHE = Path.home() / ".cache/harbor/tasks/packages/terminal-bench"
@@ -183,20 +188,7 @@ def run(task, mode, runid):
             int(t[0]): list(map(int, t[1:]))
             for t in (l.split() for l in (ROOT / "native.tsv").read_text().splitlines())
         }
-        assert all(
-            r["id"] in stats
-            and stats[r["id"]][0]
-            == [
-                "stock",
-                "ar",
-                "longer",
-                "learned",
-                "neural",
-                "width",
-                "length32",
-            ].index(mode)
-            for r in reqs
-        )
+        assert all(r["id"] in stats and stats[r["id"]][0] == MODES[mode] for r in reqs)
         record["native"] = {
             k: sum(stats[r["id"]][i + 1] for r in reqs) for i, k in enumerate(keys)
         }
@@ -241,7 +233,7 @@ if __name__ == "__main__":
         "--modes",
         nargs="+",
         default=["ar", "stock", "longer", "learned"],
-        choices=["ar", "stock", "longer", "learned", "neural", "width", "length32"],
+        choices=list(MODES),
     )
     p.add_argument("--id", default=secrets.token_hex(4))
     args = p.parse_args()
