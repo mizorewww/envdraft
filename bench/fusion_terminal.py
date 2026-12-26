@@ -1,4 +1,4 @@
-"""Serial paired runs of Pi + the pinned Terminal-Bench grader in isolated containers."""
+"""Run Pi with the pinned Terminal-Bench grader, singly or paired against stock."""
 
 import argparse
 import csv
@@ -20,28 +20,37 @@ def run(task, modes, tag):
         json.loads((root / "trials" / f"{task}-{m}-{tag}" / "result.json").read_text())
         for m in modes
     ]
-    ref = next(r for r in rows if r["mode"] == "stock")
+    ref = next((r for r in rows if r["mode"] == "stock"), None)
     for i, r in enumerate(rows):
         t = r["timing"]
-        yield dict(
-            task=task,
-            tag=tag,
-            order=i,
-            mode=r["mode"],
-            stop=r["stop"],
-            reward=r["reward"],
-            passed=r["tests"]["passed"],
-            tests=r["tests"]["tests"],
-            agent_s=round(r["agent_seconds"], 5),
-            requests=r["requests"],
-            tools=r["tools"],
-            tokens=t["predicted_n"],
-            decode_ms=round(t["predicted_ms"], 3),
-            cycles=r["native"]["cycles"],
-            switched=r["native"]["switched"],
-            tokens_match=int(r["tokens_sha256"] == ref["tokens_sha256"]),
-            responses_match=int(r["output_hashes"] == ref["output_hashes"]),
-        )
+        decoded = t["predicted_n"] - r["requests"]
+        yield {
+            "task": task,
+            "tag": tag,
+            "order": i,
+            "mode": r["mode"],
+            "stop": r["stop"],
+            "reward": r["reward"],
+            "passed": r["tests"]["passed"],
+            "tests": r["tests"]["tests"],
+            "agent_s": round(r["agent_seconds"], 5),
+            "requests": r["requests"],
+            "tools": r["tools"],
+            "tokens": t["predicted_n"],
+            "decode_ms": round(t["predicted_ms"], 3),
+            "decoded": decoded,
+            "decode_tps": round(1000 * decoded / t["predicted_ms"], 3)
+            if t["predicted_ms"]
+            else None,
+            "cycles": r["native"]["cycles"],
+            "switched": r["native"]["switched"],
+            "tokens_match": int(r["tokens_sha256"] == ref["tokens_sha256"])
+            if ref
+            else None,
+            "responses_match": int(r["output_hashes"] == ref["output_hashes"])
+            if ref
+            else None,
+        }
 
 
 def main():
@@ -62,11 +71,12 @@ def main():
     if (
         not a.id.isalnum()
         or a.rounds < 1
-        or "stock" not in a.modes
+        or (len(a.modes) > 1 and "stock" not in a.modes)
         or len(set(a.modes)) != len(a.modes)
     ):
         parser.error(
-            "use a new alphanumeric ID, positive rounds, unique modes including stock"
+            "use a new alphanumeric ID, positive rounds and unique modes. "
+            "Include stock for multi-mode comparisons"
         )
     for port in (18381, 18382):
         ensure_free(port)
