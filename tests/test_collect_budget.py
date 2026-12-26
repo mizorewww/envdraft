@@ -9,6 +9,39 @@ from bench.fit_budget import FEATURES, load, training
 
 
 class BudgetInput(unittest.TestCase):
+    def test_oracle_credits_only_positive_net_spans(self):
+        from bench.budget_limit import compare
+
+        r = {
+            "rows": "8",
+            "censored": "0",
+            "reason": "tool_calls",
+            "retained": "7",
+            "lookup": "15",
+            "prior": "0",
+        }
+        audit = {
+            "mode": "toolwide",
+            "status": 200,
+            "tokens_sha256": "private",
+            "timings": {"predicted_n": 18, "predicted_ms": 75},
+            "command_ms": [0] * 7 + [3],
+        }
+        result = compare(
+            [r, r | {"lookup": "8", "prior": "1"}, r | {"censored": "1"}],
+            [audit],
+            300,
+            8,
+        )
+        self.assertEqual(result["decoded"], 17)
+        self.assertEqual(result["deficit_tokens"], 5.5)
+        self.assertEqual(result["oracle_net_tokens"], 5.6)
+        self.assertEqual(result["prior_net_tokens"], -1.4)
+        self.assertEqual(result["oracle_minus_prior"], 7)
+        self.assertNotIn("private", json.dumps(result))
+        with self.assertRaises(ValueError):
+            compare([r] * 4, [audit], 300, 8)
+
     def test_fit_uses_narrow_complete_decisions_only(self):
         row = dict.fromkeys(FEATURES, "0")
         row.update(

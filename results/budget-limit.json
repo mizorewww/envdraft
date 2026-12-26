@@ -1,0 +1,90 @@
+{
+  "pi5_pi6": [
+    {
+      "requests": 172,
+      "decoded": 19798,
+      "decode_ms": 82839.651,
+      "cycles": 3871,
+      "eligible": 1110,
+      "target_tps": 300,
+      "extra_ms": 6,
+      "deficit_tokens": 5053.9,
+      "prior_net_tokens": 1577.6,
+      "oracle_net_tokens": 2389.4,
+      "oracle_minus_prior": 811.8,
+      "remaining_deficit": 2664.5
+    },
+    {
+      "requests": 172,
+      "decoded": 19798,
+      "decode_ms": 82839.651,
+      "cycles": 3871,
+      "eligible": 1110,
+      "target_tps": 300,
+      "extra_ms": 8,
+      "deficit_tokens": 5053.9,
+      "prior_net_tokens": 1224.8,
+      "oracle_net_tokens": 2128.2,
+      "oracle_minus_prior": 903.4,
+      "remaining_deficit": 2925.7
+    },
+    {
+      "requests": 172,
+      "decoded": 19798,
+      "decode_ms": 82839.651,
+      "cycles": 3871,
+      "eligible": 1110,
+      "target_tps": 300,
+      "extra_ms": 10,
+      "deficit_tokens": 5053.9,
+      "prior_net_tokens": 872.0,
+      "oracle_net_tokens": 1875.0,
+      "oracle_minus_prior": 1003.0,
+      "remaining_deficit": 3178.9
+    }
+  ],
+  "maintenance": [
+    {
+      "requests": 45,
+      "decoded": 10253,
+      "decode_ms": 41897.625,
+      "cycles": 1975,
+      "eligible": 875,
+      "target_tps": 300,
+      "extra_ms": 6,
+      "deficit_tokens": 2316.29,
+      "prior_net_tokens": 957.0,
+      "oracle_net_tokens": 2178.2,
+      "oracle_minus_prior": 1221.2,
+      "remaining_deficit": 138.09
+    },
+    {
+      "requests": 45,
+      "decoded": 10253,
+      "decode_ms": 41897.625,
+      "cycles": 1975,
+      "eligible": 875,
+      "target_tps": 300,
+      "extra_ms": 8,
+      "deficit_tokens": 2316.29,
+      "prior_net_tokens": 657.0,
+      "oracle_net_tokens": 1955.0,
+      "oracle_minus_prior": 1298.0,
+      "remaining_deficit": 361.29
+    },
+    {
+      "requests": 45,
+      "decoded": 10253,
+      "decode_ms": 41897.625,
+      "cycles": 1975,
+      "eligible": 875,
+      "target_tps": 300,
+      "extra_ms": 10,
+      "deficit_tokens": 2316.29,
+      "prior_net_tokens": 357.0,
+      "oracle_net_tokens": 1736.0,
+      "oracle_minus_prior": 1379.0,
+      "remaining_deficit": 580.29
+    }
+  ]
+}
