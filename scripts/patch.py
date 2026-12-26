@@ -76,7 +76,7 @@ sub(
           !verifyBudget && !policy.samples() && !proposals[lane].forced &&
           entry.constraint == ConstraintMode::None && entry.generatedTokens &&
           entry.generatedTokens <= entry.tokens.size() &&
-          entry.tokens[entry.tokens.size() - entry.generatedTokens] != envdraft::toolCall) {
+          entry.router.prose(entry.tokens[entry.tokens.size() - entry.generatedTokens] == envdraft::toolCall)) {
         tree.calibration.slope = 0.85F;
         for (auto &z : tree.calibration.intercepts) z -= 0.55F;
       }""",
@@ -302,6 +302,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "c72276026c25a7ee8bcd1e9fa60830b8fa1a50d735706642c7584008a7a745a8",
     "dde60cb2be0fdfb307cb5e18568321348e202342de7aad4a956cc78b07feeb3d",
     "1a949d04f18152a3e2df7a9490c1efacd83944848476ea75edbfc68ccc5ef68e",
     "666bb78eae6282884b33032f06a881101344482b926d235d9839f498e8c16d6c",

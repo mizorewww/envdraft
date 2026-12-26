@@ -37,9 +37,10 @@ MODES = dict(
     fusionfast=28,
     toolwide=29,
     budget=30,
+    segments=31,
 )
 FUSION_MODES = frozenset(
-    {"fusion", "pool", "static", "tail", "shared", "stack", "fusionfast", "toolwide", "budget"}
+    {"fusion", "pool", "static", "tail", "shared", "stack", "fusionfast", "toolwide", "budget", "segments"}
 )
 BANK_MODES = FUSION_MODES | {"swe"}
 

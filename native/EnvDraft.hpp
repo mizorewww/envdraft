@@ -70,7 +70,7 @@ public:
     Stack = 26,
     Turbo = 27,
     FusionFast = 28,
-    ToolWide = 29, Budget = 30
+    ToolWide = 29, Budget = 30, Segments = 31
   };
   // The gateway atomically exchanges the pending header for a complete
   // token bank. Never block decode on a producer or consume another request.
@@ -81,7 +81,7 @@ public:
   Tournament tournament;
   Tokens follow;
   uint32_t skips = 0;
-  bool toolsEnabled() const { return mode == ToolWide || mode == Budget; }
+  bool toolsEnabled() const { return mode == ToolWide || mode == Budget || mode == Segments; }
   bool integrated() const {
     return (mode >= Fusion && mode <= Stack) || mode == FusionFast ||
            toolsEnabled();
@@ -176,7 +176,7 @@ public:
     serial = incoming;
     mode = route;
     const bool pending = (mode == Swe || integrated()) && n == UINT32_MAX;
-    if (!in || (n > 128 && !pending) || mode > Budget ||
+    if (!in || (n > 128 && !pending) || mode > Segments ||
         vocab >= (1u << 21)) {
       mode = Stock;
       return;
@@ -226,9 +226,36 @@ public:
         buckets[key(t.first(j))].push_back({i, j});
     }
   }
+  // Only scan committed tokens plus the pending anchor. The first token
+  // can be prose, even on a response that later issues a tool call.
+  uint32_t scanned = 0, toolStart = 0;
+  bool inTool = false;
+  uint32_t segmentPosition(Tokens hist, uint32_t generated) {
+    if (hist.size() <= generated)
+      return generated;
+    if (scanned > generated + 1) {
+      scanned = 0;
+      inTool = false;
+    }
+    const auto out = hist.last(size_t(generated) + 1);
+    while (scanned < out.size()) {
+      if (out[scanned] == toolCall) {
+        toolStart = scanned;
+        inTool = true;
+      } else if (out[scanned] == 248059 || out[scanned] == endMessage) {
+        inTool = false;
+      }
+      ++scanned;
+    }
+    return inTool ? generated - toolStart : generated;
+  }
+  bool prose(bool firstIsTool) const {
+    return mode == Segments ? !inTool : !firstIsTool;
+  }
   void choose(Tokens hist, uint32_t generated, unsigned cap, Tokens &chain,
               uint32_t &length) {
-    propose(hist, generated, cap, chain, length);
+    const auto pos = mode == Segments ? segmentPosition(hist, generated) : generated;
+    propose(hist, pos, cap, chain, length);
     if ((!budget.path && mode != Budget) || chain.size() != 15)
       return;
     const bool tool = hist.size() > generated &&

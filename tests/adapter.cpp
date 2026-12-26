@@ -29,18 +29,18 @@ int main(int argc, char **argv) {
   }
 
   const uint32_t orders[] = {1, 2, 3, 4, 2, 2, 2, 2, 2, 1,
-                             1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 1};
-  for (unsigned m = 11; m <= 31; ++m) {
+                             1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 1};
+  for (unsigned m = 11; m <= 32; ++m) {
     uint32_t data[] = {0x454e5631, 418, m, 0};
     std::ofstream(argv[1], std::ios::binary).write((char *)data, sizeof(data));
     envdraft::Router r;
     r.load(100);
-    assert(r.mode == (m == 31 ? 0 : m));
+    assert(r.mode == (m == 32 ? 0 : m));
     assert(r.expertOrder() == orders[m - 11]);
-    assert(r.integrated() == ((m >= 21 && m <= 26) || m == 28 || m == 29 || m == 30));
+    assert(r.integrated() == ((m >= 21 && m <= 26) || (m >= 28 && m <= 31)));
     assert(r.sustained() == (m == 18 || m == 19 || m == 27));
     envdraft::Scope active(true, r.expertOrder(), r.directCoefficients());
-    assert(envdraft::expert.turbo == (m == 27 || m == 28 || m == 29 || m == 30));
+    assert(envdraft::expert.turbo == (m == 27 || (m >= 28 && m <= 31)));
     assert(envdraft::expert.active);
     {
       envdraft::Scope off(false, 1);
@@ -49,6 +49,21 @@ int main(int argc, char **argv) {
     assert(envdraft::expert.active && envdraft::expert.order == orders[m - 11]);
   }
   assert(!envdraft::expert.active && !envdraft::expert.turbo);
+  {
+    envdraft::Router r;
+    r.mode = envdraft::Router::Segments;
+    const std::vector<uint32_t> seq = {
+        envdraft::toolCall, 1, 2, envdraft::toolCall, 9, 8, 248059, 3, envdraft::toolCall};
+    auto view = envdraft::Tokens(seq);
+    assert(r.segmentPosition(view.first(3), 1) == 1 && r.prose(false));
+    assert(r.segmentPosition(view.first(6), 4) == 2 && !r.prose(false));
+    assert(r.segmentPosition(view.first(6), 4) == 2);
+    assert(r.segmentPosition(view.first(8), 6) == 6 && r.prose(true));
+    assert(r.segmentPosition(view, 7) == 0 && !r.prose(false));
+    assert(r.segmentPosition(view.first(2), 0) == 0 && r.prose(false));
+    r.mode = envdraft::Router::ToolWide;
+    assert(r.prose(false) && !r.prose(true));
+  }
   {
     envdraft::Router r;
     r.mode = envdraft::Router::Budget;
