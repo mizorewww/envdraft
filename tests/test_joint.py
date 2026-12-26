@@ -111,6 +111,42 @@ class TransportTests(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("mlx"), "Apple Silicon training")
 class CaptureTests(unittest.TestCase):
+    def test_warm_start_validates_adapter_and_base(self):
+        import json
+
+        import mlx.core as mx
+
+        from tuning.joint import warm_start
+
+        net = SimpleNamespace(start={"p": mx.zeros((2,))})
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch("tuning.joint.digest", return_value="base"),
+        ):
+            path = Path(d) / "w.safetensors"
+
+            def write(cfg, values):
+                mx.save_safetensors(
+                    str(path),
+                    {"p": mx.array(values)},
+                    metadata={"state": json.dumps({"config": cfg})},
+                )
+
+            cfg = {"base_sha256": "base", "rank": 8}
+            write(cfg, [1.0, 2.0])
+            start = {"rank": 8}
+            self.assertEqual(warm_start(path, net, start)["p"].tolist(), [1, 2])
+            self.assertTrue(start["train_dev_only"])
+            for prev, values in [
+                (cfg | {"smoke": True}, [1.0, 2.0]),
+                (cfg | {"base_sha256": "other"}, [1.0, 2.0]),
+                (cfg, [float("nan"), 2.0]),
+                (cfg, [1.0]),
+            ]:
+                write(prev, values)
+                with self.assertRaises(ValueError):
+                    warm_start(path, net, {"rank": 8})
+
     def test_live_delta_and_anchor(self):
         from tuning.contexts import frames
         from tuning.data import ACT

@@ -11,6 +11,8 @@ import mlx.core as mx
 import numpy as np
 
 from tuning.contexts import States
+from tuning.data import DRAFT
+from tuning.export import digest
 from tuning.fit import adam, atomic_json, save, score
 from tuning.network import Network
 from tuning.prefix import replay_hidden
@@ -63,6 +65,29 @@ def dev(data, net, p, idx, batch, base=False):
     )
 
 
+def warm_start(path, net, cfg):
+    """Continue from an exported CUDA adapter with a fresh optimizer."""
+    tensors, meta = mx.load(str(path), return_metadata=True)
+    prev = json.loads(meta["state"])["config"]
+    if (
+        prev.get("smoke")
+        or prev.get("base_sha256") != digest(DRAFT / "model.safetensors")
+        or prev["rank"] != cfg["rank"]
+        or tensors.keys() != net.start.keys()
+        or any(
+            w.shape != net.start[k].shape or not mx.isfinite(w).all().item()
+            for k, w in tensors.items()
+        )
+    ):
+        raise ValueError("incompatible initial adapter")
+    cfg.update(
+        initial_sha256=digest(path),
+        base_sha256=prev["base_sha256"],
+        train_dev_only=True,
+    )
+    return {k: w.astype(net.start[k].dtype) for k, w in tensors.items()}
+
+
 def train(a):
     stopped = False
 
@@ -73,7 +98,7 @@ def train(a):
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     t = time.monotonic()
-    data = States(a.source, extra=a.extra)
+    data = States(a.source, extra=a.extra, train_dev_only=bool(a.initial))
     net = Network(a.rank, a.seed)
     tr = data.split["train"]
     seen = {data.meta[i]["digest"] for i in tr}
@@ -98,10 +123,10 @@ def train(a):
         dev=len(dv),
         parameters=sum(v.size for v in net.start.values()),
     )
+    p = warm_start(a.initial, net, cfg) if a.initial else net.start.copy()
     print(cfg, flush=True)
     per = math.ceil(len(tr) / a.batch)
     total = per * a.epochs
-    p = net.start.copy()
     a.dest.mkdir(exist_ok=True, parents=True, mode=0o700)
     last = a.dest / "last.safetensors"
     if last.exists():
@@ -118,7 +143,7 @@ def train(a):
             raise ValueError((error, logit))
         m = {k: mx.zeros_like(x) for k, x in p.items()}
         v = {k: mx.zeros_like(x) for k, x in p.items()}
-        init = dict(step=0, **dev(data, net, p, dv, a.batch, True))
+        init = dict(step=0, **dev(data, net, p, dv, a.batch, not a.initial))
         state = dict(
             config=cfg,
             step=0,
@@ -196,6 +221,9 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("dest", type=Path)
     parser.add_argument("--extra", type=Path)
+    parser.add_argument(
+        "--initial", type=Path, help="compatible exported initial adapter"
+    )
     parser.add_argument("--rank", type=int, default=8)
     parser.add_argument("--batch", type=int, default=24)
     parser.add_argument("--epochs", type=int, default=3)

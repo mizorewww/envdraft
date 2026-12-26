@@ -66,6 +66,7 @@ class States:
         metadata = []
         states = []
         signature = hashlib.sha256()
+        training_signature = hashlib.sha256()
         total = 0
         cases = set()
         task_split = {}
@@ -83,6 +84,8 @@ class States:
             if meta.get("draft") == 0:
                 continue
             signature.update((meta["case"] + meta["digest"]).encode())
+            if meta.get("split") in ("train", "dev"):
+                training_signature.update((meta["case"] + meta["digest"]).encode())
             for s, x, delta, end, ref in frames(folder, meta, stream):
                 context.append(delta)
                 total += len(delta)
@@ -101,6 +104,7 @@ class States:
         self.meta = metadata
         self.steps = states
         self.digest = signature.hexdigest()
+        self.training_digest = training_signature.hexdigest()
         self.kv = mx.array(np.concatenate(context, axis=0)).view(mx.bfloat16)
         self.arrays = [mx.array(np.stack(f)) for f in zip(*features, strict=True)]
         for i in [0, 3]:

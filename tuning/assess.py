@@ -95,7 +95,8 @@ def main():
         raise ValueError("do not deploy a smoke test")
     model = Network(cfg["rank"], cfg["seed"])
     data = States(a.source, extra=a.extra)
-    if data.digest != cfg["source"]:
+    expected = data.training_digest if cfg.get("train_dev_only") else data.digest
+    if expected != cfg["source"]:
         raise ValueError("wrong dataset")
     seen = {m["digest"] for m in data.meta if m["split"] != "test"}
     rows = audit(model, params, data, data.split["test"], seen, False)
