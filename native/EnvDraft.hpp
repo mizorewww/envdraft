@@ -55,9 +55,13 @@ public:
     Direct = 16,
     DirectWide = 17,
     Sustain = 18,
-    Reuse = 19
+    Reuse = 19,
+    Swe = 20
   };
-  bool wide = false;
+  // The gateway atomically exchanges the pending header for a complete
+  // token bank. Never block decode on a producer or consume another request.
+  uint32_t pendingVocab = 0, waited = 0;
+  bool wide = false, sweWide = false, sweHost = false;
   uint32_t rows = 0, fullCopies = 0;
   static constexpr uint32_t minMatch = 24;
   bool sustained() const { return mode == Sustain || mode == Reuse; }
@@ -72,10 +76,11 @@ public:
     return 1;
   }
   bool hostChain() const {
-    return mode == Fast || mode == Guarded || mode == Hybrid || sustained();
+    return mode == Fast || mode == Guarded || mode == Hybrid || sustained() ||
+           (mode == Swe && selected && sweHost);
   }
   bool canExpand(bool sampled, bool forced) const {
-    return wide && (!hostChain() || (!sampled && !forced));
+    return wide && ((!hostChain() && mode != Swe) || (!sampled && !forced));
   }
   const char *audit = nullptr;
   const char *capture = nullptr;
@@ -117,16 +122,27 @@ public:
     };
     if (get() != 0x454e5631)
       return;
-    serial = get();
-    mode = get();
-    const unsigned n = get();
-    if (!in || n > 128 || mode > Reuse || vocab >= (1u << 21)) {
+    auto incoming = get(), route = get(), n = get();
+    if (pendingVocab && (!in || serial != incoming || route != Swe))
+      return;
+    serial = incoming;
+    mode = route;
+    const bool pending = mode == Swe && n == UINT32_MAX;
+    if (!in || (n > 128 && !pending) || mode > Swe || vocab >= (1u << 21)) {
       mode = Stock;
       return;
     }
     audit = std::getenv("ENVDRAFT_AUDIT");
     if (audit)
       capture = std::getenv("ENVDRAFT_TREE_DIR");
+    if (mode == Swe) {
+      const char *setting = std::getenv("ENVDRAFT_SWE_WIDE");
+      sweHost = setting && std::string(setting) == "1";
+      sweWide = sweHost || (setting && std::string(setting) == "tree");
+    }
+    pendingVocab = pending ? vocab : 0;
+    if (pending)
+      return;
     if (mode == Tune) {
       const auto value = get();
       if (!in || n || value < 2 || value > 16) {
@@ -187,7 +203,13 @@ public:
       length = 0;
       return;
     }
-    if ((mode != Learned && mode != Longer) || hist.size() < 3 || cap == 0)
+    if (pendingVocab && waited < 32) {
+      load(pendingVocab);
+      if (pendingVocab)
+        ++waited;
+    }
+    if ((mode != Learned && mode != Longer && mode != Swe) || buckets.empty() ||
+        hist.size() < 3 || cap == 0)
       return;
     auto it = buckets.find(key(hist));
     if (it == buckets.end())
@@ -227,8 +249,13 @@ public:
     x[7] = float(common);
     if (common == ext.size() && common == chain.size())
       return;
-    if (mode == Longer ? best > length
-                       : (best >= 4 && expectedGain(x) > 0.10f)) {
+    // The unedited input often ties with the transformed version just
+    // before a rename. Give the routed transformation the tie on >=4 IDs.
+    if (mode == Swe      ? (best >= 4 && best >= length)
+        : mode == Longer ? best > length
+                         : (best >= 4 && expectedGain(x) > 0.10f)) {
+      if (mode == Swe && sweWide)
+        wide = fullCopies >= 2 && best >= 20 && ext.size() == 15;
       chain = ext;
       length = best;
       selected = kind;
@@ -239,7 +266,7 @@ public:
   void observe(Tokens chain, Tokens committed, unsigned rows) {
     ++cycles;
     verifyRows += rows;
-    if (mode == Fast || mode == Guarded || sustained()) {
+    if (mode == Fast || mode == Guarded || sustained() || mode == Swe) {
       // Exclude the anchor, which is supplied by the target. Check that
       // every accepted token actually came from the lookup path.
       const bool full =
@@ -266,9 +293,13 @@ public:
       if (capture && std::getenv("ENVDRAFT_LIVE_TRAIN")) {
         if (aheadSteps)
           throw std::logic_error("live captures require lookahead to be off");
-        std::ofstream ids(std::string(capture)+"/"+std::to_string(serial)+".ids",std::ios::binary);
-        ids.write(reinterpret_cast<const char *>(trace.data()), trace.size()*sizeof(uint32_t));
-        if (!ids.flush()) throw std::runtime_error("cannot write live token audit");
+        std::ofstream ids(std::string(capture) + "/" + std::to_string(serial) +
+                              ".ids",
+                          std::ios::binary);
+        ids.write(reinterpret_cast<const char *>(trace.data()),
+                  trace.size() * sizeof(uint32_t));
+        if (!ids.flush())
+          throw std::runtime_error("cannot write live token audit");
       }
       std::ofstream file(audit);
       file << serial << ' ' << draftSteps << ' ' << aheadSteps << ' '
@@ -278,10 +309,13 @@ public:
         file << id << ' ';
       file << '\n';
     }
-    std::ofstream(path, std::ios::app)
-        << serial << ' ' << mode << ' ' << cycles << ' ' << verifyRows << ' '
+    std::ofstream out(path, std::ios::app);
+    out << serial << ' ' << mode << ' ' << cycles << ' ' << verifyRows << ' '
         << hits << ' ' << expanded << ' ' << switched << ' ' << matched << ' '
-        << counts[1] << ' ' << counts[2] << ' ' << counts[3] << '\n';
+        << counts[1] << ' ' << counts[2] << ' ' << counts[3];
+    if (mode == Swe)
+      out << ' ' << waited << ' ' << bool(pendingVocab);
+    out << '\n';
   }
 };
 } // namespace envdraft

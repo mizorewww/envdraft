@@ -7,7 +7,7 @@ import json
 import os
 import secrets
 import time
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
 import aiohttp
@@ -15,7 +15,8 @@ from aiohttp import web
 from tokenizers import Tokenizer
 
 from router.bank import MODES, publish, views
-from router.compiler import proposals
+from router.compiler import Compiler, proposals
+from router.swe import dispatch, read_policy
 
 ROOT = Path(os.environ.get("ENVDRAFT_STATE", ".local"))
 BASE = "http://127.0.0.1:18381"
@@ -49,7 +50,7 @@ async def handle(request):
     ):
         raise web.HTTPBadRequest()
     body = await request.json()
-    async with serialize():
+    async with serialize(), AsyncExitStack() as tasks:
         start = time.perf_counter()
         seq = secrets.randbelow(2**31 - 1) + 1
         body.update(model="qwen4", temperature=0, cache_salt=tag)
@@ -61,7 +62,31 @@ async def handle(request):
                 (k, tok.encode(s, add_special_tokens=False).ids)
                 for k, s in views(body["messages"]) + list(proposals(body["messages"]))
             ]
-        count = publish(ROOT / "request.bin", mode, seq, banks)
+        decision = None
+        options = body.pop("_swe", {}) if os.getenv("ENVDRAFT_SWEEP") == "1" else {}
+        if mode == "swe":
+            if os.getenv("ENVDRAFT_SWEEP") == "1" and (
+                control := os.getenv("ENVDRAFT_CONTROL")
+            ):
+                options = dict(
+                    force="substitute" if control == "substitute" else "compiler",
+                    shadow=control == "shadow",
+                    sync=control == "sync",
+                )
+            decision = await tasks.enter_async_context(
+                dispatch(
+                    ROOT / "request.bin",
+                    seq,
+                    body,
+                    tok,
+                    request.app["compiler"],
+                    request.app["policy"],
+                    options,
+                )
+            )
+            count = decision["bank_n"]
+        else:
+            count = publish(ROOT / "request.bin", mode, seq, banks)
         prep = 1000 * (time.perf_counter() - start)
         data = {
             "seed": request.app["seed"],
@@ -106,6 +131,9 @@ async def handle(request):
                         )
             await output.write_eof()
             data["elapsed_ms"] = round(1000 * (time.perf_counter() - start), 2)
+            if decision:
+                data["route"] = decision
+                data["bank_n"] = decision["bank_n"]
             data["text_args_sha256"] = for_hash.hexdigest()
             with (ROOT / "requests.jsonl").open("a") as f:
                 f.write(json.dumps(data) + "\n")
@@ -115,7 +143,12 @@ async def handle(request):
 async def setup(app):
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=950)) as c:
         app["client"] = c
-        yield
+        app["compiler"] = Compiler()
+        app["policy"] = read_policy()
+        try:
+            yield
+        finally:
+            await app["compiler"].close()
 
 
 if __name__ == "__main__":

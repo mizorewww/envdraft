@@ -8,6 +8,7 @@
 
 ```bash
 ~/Developer/envdraft/pi-local
+ENVDRAFT_MODE=swe ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=heavy ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=reuse ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=auto ~/Developer/envdraft/pi-local
@@ -27,6 +28,50 @@ ENVDRAFT_MODE=hybrid ~/Developer/envdraft/pi-local --no-tools -p '只回答 2+3 
 ```bash
 ENVDRAFT_DRAFT="$HOME/Developer/envdraft/.local/Qwen4-35B-A3B-DFlash2-of-v3" ~/Developer/envdraft/pi-local
 ```
+
+## SWE 草稿路由
+
+`ENVDRAFT_MODE=swe` 启用[请求级路由器](router/swe.py)。模型在 [swe_policy.json](router/swe_policy.json)，来自 M3 Max 本机的配对耗时。默认入口仍是 `stock`。SWE 模式保留上游 Qwen4、DFlash2、原生 lookup 和目标验证。路由只决定要不要额外准备一份候选。
+
+路由器只看当前请求已见的消息。它先检查哪些来源可用，然后用三棵小树比较格式变换、整词替换以及 TypeScript 相对整词替换的增量收益。收益分数以毫秒为单位，8 ms 是这轮实验的选择余量。推理时直接读树，不依赖 sklearn。没有获选的候选或没有可用匹配时，沿用原生路径。
+
+- TypeScript 只使用 Pi 完整读到的 TS 或 TSX 文本。一种入口是已成功的单标识符编辑。另一种入口是用户明确要求改名且可唯一定位类或接口的首个方法，例如 `Rename Writer.put to saveRecord`。后一种能赶上 Pi 在同一轮发出多个工具调用的情况。缺失依赖、读文件范围、命名歧义和其他工具写入会限制可用性。
+- 通过 [Node worker](router/rename.cjs) 常驻 TypeScript，逐次新建并释放内存中的语言服务。没有项目插件或文件系统项目读取，不提前执行工具。CPU 在推理请求发出时并行准备候选。网关原子替换只含 token ID 的本地文件，原生端在前 32 个可查询轮次检查请求号，迟到时直接用原生草稿。这条路径没有直接共享 Metal buffer。
+- 保留上游验证宽度。实验开关 `ENVDRAFT_SWE_WIDE=tree` 和 `ENVDRAFT_SWE_WIDE=1` 分别扩宽、扩宽并允许省略神经起草。两者都曾出现正确改名变成输出触顶的情况。即便是贪心模式，换候选也可能改变浮点计算路径、生成内容和工具调用顺序。
+
+### 复现
+
+从已提交的无原文标签重训。两套标签分别对应最初的扩宽尝试和之后的原生宽度路由。第二轮有 64 个输入、203 次运行和 139 个成对比较。训练使用整次网关耗时差，正向奖励需要验证轮次减少、解码时间和网关时间同时缩短，取两种节省中的较小值。输出分叉或已知答案不合格时不给加速奖励。编译器树学习相对文本替换的额外收益。
+
+```bash
+.venv/bin/python -m router.fit_swe results/swe-v2-labels.csv --out .local/swe-retrained.json
+.venv/bin/python -m unittest discover -s tests
+```
+
+按下文安装并编译 Splash，使用新的输出目录，每次独占本机引擎。切换路由后需要重启网关。实测使用默认贪心模式和上游 DFlash2。回放固定请求，不执行工具，按全部输出 token ID 与标准答案分别核对。Pi 历史请求只保存在本机，可省略 `--pi`。有本地素材时，`train --pi .local/pi5 --anticipate` 取训练拆分的第一轮工具反馈与模拟调用，`writes --pi .local/pi5` 再收集六条写文件样本。两个目录的 `data.jsonl` 拼接后可用 `router.fit_swe` 重训。
+
+```bash
+export SPLASH=/tmp/research/speculative-m3/repos/splash
+.venv/bin/python -m bench.swe test .local/swe-eval
+.venv/bin/python -m bench.swe_report .local/swe-eval
+.venv/bin/python -m bench.swe overlap .local/swe-overlap
+```
+
+下列实验还需要下文的 Colima 环境和 `envdraft:cancel-async-tasks` 镜像。每次运行用全新容器，计时从启动裸 Pi 至进程结束，随后在容器里检查文件。主指标 `passed` 要求逐字一致，`same_lines` 另行检查仅末尾换行有差异的情况。配对检查比较返回文本与工具参数，不等于每个 token 都相同。输入和工具日志仅保存在本机。
+
+```bash
+.venv/bin/python -m bench.swe_live .local/swe-pair
+.venv/bin/python -m bench.swe_live .local/swe-fresh --fresh --rounds 3
+.venv/bin/python -m bench.swe_live .local/swe-sub --fresh --control substitute
+.venv/bin/python -m bench.swe_live .local/swe-sync --fresh --control sync
+.venv/bin/python -m bench.swe_live .local/swe-shadow --fresh --control shadow
+```
+
+[独立的调用方迁移](results/swe-handoff.csv)在同一道题上重复三轮，原生平均 3.003 秒，路由平均 2.817 秒，均通过文件检查。[让 Pi 自选工具](results/swe-pi.csv)时它选用 sed，两轮都退回原生。同表中指定先改声明再写文件的任务两边都缺末尾换行，严格检查均未通过。[旧版扩宽失败](results/swe-wide.csv)、[固定宽度](results/swe-narrow-check.csv)、[保留神经起草的扩宽](results/swe-tree-check.csv)和[首轮 Terminal-Bench 单题对照](results/swe-terminal.csv)分别保留。[第二轮 Terminal-Bench](results/swe-terminal-v2.csv) 同样没采用外部候选。裸 Pi 在 log-summary-date-ranges 上原生与第二版路由都用了 170 轮验证，各跑两次平均耗时 5.838 和 5.823 秒。关闭投机的一次为 14.878 秒，输出长度和工具序列有差异。这些小规模结果不能推断通用 SWE 加速幅度。
+
+[同一调用方任务的对照](results/swe-controls.csv)逐组交替测试，每组单独启动服务。直接替换平均少用 0.8% 的整题时间，同步编译少用 2.4%，后台编译并丢弃结果多用 0.5%。这些对照各有两对。只统计关键的 277 token 写文件请求时，首次同步编译的请求用了 1,181 ms，异步用了 1,031 ms。两组使用常驻进程后的第二个请求都约 1,022 ms。这里只测了一个项目，轮次有限，不能从小幅波动判断内存带宽占用。
+
+[第二版受控回放](results/swe-default.csv)共 18 个独立输入，路由和原生的完整输出 token 都一致。12 条达标输入合计从 7.322 秒变成 7.098 秒。另 6 条在两边都未通过，其中包括全部 3 条 JSON 输出测试。这组题在第一版出错后被复用做回归测试。另有[强制走编译器](results/swe-forced.csv)、[引入提前识别前](results/swe-before.csv)和[写文件训练样本](results/swe-write-train.csv)。表里的网关耗时从解析请求、取得锁后开始，到响应发送完为止，不含服务启动和后台清理。
 
 ## 直接测解码速度
 

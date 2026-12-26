@@ -1,0 +1,6 @@
+task,tag,mode,passed,reward,requests,tools,agent_s,decode_ms,tokens,cycles,switched,match
+log-summary-date-ranges,log-summary-date-ranges-ar-swe1a,ar,2,1,5,4,14.9744,12286.877,1037,1032,0,False
+log-summary-date-ranges,log-summary-date-ranges-stock-swe1a,stock,2,1,4,3,5.9813,3305.439,943,170,0,True
+log-summary-date-ranges,log-summary-date-ranges-stock-swe1b,stock,2,1,4,3,5.8338,3304.844,943,170,0,True
+log-summary-date-ranges,log-summary-date-ranges-swe-swe1a,swe,2,1,4,3,5.8963,3359.441,943,170,0,True
+log-summary-date-ranges,log-summary-date-ranges-swe-swe1b,swe,2,1,4,3,5.824,3313.59,943,170,0,True

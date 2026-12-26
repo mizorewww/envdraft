@@ -16,26 +16,6 @@ from tuning.projects import PROJECTS
 
 
 def run(project, state, tag, *, regressions=False):
-    trial = state / project.key
-    trial.mkdir()
-    model = dict(
-        baseUrl=f"http://host.lima.internal:18382/stock/{tag}/v1",
-        api="openai-completions",
-        apiKey="local-only",
-        models=[
-            dict(
-                id="qwen4",
-                name="qwen4",
-                reasoning=False,
-                input=["text"],
-                contextWindow=32768,
-                maxTokens=4096,
-            )
-        ],
-    )
-    (trial / "models.json").write_text(json.dumps(dict(providers=dict(splash=model))))
-    (trial / "core.py").write_text(project.code)
-    (trial / "check.py").write_text("from core import *\n" + project.visible + "\n")
     prompt = (
         f"Fix the implementation in core.py in this directory. {project.issue} "
         "Reproduce the issue with python check.py, inspect the source and fix it. "
@@ -51,6 +31,42 @@ def run(project, state, tag, *, regressions=False):
             "re-run the tests and python check.py, then summarize the evidence. "
             "Use the standard library and keep check.py intact."
         )
+    test = "from core import *\n" + project.visible + "\n" + project.hidden + "\n"
+    files = {
+        "core.py": project.code,
+        "check.py": "from core import *\n" + project.visible + "\n",
+    }
+    return run_files(
+        state / project.key,
+        dict(task=project.key, split=project.split, tag=tag),
+        files,
+        prompt,
+        test,
+        mode="stock",
+    )
+
+
+def run_files(trial, result, files, prompt, test, *, mode):
+    tag = result["tag"]
+    trial.mkdir()
+    model = dict(
+        baseUrl=f"http://host.lima.internal:18382/{mode}/{tag}/v1",
+        api="openai-completions",
+        apiKey="local-only",
+        models=[
+            dict(
+                id="qwen4",
+                name="qwen4",
+                reasoning=False,
+                input=["text"],
+                contextWindow=32768,
+                maxTokens=4096,
+            )
+        ],
+    )
+    (trial / "models.json").write_text(json.dumps(dict(providers=dict(splash=model))))
+    for name, text in files.items():
+        (trial / name).write_text(text)
     box = docker(
         "run",
         "-d",
@@ -66,10 +82,9 @@ def run(project, state, tag, *, regressions=False):
         capture_output=True,
         text=True,
     ).stdout.strip()
-    result = {"task": project.key, "split": project.split, "tag": tag}
     try:
         docker("exec", box, "mkdir", "-p", "/tmp/pi")
-        for file in ("core.py", "check.py", "models.json"):
+        for file in (*files, "models.json"):
             target = ("/tmp/pi/" if file == "models.json" else "/tmp/project/") + file
             docker(
                 "exec",
@@ -129,7 +144,6 @@ def run(project, state, tag, *, regressions=False):
         if not ends or ends[-1].get("stopReason") in ("aborted", "error"):
             raise RuntimeError(f"{tag} no successful agent completion")
         result["tools"] = sum(e.get("type") == "tool_execution_start" for e in events)
-        test = "from core import *\n" + project.visible + "\n" + project.hidden + "\n"
         with (trial / "grade.log").open("wb") as out:
             grade = sp.run(
                 DOCKER + ["exec", "-i", box, "python", "-"],

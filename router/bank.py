@@ -26,6 +26,7 @@ MODES = dict(
     directwide=17,
     sustain=18,
     reuse=19,
+    swe=20,
 )
 
 
@@ -78,7 +79,9 @@ def views(messages):
     return [(v[s], s) for s in reversed(v)]
 
 
-def publish(path, mode, seq, banks):
+def publish(path, mode, seq, banks, *, pending=False):
+    if pending and (mode != "swe" or banks):
+        raise ValueError("only a pending SWE request can defer its bank")
     total = 0
     chunks = []
     for kind, ids in reversed(banks):
@@ -93,7 +96,13 @@ def publish(path, mode, seq, banks):
             break
     tmp = Path(path).with_suffix(".new")
     tmp.write_bytes(
-        struct.pack("<IIII", 0x454E5631, seq, MODES[mode], len(chunks))
+        struct.pack(
+            "<IIII",
+            0x454E5631,
+            seq,
+            MODES[mode],
+            0xFFFFFFFF if pending else len(chunks),
+        )
         + b"".join(reversed(chunks))
     )
     os.replace(tmp, path)

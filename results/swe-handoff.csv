@@ -1,0 +1,7 @@
+task,tag,mode,passed,same_lines,eligible,agent_s,tools,requests,tokens,cache,ms,decode,cycles,compiler,substitute,format,ready_ms,waited,switched,paired_match
+handoff,handoff-0-stock,stock,True,True,0,3.072,4,4,416,5088,2771.73,1662.49,80,0,0,0,,0,0,True
+handoff,handoff-0-swe,swe,True,True,1,2.819,4,4,416,5088,2552.36,1442.45,73,1,0,0,160.958,0,26,True
+handoff,handoff-1-swe,swe,True,True,1,2.793,4,4,416,5088,2530.93,1433.95,73,1,0,0,5.748,0,26,True
+handoff,handoff-1-stock,stock,True,True,0,2.973,4,4,416,5088,2682.01,1583.64,80,0,0,0,,0,0,True
+handoff,handoff-2-stock,stock,True,True,0,2.965,4,4,416,5088,2680.1,1584.76,80,0,0,0,,0,0,True
+handoff,handoff-2-swe,swe,True,True,1,2.839,4,4,416,5088,2535.7,1434.11,73,1,0,0,4.779,0,26,True

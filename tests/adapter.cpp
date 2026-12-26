@@ -28,13 +28,13 @@ int main(int argc, char **argv) {
     assert(bad.empty());
   }
 
-  const uint32_t orders[] = {1, 2, 3, 4, 2, 2, 2, 2, 2, 1};
-  for (unsigned m = 11; m <= 20; ++m) {
+  const uint32_t orders[] = {1, 2, 3, 4, 2, 2, 2, 2, 2, 1, 1};
+  for (unsigned m = 11; m <= 21; ++m) {
     uint32_t data[] = {0x454e5631, 418, m, 0};
     std::ofstream(argv[1], std::ios::binary).write((char *)data, sizeof(data));
     envdraft::Router r;
     r.load(100);
-    assert(r.mode == (m == 20 ? 0 : m));
+    assert(r.mode == (m == 21 ? 0 : m));
     assert(r.expertOrder() == orders[m - 11]);
     envdraft::Scope active(true, r.expertOrder());
     assert(envdraft::expert.active);
@@ -45,6 +45,27 @@ int main(int argc, char **argv) {
     assert(envdraft::expert.active && envdraft::expert.order == orders[m - 11]);
   }
   assert(!envdraft::expert.active);
+
+  {
+    uint32_t data[] = {0x454e5631, 193, 20, UINT32_MAX, 3,  7, 5,
+                       6,          7,   8,  9,          10, 11};
+    std::ofstream(argv[1], std::ios::binary).write((char *)data, 16);
+    envdraft::Router r;
+    r.load(100);
+    uint32_t h[] = {5, 6, 7, 8}, len = 4;
+    envdraft::Tokens c;
+    r.choose(h, 0, 7, c, len);
+    assert(c.empty() && r.waited == 1);
+    data[3] = 1;
+    data[1] = 194;
+    std::ofstream(argv[1], std::ios::binary).write((char *)data, sizeof(data));
+    r.choose(h, 0, 7, c, len);
+    assert(c.empty() && r.serial == 193);
+    data[1] = 193;
+    std::ofstream(argv[1], std::ios::binary).write((char *)data, sizeof(data));
+    r.choose(h, 1, 7, c, len);
+    assert(c.size() == 3 && c[0] == 9 && r.waited == 2 && !r.pendingVocab);
+  }
 
   std::vector<uint32_t> repeated(160, 42);
   envdraft::Router wide;

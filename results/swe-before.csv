@@ -1,0 +1,9 @@
+task,tag,mode,passed,agent_s,tools,requests,tokens,cache,ms,decode,cycles,compiler,substitute,format,ready_ms,waited,switched,paired_match
+guided,guided-0-stock,stock,False,3.727,4,3,557,3776,3338.42,2210.42,108,0,0,0,,0,0,True
+guided,guided-0-swe,swe,False,3.677,4,3,557,3776,3381.68,2224.22,108,0,0,0,,0,0,True
+open,open-0-swe,swe,True,3.481,6,5,301,8288,3124.76,1340.34,69,0,0,0,,0,0,True
+open,open-0-stock,stock,True,3.415,6,5,301,8288,3139.44,1343.28,69,0,0,0,,0,0,True
+guided,guided-1-swe,swe,False,3.598,4,3,557,3776,3281.04,2171.88,108,0,0,0,,0,0,True
+guided,guided-1-stock,stock,False,3.614,4,3,557,3776,3348.55,2203.89,108,0,0,0,,0,0,True
+open,open-1-stock,stock,True,3.42,6,5,301,8288,3108.51,1335.56,69,0,0,0,,0,0,True
+open,open-1-swe,swe,True,3.415,6,5,301,8288,3117.18,1337.66,69,0,0,0,,0,0,True
