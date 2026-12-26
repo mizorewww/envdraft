@@ -263,6 +263,13 @@ public:
     if (!path || !serial)
       return;
     if (audit) {
+      if (capture && std::getenv("ENVDRAFT_LIVE_TRAIN")) {
+        if (aheadSteps)
+          throw std::logic_error("live captures require lookahead to be off");
+        std::ofstream ids(std::string(capture)+"/"+std::to_string(serial)+".ids",std::ios::binary);
+        ids.write(reinterpret_cast<const char *>(trace.data()), trace.size()*sizeof(uint32_t));
+        if (!ids.flush()) throw std::runtime_error("cannot write live token audit");
+      }
       std::ofstream file(audit);
       file << serial << ' ' << draftSteps << ' ' << aheadSteps << ' '
            << gpu * 1000 << ' ' << wall * 1000 << ' ' << target * 1000 << ' '

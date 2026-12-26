@@ -1,0 +1,208 @@
+"""Task-disjoint, multi-turn on-policy distillation for DFlash2."""
+
+import argparse
+import json
+import math
+import signal
+import time
+from pathlib import Path
+
+import mlx.core as mx
+import numpy as np
+
+from tuning.contexts import States
+from tuning.fit import adam, atomic_json, save, score
+from tuning.network import Network
+from tuning.prefix import replay_hidden
+from tuning.stack import verify
+
+
+def fixed(data, net, params, indices, batch, baseline_only=False):
+    """Evaluate only complete draft blocks without native lookup candidates."""
+    filtered = [
+        i
+        for i in indices
+        if not len(data.steps[i].chain)
+        and data.steps[i].budget == 8
+        and data.steps[i].rows == 8
+    ]
+    if not filtered:
+        raise ValueError("no eligible steps")
+    rows = []
+    w = net.weights(params)
+    mx.eval(w)
+    for start in range(0, len(filtered), batch):
+        group = filtered[start : start + batch]
+        inputs, labels, ref = data.batch(group)
+        y, valid, prev, *_ = labels
+        if baseline_only:
+            h = ref
+        else:
+            normal = net.forward(inputs)
+            changed = net.forward(inputs, w)
+            h = ref.astype(mx.float32) + (
+                changed.astype(mx.float32) - normal.astype(mx.float32)
+            )
+        from tuning.data import normalize
+
+        z = normalize(h[:, 1:], w["norm.weight"])
+        gold = np.asarray(mx.where(valid, y, -1))
+        pred = replay_hidden(z, prev[:, 0], gold, net)
+        for i, kept in zip(group, pred, strict=True):
+            rows.append((i, int(data.steps[i].retained), int(kept)))
+    return np.array(rows)
+
+
+def dev(data, net, p, idx, batch, base=False):
+    rows = fixed(data, net, p, idx, batch, base)
+    return dict(
+        n=len(rows),
+        native=int(rows[:, 1].sum()),
+        kept=int(rows[:, 2].sum()),
+        different=int((rows[:, 1] != rows[:, 2]).sum()),
+    )
+
+
+def train(a):
+    stopped = False
+
+    def stop(*_):
+        nonlocal stopped
+        stopped = True
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    t = time.monotonic()
+    data = States(a.source, extra=a.extra)
+    net = Network(a.rank, a.seed)
+    tr = data.split["train"]
+    seen = {data.meta[i]["digest"] for i in tr}
+    dv = np.array(
+        [
+            i
+            for i in data.split["dev"]
+            if data.meta[i]["phase"] == "post_tool"
+            and data.meta[i]["digest"] not in seen
+        ]
+    )
+    if not len(tr) or not len(dv):
+        raise ValueError("missing task splits")
+    cfg = dict(
+        rank=a.rank,
+        seed=a.seed,
+        lr=a.lr,
+        batch=a.batch,
+        epochs=a.epochs,
+        source=data.digest,
+        training=len(tr),
+        dev=len(dv),
+        parameters=sum(v.size for v in net.start.values()),
+    )
+    print(cfg, flush=True)
+    per = math.ceil(len(tr) / a.batch)
+    total = per * a.epochs
+    p = net.start.copy()
+    a.dest.mkdir(exist_ok=True, parents=True, mode=0o700)
+    last = a.dest / "last.safetensors"
+    if last.exists():
+        b, info = mx.load(str(last), return_metadata=True)
+        state = json.loads(info["state"])
+        if state["config"] != cfg:
+            raise ValueError("configuration changed")
+        p, m, v = [{k: b[s + k] for k in p} for s in ["p.", "m.", "v."]]
+        print("resumed", state["step"], flush=True)
+    else:
+        sample = tr[np.linspace(0, len(tr) - 1, 16, dtype=int)]
+        error, logit = verify(net, data, sample)
+        if not (error.max() < 0.08 and logit.max() < 0.45):
+            raise ValueError((error, logit))
+        m = {k: mx.zeros_like(x) for k, x in p.items()}
+        v = {k: mx.zeros_like(x) for k, x in p.items()}
+        init = dict(step=0, **dev(data, net, p, dv, a.batch, True))
+        state = dict(
+            config=cfg,
+            step=0,
+            history=[init],
+            best=None,
+            check=dict(
+                relative_hidden_max=float(error.max()),
+                candidate_mae_max=float(logit.max()),
+            ),
+        )
+        print("baseline", init, state["check"], flush=True)
+
+    def checkpoint():
+        arrays = {
+            prefix + k: x
+            for prefix, d in [("p.", p), ("m.", m), ("v.", v)]
+            for k, x in d.items()
+        }
+        save(last, arrays, state)
+        atomic_json(a.dest / "metrics.json", state)
+
+    checkpoint()
+
+    def loss(p, inputs, ref, base, labels):
+        z = net.output(p, inputs, ref, base)
+        return score(z, net, labels, prefix_loss=True)
+
+    grad = mx.value_and_grad(loss)
+    for i in range(state["step"], total):
+        epoch, offset = divmod(i, per)
+        order = np.random.default_rng(a.seed + epoch).permutation(tr)
+        batch = order[offset * a.batch : (offset + 1) * a.batch]
+        inputs, labels, ref = data.batch(batch)
+        base = net.forward(inputs)
+        l, g = grad(p, inputs, ref, base, labels)
+        step = i + 1
+        lr = a.lr * min(1, step / 10) * (0.6 + 0.4 * math.cos(math.pi * i / total))
+        norm = adam(p, m, v, g, step, lr)
+        mx.eval(l, norm, p, m, v)
+        if not math.isfinite(l.item() + norm.item()):
+            raise FloatingPointError(step)
+        if step == 1:
+            layers = [
+                sum((x * x).sum() for k, x in g.items() if f"layers.{j}." in k).item()
+                ** 0.5
+                for j in range(5)
+            ]
+            if not all(v > 0 for v in layers):
+                raise ValueError("missing gradients")
+            state["gradients"] = layers
+        state["step"] = step
+        if step == 1 or step % 10 == 0 or offset == per - 1:
+            print(
+                f"step {step}/{total} loss={l.item():.4f} grad={norm.item():.4f} time={time.monotonic() - t:.1f}",
+                flush=True,
+            )
+        if offset + 1 in {per // 2, per}:
+            result = dict(step=step, **dev(data, net, p, dv, a.batch))
+            state["history"].append(result)
+            print("dev", result, flush=True)
+            if state["best"] is None or result["kept"] > state["best"]["kept"]:
+                state["best"] = result
+                save(a.dest / "best.safetensors", p, dict(config=cfg, metrics=result))
+            checkpoint()
+        elif step % 25 == 0:
+            checkpoint()
+        if stopped or step == a.pause_at:
+            checkpoint()
+            return
+    print("finished", state["best"], flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", type=Path)
+    parser.add_argument("dest", type=Path)
+    parser.add_argument("--extra", type=Path)
+    parser.add_argument("--rank", type=int, default=8)
+    parser.add_argument("--batch", type=int, default=24)
+    parser.add_argument("--epochs", type=int, default=3)
+    parser.add_argument("--seed", type=int, default=318)
+    parser.add_argument("--lr", type=float, default=0.00045)
+    parser.add_argument("--pause-at", type=int)
+    args = parser.parse_args()
+    if min(args.batch, args.lr, args.epochs) <= 0 or args.rank < 0:
+        parser.error("invalid configuration")
+    train(args)

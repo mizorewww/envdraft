@@ -73,8 +73,12 @@ def prefix_reward(edge, path):
 
 
 def objective(params, model, batch, alpha, measure=False, prefix_loss=False):
-    x, y, valid, prev, idx, path, pool, lookup = batch
-    z = forward(params, model, x, alpha)
+    z = forward(params, model, batch[0], alpha)
+    return score(z, model, batch[1:], measure, prefix_loss)
+
+
+def score(z, model, labels, measure=False, prefix_loss=False):
+    y, valid, prev, idx, path, pool, lookup = labels
     scores = (z @ model.head.T).astype(mx.float32)
     full, truth = nll(scores, y)
     conditional = mx.take_along_axis(scores, pool, axis=-1) + edges(

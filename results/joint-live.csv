@@ -1,0 +1,13 @@
+task,split,tag,variant,seconds,tools,passed,timeout,requests,tokens,cycles,decode_ms
+leaderboard,test,stack41-leaderboard,base,6.333,8,True,,8,665,146,3934.127
+duration,test,stack41-duration,base,10.75,8,True,,8,1222,243,7699.579
+groups,test,stack41-groups,base,3.462,5,True,,5,306,73,1634.35
+groups,test,stack42-groups,tuned,2.982,5,True,,5,309,64,1376.804
+duration,test,stack42-duration,tuned,5.338,6,True,,6,814,168,3676.988
+leaderboard,test,stack42-leaderboard,tuned,4.722,7,True,,7,670,138,2961.438
+leaderboard,test,stack43-leaderboard,tuned,4.754,7,True,,7,670,138,2920.539
+duration,test,stack43-duration,tuned,5.156,6,True,,6,814,168,3532.173
+groups,test,stack43-groups,tuned,2.885,5,True,,5,309,64,1330.939
+groups,test,stack44-groups,base,3.071,5,True,,5,306,73,1469.034
+duration,test,stack44-duration,base,6.838,8,True,,8,1222,243,5010.445
+leaderboard,test,stack44-leaderboard,base,4.75,8,True,,8,665,146,2973.532

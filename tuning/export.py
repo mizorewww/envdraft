@@ -44,6 +44,13 @@ def export(adapter, dest):
     )
     if not info["changed_fraction"] > 0:
         raise ValueError("no effective update")
+    return write_draft(dest, weights, info, {DOWN, NORM, CONV})
+
+
+def write_draft(dest, weights, info, expected):
+    if dest.exists():
+        raise FileExistsError(dest)
+    raw = DRAFT / "model.safetensors"
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix="stage-") as tmp:
         stage = Path(tmp) / "draft"
@@ -55,7 +62,7 @@ def export(adapter, dest):
         changed = {
             k for k in original if not mx.array_equal(original[k], updated[k]).item()
         }
-        if changed != {DOWN, NORM, CONV} or original.keys() != updated.keys():
+        if changed != expected or original.keys() != updated.keys():
             raise RuntimeError(f"unexpected changes {changed}")
         info["draft_sha256"] = digest(stage / "model.safetensors")
         info["changed"] = sorted(changed)

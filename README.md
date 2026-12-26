@@ -1,6 +1,6 @@
 # EnvDraft
 
-在 M3 Max 上给 Qwen4 35B-A3B 加速。当前实验只改 Splash 的投机解码，保留目标权重、目标验证和 Pi 的工具行为。最新的 [DFlash2 末层微调](TRAIN.md) 比较了三组草稿权重、同位置接受量与裸 Pi 任务耗时。[全候选构树实测与速度预估](DIRECT.md) 对比了学习构树和长匹配扩宽策略。另见 [M3 Max 专家调度和 DFlash2 选树实验](VERIFY.md) 和 [验证宽度、耗时和输出一致性](SPEED.md)。之前的 [候选来源实验](RESULTS.md) 和 [Terminal-Bench 结果](results/terminal.csv) 仍可查阅。
+在 M3 Max 上给 Qwen4 35B-A3B 加速。当前实验只改 Splash 的投机解码，保留目标权重、目标验证和 Pi 的工具行为。最新的[五层联合训练](JOINT.md)用裸 Pi 的多轮工具轨迹训练草稿，并在 M3 Max 上测量整题耗时。此前的 [DFlash2 末层微调](TRAIN.md) 比较了三组草稿权重、同位置接受量与裸 Pi 任务耗时。[全候选构树实测与速度预估](DIRECT.md) 对比了学习构树和长匹配扩宽策略。另见 [M3 Max 专家调度和 DFlash2 选树实验](VERIFY.md) 和 [验证宽度、耗时和输出一致性](SPEED.md)。之前的 [候选来源实验](RESULTS.md) 和 [Terminal-Bench 结果](results/terminal.csv) 仍可查阅。
 
 ## 本机直接使用
 
@@ -117,7 +117,7 @@ curl -fL https://huggingface.co/datasets/aimar00/OpenFrontier-10K/resolve/a130bc
 
 ## 裸 Pi 与 Terminal-Bench
 
-使用 Harbor 0.28.0 客户端下载 terminal-bench/terminal-bench-2 官方包的四个任务。任务哈希在 bench/tasks.txt，构建任务原始 Dockerfile，再加入 Linux arm64 版 Pi 1.11.0 和 Node。使用这个独立 Colima profile，无需共享个人主目录。容器可联网，不挂入任何模型目录或 API 密钥。没有自定义 Pi 工具、插件、项目上下文、skills 或 MCP。模型在 Mac Metal 运行，Pi 及工具运行在本地任务容器。不是官方榜单提交。
+使用 Harbor 0.28.0 客户端下载 terminal-bench/terminal-bench-2 官方包的四个任务。新增的多源数据合并题按[五层训练复现步骤](JOINT.md#复现实验)单独构建。任务哈希在 bench/tasks.txt，构建任务原始 Dockerfile，再加入 Linux arm64 版 Pi 1.11.0 和 Node。使用这个独立 Colima profile，无需共享个人主目录。容器可联网，不挂入任何模型目录或 API 密钥。没有自定义 Pi 工具、插件、项目上下文、skills 或 MCP。模型在 Mac Metal 运行，Pi 及工具运行在本地任务容器。不是官方榜单提交。
 
 ```bash
 uv tool install harbor==0.28.0

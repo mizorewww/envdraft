@@ -1,0 +1,83 @@
+{
+  "config": {
+    "rank": 8,
+    "seed": 318,
+    "lr": 0.00045,
+    "batch": 24,
+    "epochs": 3,
+    "source": "3da34773e51efdcc301f7ad41b5e4125bbdf7732a0ff71fddaf65e7ad17e4f20",
+    "training": 4220,
+    "dev": 158,
+    "parameters": 1620608
+  },
+  "step": 528,
+  "history": [
+    {
+      "step": 0,
+      "n": 134,
+      "native": 618,
+      "kept": 621,
+      "different": 2
+    },
+    {
+      "step": 88,
+      "n": 134,
+      "native": 618,
+      "kept": 640,
+      "different": 25
+    },
+    {
+      "step": 176,
+      "n": 134,
+      "native": 618,
+      "kept": 640,
+      "different": 28
+    },
+    {
+      "step": 264,
+      "n": 134,
+      "native": 618,
+      "kept": 646,
+      "different": 41
+    },
+    {
+      "step": 352,
+      "n": 134,
+      "native": 618,
+      "kept": 647,
+      "different": 39
+    },
+    {
+      "step": 440,
+      "n": 134,
+      "native": 618,
+      "kept": 644,
+      "different": 46
+    },
+    {
+      "step": 528,
+      "n": 134,
+      "native": 618,
+      "kept": 640,
+      "different": 47
+    }
+  ],
+  "best": {
+    "step": 352,
+    "n": 134,
+    "native": 618,
+    "kept": 647,
+    "different": 39
+  },
+  "check": {
+    "relative_hidden_max": 0.025507144629955292,
+    "candidate_mae_max": 0.08301863819360733
+  },
+  "gradients": [
+    0.21001974657292993,
+    0.20927285400074588,
+    0.3419235648647011,
+    0.37047056776073006,
+    0.2539041225637661
+  ]
+}

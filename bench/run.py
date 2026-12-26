@@ -122,16 +122,17 @@ def run(task, mode, runid):
                 if ends
                 else "missing assistant output"
             )
-        # These tasks have identical pinned verifier requirements. Make the official
+        # Follow each task’s pinned verifier requirements. Make the official
         # tests available only after Pi exits. Replace the shell's network setup with
         # an offline Python 3.13 installation of the same pytest and CTRF plugin.
         send(path / "tests", "/tests")
-        send(ROOT / "pytest", "/opt/check")
+        grader = "pytest-merge" if task == "multi-source-data-merger" else "pytest"
+        send(ROOT / grader, "/opt/check")
         if task == "cancel-async-tasks":
             execute("cp", "/tests/test.py", "/app/test.py")
         check_env = ["-e", "PYTHONPATH=/opt/check"]
-        if task in ("regex-log", "polyglot-c-py"):
-            # Ubuntu tasks have no Python dependency at build time. Add it only for grading.
+        if task in ("regex-log", "polyglot-c-py", "multi-source-data-merger"):
+            # The grader requires 3.13, even for a task whose image uses Python 3.11.
             send(
                 (ROOT / "standalone/cpython-3.13-linux-aarch64-gnu").resolve(),
                 "/opt/check-python",

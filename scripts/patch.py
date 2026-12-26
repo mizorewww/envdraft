@@ -38,7 +38,7 @@ sub(
 )
 sub(
     "    LookupIndex lookup;",
-    "    LookupIndex lookup;\n    envdraft::Router router;\n    MetalBuffer trainingRows;",
+    "    LookupIndex lookup;\n    envdraft::Router router;\n    MetalBuffer trainingRows, trainingKV;\n    uint32_t trainingPosition = 0, trainingStart = 0;",
 )
 sub(
     "  entry.id = request.id;",
@@ -143,6 +143,29 @@ sub(
           // Only predecessor zero is defined at the first position.
           write(edges,k);
           write(edges+k*k,(n-k)*k);
+          if (entry.trainingKV) {
+            std::ofstream kv(std::string(r.capture)+"/"+std::to_string(r.serial)+".kv",
+                             std::ios::binary | std::ios::app);
+            const uint32_t prefix[] = {0x45444b31, uint32_t(r.trace.size()), laneResult.currentAnchor,
+                                       entry.trainingStart, entry.trainingPosition};
+            kv.write(reinterpret_cast<const char *>(prefix),sizeof(prefix));
+            const auto *buf = static_cast<const uint16_t *>(entry.trainingKV.contents());
+            kv.write(reinterpret_cast<const char *>(buf),8*2048*2);
+            uint16_t frame[5][2][256];
+            for (uint32_t t=entry.trainingStart;t<entry.trainingPosition;++t) {
+              const uint32_t slot = t % 2048;
+              for (uint32_t i=0;i<5;++i) {
+                const auto *k = buf+(8+i*512)*2048;
+                const auto *v = k+256*2048;
+                for (uint32_t j=0;j<256;++j) {
+                  frame[i][0][j] = k[((j/128)*2048+slot)*128+(j%128)];
+                  frame[i][1][j] = v[j*2048+slot];
+                }
+              }
+              kv.write(reinterpret_cast<const char *>(frame),sizeof(frame));
+            }
+            if (!kv.flush()) throw std::runtime_error("cannot write draft KV");
+          }
           if (entry.trainingRows) {
             std::ofstream act(std::string(r.capture)+"/"+std::to_string(r.serial)+".act",
                               std::ios::binary | std::ios::app);
@@ -172,6 +195,33 @@ sub(
                               requests[0]->router.expertOrder());
       impl_->encodeTargetDecodeForward(target, entries, items, step, *reads);
     }""",
+)
+# Capture the input block and each layer's KV before the current step commits.
+# Only write live slots, once per request. Ring memory can also contain stale slots.
+sub(
+    "        draftModel.addLayers(graph, buffers, lanes, lengths);",
+    """        if (lanes == 1 && entries[0]->router.capture && std::getenv("ENVDRAFT_TRAIN_STACK")) {
+          auto &lane = *entries[0];
+          if (!std::getenv("ENVDRAFT_ACTIVATIONS") || draftModel.blockRows(1) != 8 ||
+              geometry.draft.hiddenSize != 2048 || geometry.draft.layers != 5)
+            throw std::logic_error("unexpected DFlash training geometry");
+          const auto pos = cacheLengths[0];
+          if (pos < lane.trainingPosition) throw std::logic_error("draft position regressed");
+          lane.trainingStart = std::max(lane.trainingPosition, pos > 2047u ? pos-2047u : 0u);
+          lane.trainingPosition = pos;
+          constexpr uint32_t cols = 2048, bytes = (8 + 5*512)*cols*2;
+          auto &saved = lane.trainingKV;
+          if (!saved) saved = backend.allocateBuffer(bytes,BufferStorage::Shared,"training KV");
+          ops::RowCopy::add(graph,buffers.hidden[0],{0,cols,0},saved,{0,cols,0},8,cols);
+          for (uint32_t i=0;i<5;++i) {
+            const auto &ring = states.draft(lane.stateLane)[i];
+            if (ring.keys.sizeBytes()!=256*cols*2 || ring.values.sizeBytes()!=256*cols*2)
+              throw std::logic_error("wrong training ring size");
+            ops::RowCopy::add(graph,ring.keys,{0,cols,0},saved,{8+512*i,cols,0},256,cols);
+            ops::RowCopy::add(graph,ring.values,{0,cols,0},saved,{8+512*i+256,cols,0},256,cols);
+          }
+        }
+        draftModel.addLayers(graph, buffers, lanes, lengths);""",
 )
 # Capture only the last draft MLP in an explicit private, un-timed run.
 sub(
@@ -217,6 +267,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "446aef812e8c605b7313072c22abf54f70f634f317825859dbc1a659ed2b5766",
     "c9acc0b2d301bd7eff4241d79a3643852ef34d6aaf81088eb7ff01cfd0b6bee4",
     "53793c2b007ac08cd71ccd02d15832ae1fde511b4e4717961ed68e02bde6f7f9",
     "686be01db2f5d29b3c72eae4f9b08293f2c7f8490501622983bb523520622fdf",

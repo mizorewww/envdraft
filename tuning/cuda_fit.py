@@ -1,0 +1,331 @@
+"""Standalone single-GPU trainer for the opt-in DFlash2 multi-turn capture."""
+
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+BF = torch.bfloat16
+FP = torch.float32
+
+
+def load(path, device):
+    with np.load(path, allow_pickle=False) as f:
+        return {k: torch.from_numpy(f[k]).to(device) for k in f.files}
+
+
+@torch.no_grad()
+def repack(raw):
+    """Approximate MLX affine int4 group-64 repack after BF16 export."""
+    w = raw.bfloat16().float().reshape(-1, 64)
+    low, high = torch.aminmax(w, dim=1, keepdim=True)
+    edge = torch.where(low.abs() > high.abs(), low, high)
+    scale = ((high - low) / 15).clamp_min(1e-7)
+    n = torch.floor(edge.abs() / scale + 0.5)
+    step = torch.where(n > 0, -edge / n.clamp_min(1), scale)
+    codes = torch.floor((w - edge) / step + 0.5).clamp_(0, 15)
+    return (codes * step.bfloat16().float() + edge).reshape_as(raw).half()
+
+
+def parametrized(raw, params):
+    weights = raw.copy()
+    for k, w in raw.items():
+        if "u." + k in params:
+            v = w.float() + params["u." + k] @ params["v." + k]
+            weights[k] = (v + (repack(v).float() - v).detach()).half()
+        elif k in params:
+            v = w.float() + params[k] if w.ndim == 3 else w.float() * (1 + params[k])
+            weights[k] = v.bfloat16()
+    return weights
+
+
+def rms(t, w):
+    x = t.bfloat16().float()
+    return (
+        x * torch.rsqrt((x * x).mean(-1, keepdim=True) + 1e-6) * w.float()
+    ).bfloat16()
+
+
+def conv(x, d, base, stage, residual=None):
+    x = x.float()
+    taps = (
+        d.reshape(len(x), 8, 2, 2, 128)[:, :, stage].float().repeat_interleave(16, -1)
+        + base[stage].float()
+    )
+    y = x * taps[:, :, 0] + F.pad(x[:, :-1], (0, 0, 1, 0)) * taps[:, :, 1]
+    if residual is not None:
+        y = y + residual.float()
+    return y.bfloat16()
+
+
+def forward(inputs, w):
+    x, kv, pos = inputs
+    b = len(x)
+    r = torch.arange(8, device=x.device)[:, None]
+    j = torch.arange(-2047, 8, device=x.device)
+    mask = ((j <= r) & (j > r - 2048))[None, None] & (j >= -pos[:, None, None, :1])
+    freq = torch.exp(-math.log(1e7) * torch.arange(64, dtype=FP, device=x.device) / 64)
+    angle = pos[:, None, :, None].float() * freq
+    c, s = torch.cos(angle), torch.sin(angle)
+    for i in range(5):
+
+        def get(k):
+            return w[f"layers.{i}." + k]
+
+        def linear(t, k):
+            return F.linear(t.half(), get(k + ".weight")).bfloat16()
+
+        def rope(t, heads, key):
+            a = rms(
+                t.reshape(b, 8, heads, 128).transpose(1, 2),
+                get("self_attn." + key + "_norm.weight"),
+            )
+            left, right = a.float().chunk(2, -1)
+            return torch.cat(
+                [left * c - right * s, right * c + left * s], -1
+            ).bfloat16()
+
+        z = rms(x, get("input_layernorm.weight"))
+        dynamic = linear(z, "attention_conv.kernel_projection")
+        base = get("attention_conv.base_kernel")
+        z = conv(z, dynamic, base, 0)
+        q = rope(linear(z, "self_attn.q_proj"), 16, "q")
+        k = rope(linear(z, "self_attn.k_proj"), 2, "k")
+        v = linear(z, "self_attn.v_proj").reshape(b, 8, 2, 128).transpose(1, 2)
+        k = torch.cat([kv[:, :, i, 0].transpose(1, 2), k], 2)
+        v = torch.cat([kv[:, :, i, 1].transpose(1, 2), v], 2)
+        a = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, enable_gqa=True)
+        a = a.transpose(1, 2).reshape(b, 8, 2048)
+        x = conv(linear(a, "self_attn.o_proj"), dynamic, base, 1, x)
+        z = rms(x, get("post_attention_layernorm.weight"))
+        dynamic = linear(z, "mlp_conv.kernel_projection")
+        base = get("mlp_conv.base_kernel")
+        z = conv(z, dynamic, base, 0)
+        gate = linear(z, "mlp.gate_proj").float()
+        up = linear(z, "mlp.up_proj").float()
+        x = conv(
+            linear((F.silu(gate) * up).bfloat16(), "mlp.down_proj"), dynamic, base, 1, x
+        )
+    return x
+
+
+def batch(data, idx):
+    x, total, end, ref, *labels = [
+        data[k][idx]
+        for k in "x total end ref y valid prev idx path pool lookup".split()
+    ]
+    j = torch.arange(-2047, 0, device=x.device)
+    take = total[:, None] + torch.maximum(j, -end[:, None])
+    return (
+        (x, data["kv"][take], end[:, None] + torch.arange(8, device=x.device)),
+        labels,
+        ref,
+    )
+
+
+def score(z, w, labels):
+    y, valid, prev, idx, path, pool, lookup = labels
+    scores = F.linear(z, w["head"]).float()
+    code = F.linear(z, w["proj"]).bfloat16().float()
+    query = code * w["pred"][prev].float()
+    logits = scores.gather(-1, pool) + (
+        query[:, :, None] * w["succ"][pool].float()
+    ).sum(-1)
+    full = F.cross_entropy(scores.flatten(0, 1), y.flatten(), reduction="none").view_as(
+        y
+    )
+    edge = F.cross_entropy(
+        logits.flatten(0, 1), idx.flatten(), reduction="none"
+    ).view_as(idx)
+    wt = z.new_tensor(
+        [1.0, 0.93, 0.86, 0.80, 0.74, 0.69, 0.64], dtype=FP
+    ) * torch.where(lookup[:, None], 0.65, 1.0)
+    bonus = (torch.exp(-torch.cumsum(edge, 1)) * path).sum(1)
+    return torch.stack(
+        [
+            (full * valid * wt).sum(),
+            (valid * wt).sum(),
+            (edge * path * wt).sum(),
+            (path * wt).sum(),
+            (bonus * wt[:, 0]).sum(),
+            wt[:, 0].sum(),
+        ]
+    )
+
+
+def loss(stats):
+    a, b, c, d, e, f = stats
+    return (
+        0.25 * a / b.clamp_min(1e-6)
+        + 0.65 * c / d.clamp_min(1e-6)
+        - 0.25 * e / f.clamp_min(1e-6)
+    )
+
+
+def write_best(dest, params, cfg, metrics):
+    tmp = dest.with_suffix(".tmp.npz")
+    np.savez(
+        tmp,
+        metadata=json.dumps(dict(config=cfg, metrics=metrics), allow_nan=False),
+        **{k: t.detach().cpu().numpy() for k, t in params.items()},
+    )
+    os.replace(tmp, dest)
+
+
+def train(a):
+    import gpuhub
+
+    device = "cpu" if a.cpu else "cuda"
+    torch.set_num_threads(min(6, int(os.getenv("GPUHUB_CPUS", "4"))))
+    cfg = json.loads((a.inputs / "config.json").read_text())
+    cfg.update(lr=a.lr, batch=a.batch, epochs=a.epochs, backend=device, smoke=a.smoke)
+    torch.manual_seed(cfg["seed"])
+    if not a.cpu:
+        print("GPU", torch.cuda.get_device_name(), torch.__version__, flush=True)
+    data = load(a.inputs / "samples.npz", device)
+    for k in ["x", "kv", "ref"]:
+        data[k] = data[k].view(BF)
+    for k in ["total", "end", "y", "prev", "idx", "pool"]:
+        data[k] = data[k].long()
+    tr, dv = [data[k].cpu().numpy() for k in ["train", "dev"]]
+    if a.smoke:
+        tr, dv = tr[: a.batch], dv[: a.batch]
+    raw = load(a.inputs / "weights.npz", device)
+    start = load(a.inputs / "init.npz", device)
+    keys = sorted(start)
+    model = torch.nn.ParameterList([torch.nn.Parameter(start[k]) for k in keys])
+    params = dict(zip(keys, model, strict=True))
+    if sum(x.numel() for x in model) != cfg["parameters"]:
+        raise ValueError("adapter size mismatch")
+    opt = torch.optim.Adam(model.parameters(), lr=a.lr)
+    out = a.output
+    out.mkdir(exist_ok=True, parents=True)
+    state = gpuhub.resume(
+        model=model, optimizer=opt, extra=dict(config=cfg, history=[], best=None)
+    )
+    if state.extra["config"] != cfg:
+        raise ValueError("refusing to resume with a different configuration")
+    print("config", cfg, "resume", state.step, flush=True)
+    gpuhub.progress(state.step)
+    with torch.no_grad():
+        base = {k: repack(v) if "u." + k in params else v for k, v in raw.items()}
+
+    def evaluate(step):
+        with torch.no_grad():
+            w = parametrized(raw, params)
+            totals = []
+            error = 0.0
+            for j in range(0, len(dv), a.batch):
+                inputs, labels, ref = batch(data, dv[j : j + a.batch])
+                h0 = forward(inputs, base)
+                err = (
+                    (
+                        (h0.float() - ref.float()).square().mean((1, 2))
+                        / ref.float().square().mean((1, 2))
+                    )
+                    .sqrt()
+                    .max()
+                    .item()
+                )
+                if not math.isfinite(err) or err > 0.1:
+                    raise ValueError(("hidden mismatch", err))
+                error = max(error, err)
+                h = ref.float() + (forward(inputs, w).float() - h0.float())
+                z = rms(h[:, 1:], w["norm.weight"]).half()
+                totals.append(score(z, w, labels))
+            stats = torch.stack(totals).sum(0)
+            metric = loss(stats).item()
+            if not math.isfinite(metric):
+                raise ValueError("nonfinite dev loss")
+            record = dict(
+                step=step,
+                dev=metric,
+                full=(stats[0] / stats[1]).item(),
+                prefix=(stats[4] / stats[5]).item(),
+                relative_hidden_max=error,
+            )
+            print("dev", record, flush=True)
+            state.extra["history"].append(record)
+            if step and (
+                state.extra["best"] is None or metric < state.extra["best"]["dev"]
+            ):
+                write_best(out / "best.npz", params, cfg, record)
+                state.extra["best"] = record
+            tmp = out / "metrics.tmp"
+            tmp.write_text(json.dumps(state.extra, indent=2, allow_nan=False) + "\n")
+            os.replace(tmp, out / "metrics.json")
+
+    per = math.ceil(len(tr) / a.batch)
+    total_steps = per * a.epochs
+    if state.step == 0:
+        evaluate(0)
+    for i in range(state.step, total_steps):
+        epoch, idx = divmod(i, per)
+        order = np.random.default_rng(cfg["seed"] + epoch).permutation(tr)
+        inputs, labels, ref = batch(data, order[idx * a.batch : (idx + 1) * a.batch])
+        with torch.no_grad():
+            h0 = forward(inputs, base)
+        opt.zero_grad(set_to_none=True)
+        w = parametrized(raw, params)
+        h = ref.float() + (forward(inputs, w).float() - h0.float())
+        z = rms(h[:, 1:], w["norm.weight"]).half()
+        val = loss(score(z, w, labels))
+        val.backward()
+        del w, h, z
+        norm = torch.nn.utils.clip_grad_norm_(
+            model.parameters(), 1.0, error_if_nonfinite=True
+        )
+        if i == 0:
+            grads = [
+                sum(
+                    v.grad.square().sum()
+                    for k, v in params.items()
+                    if f"layers.{j}." in k
+                )
+                .sqrt()
+                .item()
+                for j in range(5)
+            ]
+            if not all(0 < x < math.inf for x in grads):
+                raise RuntimeError(("missing gradient", grads))
+            state.extra["gradients"] = grads
+            print("gradients", grads, flush=True)
+        step = i + 1
+        lr = (
+            a.lr * min(1, step / 10) * (0.6 + 0.4 * math.cos(math.pi * i / total_steps))
+        )
+        opt.param_groups[0]["lr"] = lr
+        opt.step()
+        value = val.item()
+        if not math.isfinite(value):
+            raise ValueError("nonfinite loss")
+        gpuhub.progress(step, loss=value, norm=norm.item(), lr=lr)
+        if step % 20 == 0 or step == 1:
+            print("train", step, total_steps, value, flush=True)
+        if step % per == 0:
+            evaluate(step)
+        state.boundary()
+        if step % per == 0 or step % 100 == 0:
+            state.save()
+        if a.pause_at == step:
+            state.save()
+            return
+    print("best", state.extra["best"], flush=True)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--inputs", type=Path, default=Path("."))
+    p.add_argument("--output", type=Path, default=Path("outputs"))
+    p.add_argument("--batch", type=int, default=24)
+    p.add_argument("--epochs", type=int, default=5)
+    p.add_argument("--lr", type=float, default=0.00012)
+    p.add_argument("--pause-at", type=int)
+    p.add_argument("--cpu", action="store_true")
+    p.add_argument("--smoke", action="store_true")
+    train(p.parse_args())

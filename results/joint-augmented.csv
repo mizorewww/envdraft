@@ -1,0 +1,15 @@
+task,split,passed,timeout,requests,post_tool,tools,tokens
+cash,train,True,,9,8,9,2213
+catalog,train,True,,7,6,7,911
+clock,train,True,,9,8,9,2131
+dotted,train,False,True,,,,
+histogram,train,False,True,,,,
+matrix,train,True,,8,7,8,1026
+moving,train,False,True,,,,
+natural,train,False,True,,,,
+order,train,True,,7,6,7,1418
+retry,train,False,True,,,,
+rle,train,True,,9,8,9,1401
+slices,train,True,,7,6,7,893
+tagdiff,train,True,,7,6,7,1040
+windows,train,True,,7,6,8,899

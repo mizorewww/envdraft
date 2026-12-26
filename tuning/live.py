@@ -16,10 +16,11 @@ from router.localpi import ensure_free
 
 
 @contextmanager
-def gateway(log):
+def gateway(log, *, capture=False):
     with log.open("x") as stream:
         gw = subprocess.Popen(
-            [sys.executable, "-m", "router.gateway"],
+            [sys.executable, "-m", "router.gateway"]
+            + (["--capture"] if capture else []),
             stdout=stream,
             stderr=subprocess.STDOUT,
         )

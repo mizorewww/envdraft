@@ -66,6 +66,10 @@ def predicted(z, model):
 
 def replay(x, anchor, gold, model, params, alpha):
     z = forward(params, model, x, alpha)
+    return replay_hidden(z, anchor, gold, model)
+
+
+def replay_hidden(z, anchor, gold, model):
     ids, unary = predicted(z, model)
     pred = mx.concatenate(
         [mx.broadcast_to(anchor[:, None, None], (len(ids), 1, 16)), ids[:, :-1]], axis=1
