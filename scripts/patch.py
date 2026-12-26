@@ -225,6 +225,9 @@ sub(
       const auto &router = requests[0]->router;
       envdraft::Scope profile(width == 1 && step.rows <= 8 && !constrained,
                               router.expertOrder(), router.directCoefficients());
+      if (width == 1 && step.rows == 16 && !constrained && router.directCoefficients() &&
+          envdraft::useDirect16())
+        envdraft::expert.turbo = true;
       impl_->encodeTargetDecodeForward(target, entries, items, step, *reads);
     }""",
 )
@@ -299,6 +302,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "dde60cb2be0fdfb307cb5e18568321348e202342de7aad4a956cc78b07feeb3d",
     "1a949d04f18152a3e2df7a9490c1efacd83944848476ea75edbfc68ccc5ef68e",
     "666bb78eae6282884b33032f06a881101344482b926d235d9839f498e8c16d6c",
     "a5072810e9c80cb28ce45bed865696dc1ffe39d8a285bdb34e17180d8fbc5836",
@@ -341,7 +345,12 @@ def file_patch(rel, changes):
         if modified.count(a) != 1:
             raise ValueError(a)
         modified = modified.replace(a, b)
-    if path.read_text() not in (original, modified):
+    previous = {
+        "runtime/ops/LinearGguf.cpp": "50a1971e5f27f7c49fba703fc037acb778371d9b41e9fd957b173ada2e498af5",
+        "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": "4a2838c0434fd40ed30bac601d353ddf5cd4d5de2448d36711070aba248796b6",
+    }
+    if (path.read_text() not in (original, modified)
+        and hashlib.sha256(path.read_bytes()).hexdigest() != previous.get(rel)):
         sys.exit("Refusing to overwrite " + rel)
     if path.read_text() != modified:
         path.write_text(modified)
@@ -465,7 +474,7 @@ file_patch(
             """  const std::string suffix = "_l" + std::to_string(lanes);
   const auto [partials, counters] = splitScratch(b, config.splits);
   const auto direct = [&](std::span<const QuantizedSegment> tensors) {
-    if (!envdraft::expert.turbo || lanes != 1) return;
+    if (!envdraft::expert.turbo || (lanes != 1 && lanes != 2)) return;
     if (std::any_of(tensors.begin(), tensors.end(), [](const QuantizedSegment &s) {
           return s.formatId == quant_affine_format_of(4, 64);
         }))
@@ -493,7 +502,7 @@ constant bool kEnvRead = is_function_constant_defined(kEnvDirect) && kEnvDirect 
         ),
         (
             "    constexpr uint I = (NC * S::J + 31) / 32;",
-            """    constexpr bool affine64 = is_same_v<F, FmtAF4G64> && L == 1;
+            """    constexpr bool affine64 = is_same_v<F, FmtAF4G64> && (L == 1 || L == 2);
     if (!(kEnvRead && affine64)) {
     constexpr uint I = (NC * S::J + 31) / 32;""",
         ),

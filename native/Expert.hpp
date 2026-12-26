@@ -7,6 +7,10 @@
 #include <stdexcept>
 
 namespace envdraft {
+inline bool useDirect16() {
+  static const auto flag = std::getenv("ENVDRAFT_DIRECT16");
+  return flag && flag[0] == '1' && flag[1] == 0;
+}
 inline thread_local bool grow = false;
 struct GrowScope {
   bool saved = grow;

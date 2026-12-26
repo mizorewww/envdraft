@@ -40,6 +40,7 @@ int main(int argc, char **argv) {
     };
     constexpr uint32_t fmt = quant_affine_format_of(4, 64);
     uint32_t tests = 0;
+    for (uint32_t lanes : {1u, 2u})
     for (uint32_t kind = 0; kind <= 5; ++kind) {
       const bool fused = kind >= 4;
       const bool mixed = kind == 5;
@@ -60,8 +61,9 @@ int main(int argc, char **argv) {
           set(GGUF_CONSTANT_DECODE_EPILOGUE, kind);
         if (direct)
           set(5, 1);
-        auto fn = [lib newFunctionWithName:(fused ? @"gguf_decode_sg_fused_l1"
-                                                  : @"gguf_decode_sg_af4g64_l1")
+        auto name = [NSString stringWithFormat:@"gguf_decode_sg_%@_l%u",
+                                               fused ? @"fused" : @"af4g64", lanes];
+        auto fn = [lib newFunctionWithName:name
                             constantValues:constants
                                      error:&err];
         if (!fn || !(kernels[direct] =
@@ -80,10 +82,10 @@ int main(int argc, char **argv) {
           if (k / 256 < splits)
             continue;
           @autoreleasepool {
-            const uint32_t n = 8 * cols;
+            const uint32_t n = 8 * cols * lanes;
             const uint32_t bytes = n * (kind == GGUF_DECODE_FLOAT32 ? 4 : 2);
-            auto table = allocate(8 * k * 2);
-            auto sums = allocate(table16_sums_per_tile(k) * 4);
+            auto table = allocate(8 * k * 2 * lanes);
+            auto sums = allocate(table16_sums_per_tile(k) * 4 * lanes);
             auto aux = allocate(n * 2);
             auto payload = allocate(k * cols / 2);
             // Give each fused segment room for the densest metadata layout.
