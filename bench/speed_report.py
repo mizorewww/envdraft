@@ -38,10 +38,10 @@ def unique_outputs(groups, baseline, previous=()):
     return result
 
 
-def collect(paths):
+def collect(paths, *, reader=read_rows):
     groups = {}
     for path in paths:
-        for r in read_rows(path):
+        for r in reader(path):
             if r["count"] != r["n"]:
                 raise ValueError("incomplete token audit")
             if r.get("profile") == "auto":

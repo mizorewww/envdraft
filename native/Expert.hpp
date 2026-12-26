@@ -14,7 +14,7 @@ struct GrowScope {
   ~GrowScope() { grow = saved; }
 };
 struct Expert {
-  bool active;
+  bool active, turbo;
   uint32_t polls, order;
   const char *histogram;
 };
@@ -22,11 +22,12 @@ inline thread_local Expert expert{};
 
 struct Scope {
   Expert saved = expert;
-  explicit Scope(bool active, uint32_t order) {
+  explicit Scope(bool active, uint32_t order, bool turbo = false) {
     expert = {};
     if (!active)
       return;
     expert.active = true;
+    expert.turbo = turbo;
     expert.order = order;
     static const auto histogram = std::getenv("ENVDRAFT_EXPERT_STATS");
     expert.histogram = histogram;

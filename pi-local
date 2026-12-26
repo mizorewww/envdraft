@@ -24,6 +24,8 @@ if [[ ! -x "$SPLASH/build/splash" || ! -x "$SPLASH/.venv/bin/python" ||
       "$SPLASH/runtime/model/Expert.hpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/ops/DraftSelector.cpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/metal/kernels/decode/envdraft_direct.metal" -nt "$SPLASH/build/splash.metallib" ||
+      "$SPLASH/runtime/ops/LinearGguf.cpp" -nt "$SPLASH/build/splash" ||
+      "$SPLASH/runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal" -nt "$SPLASH/build/splash.metallib" ||
       "$SPLASH/runtime/ops/MoE.cpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/metal/kernels/shared/moe.metal" -nt "$SPLASH/build/splash.metallib" ||
       "$SPLASH/runtime/metal/kernels/decode/envdraft.metal" -nt "$SPLASH/build/splash.metallib" ||

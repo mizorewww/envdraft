@@ -15,7 +15,7 @@ import httpx
 
 from bench.width_pair import engine
 from bench.workloads import call, tool
-from router.bank import MODES
+from router.bank import BANK_MODES, FUSION_MODES, MODES
 from router.localpi import ensure_free
 from router.swe import context
 from tuning.live import gateway
@@ -192,11 +192,11 @@ def check(key, text, expected, calls=None):
     return text.rstrip("\n") == expected.rstrip("\n")
 
 
-def request(client, state, case, body, expected, route, combo="all"):
+def request(client, state, case, body, expected, route, combo="all", *, audit_row=None):
     tag = "route-" + secrets.token_hex(6)
     mode = route if route in MODES else "swe"
     opts = dict(features=True)
-    if MODES[mode] >= 21:
+    if mode in FUSION_MODES:
         opts.update(combo=combo)
     if route not in MODES and route != "auto":
         opts.update(
@@ -233,6 +233,10 @@ def request(client, state, case, body, expected, route, combo="all"):
         int(audit.split()[0]) == r["id"] and len(ids.split()) == timing["predicted_n"]
     )
     assert not timing["cache_n"] and st[1] == MODES[mode]
+    if audit_row is not None:
+        audit_row.update(
+            count=len(ids.split()), cached=timing["cache_n"], prompt=timing["prompt_n"]
+        )
     decision = r.get("route", {})
     return dict(
         case=case,
@@ -256,11 +260,11 @@ def request(client, state, case, body, expected, route, combo="all"):
         matched=st[7],
         sources="|".join(decision.get("available", [])),
         decision=decision.get("status", ""),
-        counts=[*st[8:11], *st[13:22]] if st[1] >= 21 else [],
-        skips=st[22] if st[1] >= 21 else 0,
+        counts=[*st[8:11], *st[13:22]] if mode in FUSION_MODES else [],
+        skips=st[22] if mode in FUSION_MODES else 0,
         drafts=int(audit.split()[1]),
-        waited=st[11] if st[1] >= 20 else 0,
-        missed=st[12] if st[1] >= 20 else 0,
+        waited=st[11] if mode in BANK_MODES else 0,
+        missed=st[12] if mode in BANK_MODES else 0,
         ahead=int(audit.split()[2]),
         gpu=float(audit.split()[3]),
     )

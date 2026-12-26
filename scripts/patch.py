@@ -202,8 +202,9 @@ sub(
 sub(
     "    impl_->encodeTargetDecodeForward(target, entries, items, step, *reads);",
     """    {
+      const auto &router = requests[0]->router;
       envdraft::Scope profile(width == 1 && step.rows <= 8 && !constrained,
-                              requests[0]->router.expertOrder());
+                              router.expertOrder(), router.directCoefficients());
       impl_->encodeTargetDecodeForward(target, entries, items, step, *reads);
     }""",
 )
@@ -278,6 +279,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "03f3bd067fce6a61356a8c039e52cabfba3cf01a9b730db5f2270b4bf3d86385",
     "4f5358954cfa729053f1db132a7930c4224e6e605a39ecaadaffbc306cbd3724",
     "446aef812e8c605b7313072c22abf54f70f634f317825859dbc1a659ed2b5766",
     "c9acc0b2d301bd7eff4241d79a3643852ef34d6aaf81088eb7ff01cfd0b6bee4",
@@ -424,3 +426,66 @@ source = (
 )
 if not direct.exists() or direct.read_text() != source:
     direct.write_text(source)
+
+
+# Function constant 5 is local to the register decode pipelines. The original
+# and fused entry points use slots 0..2 for formats and 4 for their epilogue.
+file_patch(
+    "runtime/ops/LinearGguf.cpp",
+    [
+        ('#include "Linear.hpp"', '#include "Linear.hpp"\n#include "model/Expert.hpp"'),
+        (
+            '  const std::string suffix = "_l" + std::to_string(lanes);\n  const auto [partials, counters] = splitScratch(b, config.splits);',
+            """  const std::string suffix = "_l" + std::to_string(lanes);
+  const auto [partials, counters] = splitScratch(b, config.splits);
+  const auto direct = [&](std::span<const QuantizedSegment> tensors) {
+    if (!envdraft::expert.turbo || lanes != 1) return;
+    if (std::any_of(tensors.begin(), tensors.end(), [](const QuantizedSegment &s) {
+          return s.formatId == quant_affine_format_of(4, 64);
+        }))
+      graph.specialize({{5, 1u}});
+  };""",
+        ),
+        (
+            "    specializeFormats(graph, order);\n    return;\n  }\n  const auto tensor =",
+            "    specializeFormats(graph, order);\n    direct(segments);\n    return;\n  }\n  const auto tensor =",
+        ),
+        (
+            "              {s.outputSize / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});\n    specializeEpilogue(graph, epilogue, plan.destination());",
+            "              {s.outputSize / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});\n    specializeEpilogue(graph, epilogue, plan.destination());\n    direct({&s, 1});",
+        ),
+    ],
+)
+file_patch(
+    "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal",
+    [
+        (
+            "namespace gguf_sg {",
+            """namespace gguf_sg {
+constant uint kEnvDirect [[function_constant(5)]];
+constant bool kEnvRead = is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u;""",
+        ),
+        (
+            "    constexpr uint I = (NC * S::J + 31) / 32;",
+            """    constexpr bool affine64 = is_same_v<F, FmtAF4G64> && L == 1;
+    if (!(kEnvRead && affine64)) {
+    constexpr uint I = (NC * S::J + 31) / 32;""",
+        ),
+        (
+            "    simdgroup_barrier(mem_flags::mem_threadgroup);\n#pragma unroll\n    for (uint us",
+            "    simdgroup_barrier(mem_flags::mem_threadgroup);\n    }\n#pragma unroll\n    for (uint us",
+        ),
+        (
+            "          for (uint h = 0; h < S::CG; ++h) cs[h][nf] = cu[((us * 2 + q) * S::CG + h) / S::CPG * NC + nf * 8 + fm];",
+            """          for (uint h = 0; h < S::CG; ++h) {
+            // AF4G64 has exactly one coefficient per 64-input span.
+            if (kEnvRead && affine64) {
+              const auto source = coefficient_source<F>(w0, w1, meta, plane_tile, groups, plane_row + nf * 8 + fm, u, us);
+              cs[h][nf] = coefficient<F>(source, u, us);
+            } else {
+              cs[h][nf] = cu[((us * 2 + q) * S::CG + h) / S::CPG * NC + nf * 8 + fm];
+            }
+          }""",
+        ),
+    ],
+)

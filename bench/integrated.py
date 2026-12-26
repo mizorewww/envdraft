@@ -12,7 +12,7 @@ import httpx
 from bench.fusion_capture import python_cases
 from bench.swe import fixtures, rename_case, request, traces
 from bench.width_pair import engine, root
-from router.bank import MODES
+from router.bank import FUSION_MODES, MODES
 from router.fusion import SOURCES
 from router.localpi import ensure_free
 from tuning.live import gateway
@@ -67,7 +67,10 @@ def main():
         if (
             mode not in MODES
             or combo
-            and (MODES[mode] < 21 or combo not in {"edits", "tools", "retrieve", "swe"})
+            and (
+                mode not in FUSION_MODES
+                or combo not in {"edits", "tools", "retrieve", "swe"}
+            )
         ):
             p.error("invalid mode")
     for port in (18381, 18382):
@@ -90,7 +93,10 @@ def main():
         a.save.open("x") as file,
     ):
         m, exp = rename_case(77, True, 4, True)
-        for mode in ("stock", "fusion", "fusion"):
+        warmup = ["stock", "fusion", "fusion"]
+        if any(m.partition("-")[0] in {"turbo", "fusionfast"} for m in a.modes):
+            warmup.append("turbo")  # compile the direct AF4G64 pipelines before timing
+        for mode in warmup:
             r = request(client, state, "warm", dict(messages=m), exp, mode)
             print(
                 "warm",
@@ -110,10 +116,20 @@ def main():
                     modes.reverse()
                 for m in modes:
                     route, _, combo = m.partition("-")
-                    r = request(client, state, case, body, exp, route, combo or "all")
+                    audit_row = {}
+                    r = request(
+                        client,
+                        state,
+                        case,
+                        body,
+                        exp,
+                        route,
+                        combo or "all",
+                        audit_row=audit_row,
+                    )
                     r.update(route=m, rep=rep, order=len(rows))
-                    print(json.dumps(r), file=f, flush=True)
-                    if MODES[route] >= 21 and r["decision"] != "ready":
+                    print(json.dumps(dict(r, audit=audit_row)), file=f, flush=True)
+                    if route in FUSION_MODES and r["decision"] != "ready":
                         raise RuntimeError((case, m, r["decision"]))
                     rows.append(r)
                 ref = next(t for t in rows if t["route"] == "stock")

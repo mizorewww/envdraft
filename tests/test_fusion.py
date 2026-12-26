@@ -27,7 +27,10 @@ class BankTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({k for k, _ in banks}, {1, 2, 3, 8})
         self.assertLessEqual(sum(len(v) for _, v in banks), fusion.LIMIT)
         self.assertEqual(fusion.pack([0] * 4, [], []), [])
-        self.assertEqual(fusion.MODES, {k for k, v in MODES.items() if v >= 21})
+        # These IDs must agree with Router::integrated() in the native adapter.
+        self.assertEqual({MODES[k] for k in fusion.MODES}, {*range(21, 27), 28})
+        self.assertNotIn("turbo", fusion.MODES)
+        self.assertIn("fusionfast", fusion.MODES)
 
     def test_snapshot(self):
         self.assertIsNone(fusion.snapshot(None))

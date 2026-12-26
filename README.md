@@ -2,12 +2,19 @@
 
 在 M3 Max 上给 Qwen4 35B-A3B 加速。当前实验只改 Splash 的投机解码，保留目标权重、目标验证和 Pi 的工具行为。当前的[逐轮路由和裸 Pi 对照实验](GOAL.md)把代码、工具和历史候选合并到一个推理入口。[五层联合训练](JOINT.md)用裸 Pi 的多轮工具轨迹训练草稿，并在 M3 Max 上测量整题耗时。此前的 [DFlash2 末层微调](TRAIN.md) 比较了三组草稿权重、同位置接受量与裸 Pi 任务耗时。[全候选构树实测与速度预估](DIRECT.md) 对比了学习构树和长匹配扩宽策略。另见 [M3 Max 专家调度和 DFlash2 选树实验](VERIFY.md) 和 [验证宽度、耗时和输出一致性](SPEED.md)。之前的 [候选来源实验](RESULTS.md) 和 [Terminal-Bench 结果](results/terminal.csv) 仍可查阅。
 
+## 当前目标
+
+只优化单请求解码 tok/s。普通代码生成可以用 `turbo`，沿用 `reuse` 的候选和验证宽度。保留 CPU 候选路由时可以用 `fusionfast`，它沿用 `stack` 的候选和专家顺序。两者都在 M3 Max 上直接读取 AF4G64 投影系数。运行条件、逐 token 核对与不同工作负载的对照见 [TPS.md](TPS.md)。
+
 ## 本机直接使用
 
 已安装下面的依赖和模型后，可以从任意工作目录启动本机的 Pi。当前工作目录是工具操作的位置，按实际需要选择。默认走 stock，输出贪心，关闭 thinking。交互式调用启用原版工具，调试时可以传 `--no-tools`。可通过 `ENVDRAFT_MODE` 切换策略，`ENVDRAFT_SEED=42` 启用采样。临时配置与本地模型进程随 Pi 退出回收，不改变已有 Pi 配置。单机独占端口 18381 和 18382。此入口不开启基准的原始请求录制。
 
 ```bash
 ~/Developer/envdraft/pi-local
+ENVDRAFT_MODE=turbo ~/Developer/envdraft/pi-local
+ENVDRAFT_MODE=fusionfast ~/Developer/envdraft/pi-local
+ENVDRAFT_MODE=fusionfast-v5 ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=fusion ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=fusion-v5 ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=swe ~/Developer/envdraft/pi-local
@@ -120,6 +127,8 @@ export SPLASH=/tmp/research/speculative-m3/repos/splash
 | directwide | 在 direct 基础上对上下文长匹配启用 width |
 | sustain | 在 heavy 基础上，连续两次完整命中、前缀至少 32 个 token 且后续候选充足时直接验证 16 行 |
 | reuse | 只允许 sustain 从传入提示中扩宽，排除本次回复的自匹配 |
+| turbo | 在 reuse 上直接读取 AF4G64 投影系数 |
+| fusionfast | 在 stack 上直接读取 AF4G64 投影系数。用 fusionfast-v5 加载本机微调草稿 |
 | longer | 增加整个候选库，只在后缀严格更长时替换 |
 | learned | 相同候选库，用两棵学习树选择 |
 | length32 | 原有候选可延展到 15 个 token 且已匹配至少 32 个时，尝试 16 行验证 |

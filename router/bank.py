@@ -33,7 +33,13 @@ MODES = dict(
     tail=24,
     shared=25,
     stack=26,
+    turbo=27,
+    fusionfast=28,
 )
+FUSION_MODES = frozenset(
+    {"fusion", "pool", "static", "tail", "shared", "stack", "fusionfast"}
+)
+BANK_MODES = FUSION_MODES | {"swe"}
 
 
 def texts(m):
@@ -86,7 +92,7 @@ def views(messages):
 
 
 def publish(path, mode, seq, banks, *, pending=False):
-    if pending and (MODES.get(mode, 0) < MODES["swe"] or banks):
+    if pending and (mode not in BANK_MODES or banks):
         raise ValueError("only a pending SWE request can defer its bank")
     total = 0
     chunks = []

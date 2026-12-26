@@ -28,23 +28,27 @@ int main(int argc, char **argv) {
     assert(bad.empty());
   }
 
-  const uint32_t orders[] = {1, 2, 3, 4, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 2, 1};
-  for (unsigned m = 11; m <= 27; ++m) {
+  const uint32_t orders[] = {1, 2, 3, 4, 2, 2, 2, 2, 2, 1,
+                             1, 1, 1, 1, 1, 2, 2, 2, 1};
+  for (unsigned m = 11; m <= 29; ++m) {
     uint32_t data[] = {0x454e5631, 418, m, 0};
     std::ofstream(argv[1], std::ios::binary).write((char *)data, sizeof(data));
     envdraft::Router r;
     r.load(100);
-    assert(r.mode == (m == 27 ? 0 : m));
+    assert(r.mode == (m == 29 ? 0 : m));
     assert(r.expertOrder() == orders[m - 11]);
-    envdraft::Scope active(true, r.expertOrder());
+    assert(r.integrated() == ((m >= 21 && m <= 26) || m == 28));
+    assert(r.sustained() == (m == 18 || m == 19 || m == 27));
+    envdraft::Scope active(true, r.expertOrder(), r.directCoefficients());
+    assert(envdraft::expert.turbo == (m == 27 || m == 28));
     assert(envdraft::expert.active);
     {
       envdraft::Scope off(false, 1);
-      assert(!envdraft::expert.active);
+      assert(!envdraft::expert.active && !envdraft::expert.turbo);
     }
     assert(envdraft::expert.active && envdraft::expert.order == orders[m - 11]);
   }
-  assert(!envdraft::expert.active);
+  assert(!envdraft::expert.active && !envdraft::expert.turbo);
 
   {
     uint32_t data[] = {0x454e5631, 193, 20, UINT32_MAX, 3,  7, 5,
@@ -142,17 +146,19 @@ int main(int argc, char **argv) {
   sustain.observe(enough, enough.first(14), 16);
   sustain.choose(repeated, 87, 15, seq, length);
   assert(!sustain.wide && !sustain.fullCopies);
-  envdraft::Router reuse;
-  reuse.mode = envdraft::Router::Reuse;
-  reuse.observe(seq, seven, 8);
-  reuse.observe(seq, seven, 8);
-  reuse.choose(repeated, 88, 15, seq, length);
-  assert(reuse.canExpand(false, false) && reuse.hostChain());
-  // The 31st candidate now reaches this response's first generated token.
-  reuse.choose(repeated, 89, 15, seq, length);
-  assert(!reuse.canExpand(false, false));
-  reuse.choose(repeated, 64, 15, enough, length);
-  assert(!reuse.canExpand(false, false));
+  for (auto mode : {envdraft::Router::Reuse, envdraft::Router::Turbo}) {
+    envdraft::Router reuse;
+    reuse.mode = mode;
+    reuse.observe(seq, seven, 8);
+    reuse.observe(seq, seven, 8);
+    reuse.choose(repeated, 88, 15, seq, length);
+    assert(reuse.canExpand(false, false) && reuse.hostChain());
+    // The 31st candidate now reaches this response's first generated token.
+    reuse.choose(repeated, 89, 15, seq, length);
+    assert(!reuse.canExpand(false, false));
+    reuse.choose(repeated, 64, 15, enough, length);
+    assert(!reuse.canExpand(false, false));
+  }
   envdraft::Router hybrid;
   hybrid.mode = envdraft::Router::Hybrid;
   wide.choose(repeated, 64, 15, seq, length);

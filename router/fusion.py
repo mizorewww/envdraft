@@ -7,10 +7,10 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from router import editlab, retrievelab, toolslab
-from router.bank import publish
+from router.bank import FUSION_MODES, publish
 from router.swe import build, context, decide
 
-MODES = {"fusion", "pool", "static", "tail", "shared", "stack"}
+MODES = FUSION_MODES
 SOURCES = (
     "none",
     "state",

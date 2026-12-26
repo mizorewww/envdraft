@@ -12,7 +12,7 @@ from collections import Counter
 from pathlib import Path
 
 from bench.width_pair import engine
-from router.bank import MODES
+from router.bank import BANK_MODES, FUSION_MODES, MODES
 from router.localpi import ensure_free
 from tuning.live import gateway
 from tuning.rollout import run_files
@@ -123,7 +123,7 @@ def record(state, result, mode):
     routed = [r for r in reqs if r.get("route", {}).get("arm") == "compiler"]
     arms = Counter(r.get("route", {}).get("arm", "stock") for r in reqs)
     digest = [(r["tokens_sha256"], r["text_args_sha256"]) for r in reqs]
-    if MODES[mode] >= 21:
+    if mode in FUSION_MODES:
         routed = [r for r in reqs if stats[r["id"]][10]]
     return dict(
         task=result["task"],
@@ -146,10 +146,10 @@ def record(state, result, mode):
         cycles=sum(stats[r["id"]][2] for r in reqs),
         compiler=len(routed),
         substitute=sum(stats[r["id"]][20] > 0 for r in reqs)
-        if MODES[mode] >= 21
+        if mode in FUSION_MODES
         else arms["substitute"],
         format=sum(stats[r["id"]][9] > 0 for r in reqs)
-        if MODES[mode] >= 21
+        if mode in FUSION_MODES
         else arms["format"],
         ready_ms=" ".join(str(r["route"]["ready_ms"]) for r in routed),
         waited=sum(stats[r["id"]][11] for r in routed),
@@ -164,9 +164,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--control", choices=["forced", "substitute", "sync", "shadow"])
     parser.add_argument("--fresh", action="store_true")
-    parser.add_argument(
-        "--mode", choices=[m for m, n in MODES.items() if n >= 20], default="swe"
-    )
+    parser.add_argument("--mode", choices=sorted(BANK_MODES), default="swe")
     a = parser.parse_args()
     if a.mode != "swe" and a.control:
         parser.error("--control requires swe")

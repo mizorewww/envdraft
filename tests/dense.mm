@@ -1,0 +1,152 @@
+// Compare AF4G64 projected rows, before sampling can hide a rounding error.
+// Use real compiled kernels with identical random inputs and packed weights.
+#include "metal/abi/Gguf.h"
+#import <Foundation/Foundation.h>
+#import <Metal/Metal.h>
+#include <bit>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <random>
+
+int main(int argc, char **argv) {
+  if (argc != 2)
+    return 2;
+  @autoreleasepool {
+    auto device = MTLCreateSystemDefaultDevice();
+    auto queue = [device newCommandQueue];
+    NSError *err = nil;
+    auto lib = [device
+        newLibraryWithURL:[NSURL
+                              fileURLWithPath:[NSString
+                                                  stringWithUTF8String:argv[1]]]
+                    error:&err];
+    if (!lib || !queue) {
+      NSLog(@"%@", err);
+      return 1;
+    }
+    std::mt19937 rng(1729);
+    auto allocate = [&](size_t bytes) {
+      auto buf = [device newBufferWithLength:bytes
+                                     options:MTLResourceStorageModeShared];
+      if (!buf)
+        std::abort();
+      return buf;
+    };
+    auto bf16 = [&]() {
+      const float f = float(int(rng() % 4001) - 2000) / 1024;
+      return uint16_t(std::bit_cast<uint32_t>(f) >> 16);
+    };
+    constexpr uint32_t fmt = quant_affine_format_of(4, 64);
+    uint32_t tests = 0;
+    for (uint32_t kind = 0; kind <= 5; ++kind) {
+      const bool fused = kind >= 4;
+      const bool mixed = kind == 5;
+      const uint32_t first = mixed ? quant_affine_format_of(4, 32) : fmt;
+      const uint32_t last = mixed ? quant_affine_format_of(4, 128) : fmt;
+      const uint32_t cols = fused ? 192 : 128;
+      id<MTLComputePipelineState> kernels[2];
+      for (int direct = 0; direct < 2; ++direct) {
+        auto constants = [MTLFunctionConstantValues new];
+        auto set = [&](int ix, uint32_t value) {
+          [constants setConstantValue:&value type:MTLDataTypeUInt atIndex:ix];
+        };
+        if (fused) {
+          set(GGUF_CONSTANT_FORMAT0, first);
+          set(GGUF_CONSTANT_FORMAT1, fmt);
+          set(GGUF_CONSTANT_FORMAT2, last);
+        } else
+          set(GGUF_CONSTANT_DECODE_EPILOGUE, kind);
+        if (direct)
+          set(5, 1);
+        auto fn = [lib newFunctionWithName:(fused ? @"gguf_decode_sg_fused_l1"
+                                                  : @"gguf_decode_sg_af4g64_l1")
+                            constantValues:constants
+                                     error:&err];
+        if (!fn || !(kernels[direct] =
+                         [device newComputePipelineStateWithFunction:fn
+                                                               error:&err])) {
+          NSLog(@"%@", err);
+          return 1;
+        }
+      }
+      if (kind == 0)
+        std::printf("static threadgroup memory in bytes: %zu -> %zu\n",
+                    size_t(kernels[0].staticThreadgroupMemoryLength),
+                    size_t(kernels[1].staticThreadgroupMemoryLength));
+      for (uint32_t k : {512u, 2048u, 4096u, 8192u})
+        for (uint32_t splits : {1u, 2u, 4u, 8u}) {
+          if (k / 256 < splits)
+            continue;
+          @autoreleasepool {
+            const uint32_t n = 8 * cols;
+            const uint32_t bytes = n * (kind == GGUF_DECODE_FLOAT32 ? 4 : 2);
+            auto table = allocate(8 * k * 2);
+            auto sums = allocate(table16_sums_per_tile(k) * 4);
+            auto aux = allocate(n * 2);
+            auto payload = allocate(k * cols / 2);
+            // Give each fused segment room for the densest metadata layout.
+            const uint32_t metaStride = mixed ? 8 * k : 4 * k;
+            auto meta = allocate(metaStride * (cols / 64));
+            for (auto buf : {table, aux, meta})
+              for (NSUInteger i = 0; i < buf.length / 2; ++i)
+                static_cast<uint16_t *>(buf.contents)[i] = bf16();
+            for (NSUInteger i = 0; i < sums.length / 4; ++i)
+              static_cast<float *>(sums.contents)[i] =
+                  float(int(rng() % 4096) - 2048) / 32;
+            for (NSUInteger i = 0; i < payload.length / 4; ++i)
+              static_cast<uint32_t *>(payload.contents)[i] = rng();
+            id<MTLBuffer> out[2];
+            for (int direct = 0; direct < 2; ++direct) {
+              out[direct] = allocate(bytes);
+              std::memset(out[direct].contents, direct ? 0x77 : 0x22, bytes);
+              auto cb = [queue commandBuffer];
+              auto enc = [cb computeCommandEncoder];
+              [enc setComputePipelineState:kernels[direct]];
+              [enc setBuffer:table offset:0 atIndex:0];
+              [enc setBuffer:sums offset:0 atIndex:1];
+              int index = 2;
+              for (int s = 0; s < (fused ? 3 : 1); ++s) {
+                [enc setBuffer:payload offset:s * k * 32 atIndex:index++];
+                [enc setBuffer:payload offset:0 atIndex:index++];
+                [enc setBuffer:meta offset:s * metaStride atIndex:index++];
+              }
+              [enc setBuffer:out[direct] offset:0 atIndex:index++];
+              [enc setBuffer:allocate(n * splits * 4) offset:0 atIndex:index++];
+              auto counters = allocate(cols / 64 * 4);
+              std::memset(counters.contents, 0, counters.length);
+              [enc setBuffer:counters offset:0 atIndex:index++];
+              if (fused) {
+                GgufDecodeFusedParams p{
+                    k,           splits, cols, {64, 64, 64}, {first, fmt, last},
+                    {0, 64, 128}};
+                [enc setBytes:&p length:sizeof(p) atIndex:index];
+              } else {
+                [enc setBuffer:aux offset:0 atIndex:index++];
+                GgufDecodeParams p{k, splits, cols, 0};
+                [enc setBytes:&p length:sizeof(p) atIndex:index];
+              }
+              [enc dispatchThreadgroups:MTLSizeMake(cols / 64, splits, 1)
+                  threadsPerThreadgroup:MTLSizeMake(GGUF_REGISTER_THREADS, 1,
+                                                    1)];
+              [enc endEncoding];
+              [cb commit];
+              [cb waitUntilCompleted];
+              if (cb.error) {
+                NSLog(@"%@", cb.error);
+                return 1;
+              }
+            }
+            if (std::memcmp(out[0].contents, out[1].contents, bytes)) {
+              std::fprintf(stderr, "mismatch kind=%u k=%u splits=%u\n", kind, k,
+                           splits);
+              return 1;
+            }
+            ++tests;
+          }
+        }
+    }
+    std::printf("%u AF4G64 projection pairs matched byte for byte\n", tests);
+  }
+}

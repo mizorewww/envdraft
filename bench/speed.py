@@ -16,7 +16,7 @@ import httpx
 from bench.prompts import EXTRA, TRAIN
 from bench.replay import requests, root
 from bench.width_pair import engine
-from router.bank import MODES
+from router.bank import BANK_MODES, MODES
 
 PROMPTS = {
     **TRAIN,
@@ -185,7 +185,7 @@ def main():
         if (
             mode not in MODES
             or mode in ("learned", "longer")
-            or MODES[mode] >= MODES["swe"]
+            or mode in BANK_MODES
         ):
             p.error("Use the gateway for external banks. Widths must be 2 to 16.")
     for port in (18381, 18382):
@@ -212,9 +212,10 @@ def benchmark(a, state, make_prompt=prompt):
             if not a.cold:
                 run(c, body, "stock", salt, 48, state)
             for r in range(a.rounds):
-                j = (i + r) % len(a.modes)
+                # Adjacent rounds are exact reversals, including for 3+ modes.
+                j = (i + r // 2) % len(a.modes)
                 modes = a.modes[j:] + a.modes[:j]
-                if r % 2 and len(modes) > 2:
+                if r % 2:
                     modes.reverse()
                 for mode in modes:
                     row = run(

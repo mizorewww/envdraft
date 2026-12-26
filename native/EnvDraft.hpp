@@ -65,7 +65,9 @@ public:
     Static = 23,
     Tail = 24,
     Shared = 25,
-    Stack = 26
+    Stack = 26,
+    Turbo = 27,
+    FusionFast = 28
   };
   // The gateway atomically exchanges the pending header for a complete
   // token bank. Never block decode on a producer or consume another request.
@@ -76,11 +78,19 @@ public:
   Tournament tournament;
   Tokens follow;
   uint32_t skips = 0;
-  bool integrated() const { return mode >= Fusion && mode <= Stack; }
-  bool sustained() const { return mode == Sustain || mode == Reuse; }
+  bool integrated() const {
+    return (mode >= Fusion && mode <= Stack) || mode == FusionFast;
+  }
+  bool directCoefficients() const {
+    return mode == Turbo || mode == FusionFast;
+  }
+  bool sustained() const {
+    return mode == Sustain || mode == Reuse || mode == Turbo;
+  }
   uint32_t expertOrder() const {
-    if (mode == Stack || mode == Heavy || mode == WidthHeavy ||
-        mode == Direct || mode == DirectWide || sustained())
+    if (mode == FusionFast || mode == Stack || mode == Heavy ||
+        mode == WidthHeavy || mode == Direct || mode == DirectWide ||
+        sustained())
       return 2;
     if (mode == Light)
       return 3;
@@ -153,7 +163,8 @@ public:
     serial = incoming;
     mode = route;
     const bool pending = (mode == Swe || integrated()) && n == UINT32_MAX;
-    if (!in || (n > 128 && !pending) || mode > Stack || vocab >= (1u << 21)) {
+    if (!in || (n > 128 && !pending) || mode > FusionFast ||
+        vocab >= (1u << 21)) {
       mode = Stock;
       return;
     }
@@ -207,9 +218,10 @@ public:
       // Wait for two fully verified spans, with a second 16-row block
       // still available before skipping the neural lookahead.
       if (sustained()) {
-        // Reuse only expands a span entirely inside the incoming prompt.
-        // The index includes the pending anchor after the generated prefix.
-        const auto excluded = mode == Reuse ? size_t(generated) + 1 : 0;
+        // Reuse and Turbo only expand a span entirely inside the incoming
+        // prompt. The index includes the pending anchor after the generated
+        // prefix.
+        const auto excluded = mode == Sustain ? 0 : size_t(generated) + 1;
         const auto end = hist.size() - std::min(hist.size(), excluded);
         wide = fullCopies >= 2 && length >= 32 && chain.size() == 15 &&
                end >= 31 && size_t(chain.data() - hist.data()) <= end - 31;

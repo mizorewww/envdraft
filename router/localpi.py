@@ -22,7 +22,7 @@ def ensure_free(port):
 
 def main():
     label = mode = os.getenv("ENVDRAFT_MODE", "stock")
-    if mode == "fusion-v5":
+    if mode in ("fusion-v5", "fusionfast-v5"):
         draft = Path(
             os.getenv("ENVDRAFT_DRAFT", ".local/Qwen4-35B-A3B-DFlash2-v5")
         ).resolve()
@@ -33,10 +33,11 @@ def main():
                 "本机缺少 v5 草稿权重。请按 GOAL.md 设置 ENVDRAFT_DRAFT，或使用 ENVDRAFT_MODE=fusion。"
             )
         os.environ["ENVDRAFT_DRAFT"] = str(draft)
-        mode = "fusion"
+        mode = mode.removesuffix("-v5")
     if mode not in MODES and mode not in ("auto", "auto-heavy"):
         raise SystemExit(
-            "可选模式 " + ", ".join([*MODES, "auto", "auto-heavy", "fusion-v5"])
+            "可选模式 "
+            + ", ".join([*MODES, "auto", "auto-heavy", "fusion-v5", "fusionfast-v5"])
         )
     # Auto chooses the upstream engine profile. It uses unmodified proposals.
     profile, route = ("auto", "stock") if mode == "auto" else ("all", mode)
