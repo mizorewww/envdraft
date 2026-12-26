@@ -1,0 +1,150 @@
+{
+  "v5": {
+    "config": {
+      "rank": 64,
+      "seed": 318,
+      "training": 4220,
+      "dev": 158,
+      "parameters": 12229248,
+      "lr": 0.00012,
+      "batch": 24,
+      "epochs": 5
+    },
+    "best": {
+      "step": 352,
+      "dev": -0.029912590980529785,
+      "full": 1.7979341745376587,
+      "prefix": 3.199580669403076
+    },
+    "fixed_prefix": {
+      "test": {
+        "states": 281,
+        "native": 1202,
+        "base": 1203,
+        "tuned": 1373,
+        "gained": 63,
+        "lost": 19
+      },
+      "external": {
+        "states": 976,
+        "native": 4048,
+        "base": 4049,
+        "tuned": 4131,
+        "gained": 120,
+        "lost": 95
+      }
+    }
+  },
+  "v6": {
+    "config": {
+      "rank": 64,
+      "seed": 318,
+      "training": 4220,
+      "dev": 158,
+      "parameters": 12229248,
+      "lr": 0.00012,
+      "batch": 24,
+      "epochs": 4
+    },
+    "best": {
+      "step": 352,
+      "dev": -0.00978928804397583,
+      "full": 1.7986611127853394,
+      "prefix": 3.149237871170044
+    },
+    "fixed_prefix": {
+      "test": {
+        "states": 281,
+        "native": 1202,
+        "base": 1201,
+        "tuned": 1400,
+        "gained": 67,
+        "lost": 20
+      },
+      "external": {
+        "states": 976,
+        "native": 4048,
+        "base": 4050,
+        "tuned": 4158,
+        "gained": 122,
+        "lost": 98
+      }
+    },
+    "job": {
+      "id": 9798,
+      "gpu_class": "a6000",
+      "gpu_count": 1,
+      "state": "succeeded",
+      "preempt_count": 0,
+      "evict_count": 0,
+      "window_requeue_count": 0,
+      "started_at": "2026-12-26T11:45:00.579Z",
+      "ended_at": "2026-12-26T11:47:19.822Z"
+    },
+    "adaptive": true
+  },
+  "v7": {
+    "config": {
+      "rank": 64,
+      "seed": 318,
+      "training": 3614,
+      "dev": 158,
+      "parameters": 12229248,
+      "lr": 3.5e-05,
+      "batch": 24,
+      "epochs": 2
+    },
+    "best": {
+      "step": 151,
+      "kept": 648,
+      "n": 134,
+      "native": 618
+    },
+    "fixed_prefix": {
+      "test": {
+        "states": 281,
+        "native": 1202,
+        "base": 1202,
+        "tuned": 1383,
+        "gained": 64,
+        "lost": 17
+      },
+      "external": {
+        "states": 976,
+        "native": 4048,
+        "base": 4051,
+        "tuned": 4098,
+        "gained": 119,
+        "lost": 115
+      }
+    },
+    "dev_steps_and_retention": [
+      [
+        0,
+        654
+      ],
+      [
+        75,
+        644
+      ],
+      [
+        151,
+        648
+      ],
+      [
+        226,
+        645
+      ],
+      [
+        302,
+        643
+      ]
+    ],
+    "extra": {
+      "train_tasks": 5,
+      "requests": 45,
+      "n": 10046,
+      "cycles": 2136
+    }
+  }
+}
