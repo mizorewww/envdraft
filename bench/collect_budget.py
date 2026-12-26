@@ -40,6 +40,8 @@ def cases(paths):
 
 
 def request(state, client, path, tag):
+    log = state / "requests.jsonl"
+    offset = log.stat().st_size if log.exists() else 0
     body = json.loads(path.read_text())
     for k in ("stream_options", "max_completion_tokens", "cache_salt"):
         body.pop(k, None)
@@ -49,15 +51,22 @@ def request(state, client, path, tag):
     )
     res.raise_for_status()
     data = res.json()
-    audit = (state / "audit").read_text().splitlines()
-    serial = int(audit[0].split()[0])
-    if len(audit[1].split()) != data["timings"]["predicted_n"]:
-        raise RuntimeError("response did not match audit")
+    # The HTTP body can arrive before the engine has replaced the audit.
+    # The gateway appends the validated serial only after that replacement.
     for _ in range(200):
-        if (state / "requests.jsonl").exists():
-            row = json.loads((state / "requests.jsonl").read_text().splitlines()[-1])
-            if row["tag"] == tag and row["id"] == serial:
-                return serial, data["choices"][0]["finish_reason"]
+        if log.exists():
+            with log.open("rb") as stream:
+                stream.seek(offset)
+                entry = stream.readline()
+            if entry.endswith(b"\n"):
+                row = json.loads(entry)
+                if (
+                    row["tag"] != tag
+                    or not row["tokens_sha256"]
+                    or row["timings"]["predicted_n"] != data["timings"]["predicted_n"]
+                ):
+                    raise RuntimeError("response did not match audit")
+                return row["id"], data["choices"][0]["finish_reason"]
         time.sleep(0.005)
     raise RuntimeError("missing serial")
 
