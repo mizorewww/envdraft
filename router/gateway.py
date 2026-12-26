@@ -164,6 +164,9 @@ async def handle(request):
                             == data.get("timings", {}).get("predicted_n")
                         ):
                             data["tokens_sha256"] = hashlib.sha256(lines[1]).hexdigest()
+                            # The native audit is replaced after each request.
+                            # Preserve command timings before the next Pi turn.
+                            data["command_ms"] = list(map(float, lines[0].split()[1:]))
                             break
                     await asyncio.sleep(0.001)
                 else:
