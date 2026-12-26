@@ -1,0 +1,10 @@
+rep,order,task,mode,passed,timeout,requests,tools,tokens,decode_ms,decode_tps,cycles,verify_rows,switched,prefill_ms,cache_n,agent_s
+0,0,extract,toolwide,True,False,7,6,1763,6587.033,266.58,281,2734,37,3091.125,26496,10.247
+0,1,exit,toolwide,True,False,12,11,7654,28213.997,270.86,1219,11421,41,6515.376,94688,35.536
+0,2,single,toolwide,False,True,,,,,,,,,,,
+1,0,exit,toolwide,True,False,12,11,7654,28675.211,266.5,1219,11421,41,6607.211,94688,36.096
+1,1,single,toolwide,False,True,,,,,,,,,,,
+1,2,extract,toolwide,True,False,7,6,1763,6605.197,265.85,281,2734,37,3183.69,26496,10.757
+2,0,single,toolwide,False,True,,,,,,,,,,,
+2,1,extract,toolwide,True,False,7,6,1763,6560.578,267.66,281,2734,37,3077.537,26496,10.828
+2,2,exit,toolwide,True,False,12,11,7102,25747.062,275.37,1077,10317,44,6577.331,93984,33.148
