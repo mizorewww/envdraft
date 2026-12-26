@@ -10,6 +10,19 @@ from bench.swe300_live import TASKS, maintenance, report, schedule, summarize
 
 
 class LiveSweepTests(unittest.TestCase):
+    def test_kernel_override_stays_in_the_run(self):
+        import os
+
+        from bench.fusion_live import isolated
+
+        with patch.dict(os.environ, {"ENVDRAFT_DRAFT": "base"}):
+            os.environ.pop("ENVDRAFT_DIRECT16", None)
+            with isolated(Path("probe")):
+                self.assertNotIn("ENVDRAFT_DRAFT", os.environ)
+                os.environ.update(ENVDRAFT_DRAFT="trial", ENVDRAFT_DIRECT16="1")
+            self.assertEqual(os.environ["ENVDRAFT_DRAFT"], "base")
+            self.assertNotIn("ENVDRAFT_DIRECT16", os.environ)
+
     def test_checked_command_totals(self):
         from bench.swe300_live import command_totals
 

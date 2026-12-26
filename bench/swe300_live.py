@@ -141,11 +141,25 @@ def main():
     parser.add_argument("--save", type=Path, required=True)
     parser.add_argument("--repo", action="store_true", help="run EnvDraft commit tasks")
     parser.add_argument(
+        "--direct16",
+        action="store_true",
+        help="enable the experimental 16-row AF4G64 path",
+    )
+    parser.add_argument(
         "--costs", action="store_true", help="include Metal command timing totals"
     )
     parser.add_argument("--mode", choices=MODES, default="toolwide")
     parser.add_argument("--draft", type=Path, default=root / "Qwen4-35B-A3B-DFlash2-v5")
     args = parser.parse_args()
+    if args.direct16 and args.mode not in {
+        "turbo",
+        "fusionfast",
+        "toolwide",
+        "budget",
+        "segments",
+        "ast",
+    }:
+        parser.error("this route does not use direct coefficients")
     draft = args.draft.resolve()
     if not (draft / "model.safetensors").is_file():
         parser.error("missing draft weights")
@@ -163,6 +177,8 @@ def main():
                 state = Path(folder).resolve()
                 with isolated(state):
                     os.environ["ENVDRAFT_DRAFT"] = str(draft)
+                    if args.direct16:
+                        os.environ["ENVDRAFT_DIRECT16"] = "1"
                     with (
                         engine("all", state / "engine.log"),
                         gateway(state / "gateway.log"),

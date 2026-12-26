@@ -172,8 +172,10 @@ def isolated(state):
     try:
         yield
     finally:
-        for key in settings:
-            del os.environ[key]
+        # Also discard draft and kernel overrides installed inside the scope.
+        for key in tuple(os.environ):
+            if key.startswith("ENVDRAFT_"):
+                del os.environ[key]
         os.environ.update(previous)
 
 
