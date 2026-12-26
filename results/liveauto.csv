@@ -1,0 +1,2 @@
+task,run,mode,status,stop,compactions,summary_tokens,seed,reward,passed,tests,agent_s,requests,tools,repeat,output_tokens,decode_ms,decode_tps,prefill_ms,prep_ms,actions_digest,cycles,rows,hits,expanded,switched,coincident,raw,transformed,compiler
+log-summary-date-ranges,decodea,stock,finished,stop,0,0,,1,2,2,6.107,4,3,0,942,3415.15,274.66,2158.48,1.51,2267d09d8c1d1f379f72ed92870c2d441eb10e5299a4b5adf6d5a7fdf938600b,161,1575,0,0,0,0,0,0,0

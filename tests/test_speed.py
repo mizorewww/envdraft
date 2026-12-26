@@ -1,0 +1,74 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from bench.speed import edit_case
+from bench.speed_report import collect, speed, summary
+
+
+class SpeedTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "run.jsonl"
+
+    def read(self, rows):
+        default = dict(
+            case="one",
+            rep=0,
+            mode="stock",
+            n=7,
+            count=7,
+            digest="a",
+            prompt=101,
+            cached=0,
+            ms=20,
+            cycles=2,
+            elapsed=40,
+        )
+        self.path.write_text("".join(json.dumps({**default, **r}) + "\n" for r in rows))
+        return collect([self.path])
+
+    def test_only_identical_token_sequences_pair(self):
+        groups, modes = self.read(
+            [
+                {},
+                dict(mode="hybrid", ms=10),
+                dict(case="two"),
+                dict(case="two", mode="hybrid", digest="b", ms=1),
+            ]
+        )
+        self.assertEqual(modes, ["stock", "hybrid"])
+        stats = summary(groups, "hybrid")
+        self.assertEqual(stats["same"], 1)
+        self.assertEqual(stats["same_decode"], 2)
+        self.assertEqual(stats["same_request"], 1)
+        self.assertEqual(stats["same_tps"], 600)
+        self.assertEqual(summary(groups, "stock", "hybrid")["same_decode"], 0.5)
+        self.assertEqual(stats["same_base_tps"], 300)
+        self.assertAlmostEqual(stats["tps"], 1090.91)
+
+    def test_auto_and_incomplete_records(self):
+        groups, modes = self.read([{}, dict(profile="auto", digest="b")])
+        self.assertIn("auto", modes)
+        self.assertIsNone(summary(groups, "auto")["same_decode"])
+        for bad in [
+            {},
+            dict(mode="fast", cached=2),
+            dict(mode="fast", count=6),
+            dict(mode="fast", prompt=103),
+            dict(mode="fast", case="other"),
+        ]:
+            with self.assertRaises(ValueError):
+                self.read([{}, bad])
+
+    def test_first_token_and_weighting(self):
+        self.assertEqual(speed([dict(n=11, ms=10), dict(n=6, ms=20)]), 500)
+
+    def test_one_line_edit(self):
+        prompt, expected = edit_case()
+        self.assertEqual(expected.count("budget = 49500"), 1)
+        self.assertTrue(
+            prompt.endswith(expected.replace("budget = 49500", "budget = 55000"))
+        )

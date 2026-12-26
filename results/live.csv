@@ -1,0 +1,5 @@
+task,run,mode,status,stop,compactions,summary_tokens,seed,reward,passed,tests,agent_s,requests,tools,repeat,output_tokens,decode_ms,decode_tps,prefill_ms,prep_ms,actions_digest,cycles,rows,hits,expanded,switched,coincident,raw,transformed,compiler
+log-summary-date-ranges,decode1,ar,finished,stop,0,0,,1,2,2,14.977,5,4,0,1037,12176.64,84.75,2329.24,1.83,f7dd71db8a732a16da3963c3c2bcee824e54d0c50f8c604d418d76518089b418,1032,1032,0,0,0,0,0,0,0
+log-summary-date-ranges,decode1,hybrid,finished,stop,0,0,,1,2,2,6.5,4,3,0,941,3637.96,257.56,2431.15,1.5,984e0fb92e3050cf3bbed4a3958e640bac1a4462aaf6813c5d2bb0084978e3a1,171,1409,0,0,0,0,0,0,0
+log-summary-date-ranges,decode1,stock,finished,stop,0,0,,1,2,2,6.601,4,3,0,943,3706.56,253.33,2311.21,1.36,0a462f310f075a47c0afd86efbff6642b126c8faf76f2a2fed8ecc239a6d894c,170,1360,0,0,0,0,0,0,0
+log-summary-date-ranges,decode1,width,finished,stop,0,0,,1,2,2,6.315,4,3,0,921,3580.19,256.13,2290.46,1.43,c68314a4d45113b603df32457e8f2a25a7b2dceeb7ae22bb4dc134f1bc487f96,162,1408,0,0,0,0,0,0,0

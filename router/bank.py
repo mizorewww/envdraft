@@ -15,11 +15,8 @@ MODES = dict(
     width=5,
     length32=6,
     fast=8,
-    compact=9,
-    shuffle=10,
-    direct=11,
-    packed=12,
-    fitted=13,
+    guarded=9,
+    hybrid=10,
 )
 
 

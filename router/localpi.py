@@ -22,8 +22,10 @@ def ensure_free(port):
 
 def main():
     mode = os.getenv("ENVDRAFT_MODE", "stock")
-    if mode not in MODES:
-        raise SystemExit("可选模式 " + ", ".join(MODES))
+    if mode not in MODES and mode != "auto":
+        raise SystemExit("可选模式 " + ", ".join([*MODES, "auto"]))
+    # Auto chooses the upstream engine profile. It uses unmodified proposals.
+    profile, route = ("auto", "stock") if mode == "auto" else ("all", mode)
     for port in (18381, 18382):
         ensure_free(port)
     with tempfile.TemporaryDirectory(prefix="envdraft-pi-") as tmp:
@@ -36,7 +38,7 @@ def main():
         config = {
             "providers": {
                 "splash": {
-                    "baseUrl": f"http://127.0.0.1:18382/{mode}/{tag}/v1",
+                    "baseUrl": f"http://127.0.0.1:18382/{route}/{tag}/v1",
                     "api": "openai-completions",
                     "apiKey": "local-only",
                     "models": [
@@ -53,7 +55,7 @@ def main():
             }
         }
         (state / "pi/models.json").write_text(json.dumps(config))
-        with engine("all", state / "engine.log"):
+        with engine(profile, state / "engine.log"):
             with (state / "gateway.log").open("w") as log:
                 cmd = [sys.executable, "-m", "router.gateway"]
                 if os.getenv("ENVDRAFT_SEED"):

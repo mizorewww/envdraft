@@ -32,7 +32,21 @@ PROMPTS = {
 }
 
 
+def edit_case():
+    before = Path("router/bank.py").read_text()
+    after = before.replace("budget = 55000", "budget = 49500")
+    if before == after:
+        raise RuntimeError("edit fixture has changed")
+    return (
+        "Change only budget = 55000 to budget = 49500 in this Python file. Return the complete edited file exactly, including comments and blank lines. No Markdown fences or explanation.\n\n"
+        + before,
+        after,
+    )
+
+
 def prompt(case):
+    if case == "edit":
+        return dict(messages=[dict(role="user", content=edit_case()[0])])
     if case in PROMPTS:
         return dict(messages=[dict(role="user", content=PROMPTS[case])])
     tag, i = case.rsplit("@", 1)
@@ -40,7 +54,7 @@ def prompt(case):
     return json.loads((root / "requests" / f"{seq}.json").read_text())
 
 
-def run(client, body, mode, salt, limit, state):
+def run(client, body, mode, salt, limit, state, expected=None):
     seq = secrets.randbelow(2**31 - 1) + 1
     fields = [0x454E5631, seq]
     if mode.isdigit():
@@ -64,7 +78,12 @@ def run(client, body, mode, salt, limit, state):
     )
     elapsed = 1000 * (time.perf_counter() - start)
     res.raise_for_status()
-    t = res.json()["timings"]
+    payload = res.json()
+    t = payload["timings"]
+    valid = None
+    if expected is not None:
+        output = payload["choices"][0]["message"].get("content") or ""
+        valid = output.rstrip("\n") == expected.rstrip("\n")
     for _ in range(100):
         lines = (
             (state / "ids.tmp").read_text().splitlines()
@@ -100,6 +119,7 @@ def run(client, body, mode, salt, limit, state):
     digest = hashlib.sha256(struct.pack(f"<{len(ids)}I", *ids)).hexdigest()
     return dict(
         mode=mode,
+        valid=valid,
         n=n,
         ms=t["predicted_ms"],
         tps=t["predicted_per_second"] or 0,
@@ -143,8 +163,6 @@ def main():
             continue
         if mode not in MODES or mode in ("learned", "longer"):
             p.error("Use the gateway for external banks. Widths must be 2 to 16.")
-    if "fitted" in a.modes and not Path(os.getenv("ENVDRAFT_FIT", "")).is_file():
-        p.error("Missing ENVDRAFT_FIT")
     for port in (18381, 18382):
         with socket.socket() as sock:
             if sock.connect_ex(("127.0.0.1", port)) == 0:
@@ -178,6 +196,7 @@ def benchmark(a, state):
                         secrets.token_hex(8) if a.cold else salt,
                         a.limit,
                         state,
+                        edit_case()[1] if name == "edit" else None,
                     )
                     if a.cold and row["cached"]:
                         raise RuntimeError("cold prompt was cached")

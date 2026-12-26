@@ -1,6 +1,6 @@
 # EnvDraft
 
-在 Mac 上让 Qwen4 写代码时，历史工具输出、已经读到的文件和 TypeScript 能否提供比现成 DFlash2 + prompt lookup 更好的草稿？这个仓库记录实际运行、失败和可复现对照。先看 [实验记录](RESULTS.md) 和 [逐任务数据](results/terminal.csv)。
+在 M3 Max 上给 Qwen4 35B-A3B 加速。当前实验只改 Splash 的投机解码，保留目标权重、目标验证和 Pi 的工具行为。先看 [实际耗时和输出一致性](SPEED.md)。之前的 [候选来源实验](RESULTS.md) 和 [Terminal-Bench 结果](results/terminal.csv) 仍可查阅。
 
 ## 本机直接使用
 
@@ -8,12 +8,32 @@
 
 ```bash
 ~/Developer/envdraft/pi-local
-ENVDRAFT_MODE=width ~/Developer/envdraft/pi-local --no-tools -p '只回答 2+3 的结果'
+ENVDRAFT_MODE=auto ~/Developer/envdraft/pi-local
+ENVDRAFT_MODE=hybrid ~/Developer/envdraft/pi-local --no-tools -p '只回答 2+3 的结果'
 ```
+
+`auto` 在启动时选用上游的自适应验证策略。其余模式在 `--verify-rows all` 下运行。
 
 当默认的临时 Splash 检出已被系统清理，启动器会重新获取固定源码并编译。初次运行还需完整安装说明中的本机环境与模型。当前实现只适合串行本地实验。
 
-## 这一版在学什么
+## 直接测解码速度
+
+下面的脚本独占本机 18381 和 18382 端口，启动与关闭引擎。执行前需按下文完成编译，选择新的输出名。它只向本地接口发送推理请求，不执行生成的工具调用。
+
+```bash
+export SPLASH=/tmp/research/speculative-m3/repos/splash
+.venv/bin/python -m bench.speed --cold --cases python ts rust zh --modes stock width hybrid --rounds 2 --out .local/general.jsonl
+.venv/bin/python -m bench.speed_report .local/general.jsonl
+.venv/bin/python -m bench.speed --cold --cases edit --limit 1280 --modes stock width hybrid --rounds 3 --out .local/edit.jsonl
+.venv/bin/python -m bench.speed --cold --cases edit --limit 1280 --profile auto --modes stock --rounds 3 --out .local/auto.jsonl
+.venv/bin/python -m bench.speed_report .local/edit.jsonl .local/auto.jsonl --baseline width --out .local/edit.csv
+```
+
+`edit` 要求完整输出仓库的 `router/bank.py`，仅修改一行预算。脚本逐字符检查文件，只忽略末尾换行。还可以传入本地录制的 `任务标签@请求序号`，序号从零开始。原始会话留在本机。验证宽度可作为数字传入，例如 `--modes stock 4 6 7 10 12 16`。不加 `--cold` 会先预热该输入，再复用对应缓存。比较时各组的输入、生成预算和缓存命中量应当一致。
+
+`hybrid` 只对单路、贪心、无约束的普通解码生效。它与 `width` 共用选择宽度的学习树。选中 16 行且存在完整候选时，直接交给目标模型验证，省去这轮神经起草。如果还有足够的后续候选，就省去预跑下一轮草稿。只要验证没有全部通过，按目标模型给出的下一个 token 继续解码。更改验证布局仍可能让浮点运算的结果分叉，默认保留 `stock`。
+
+## 其他候选来源和对照组
 
 每一轮，Splash 已经有一条来自当前前缀的复制候选。另一个索引只收当前请求中已经可见的消息，保存原文、JSON 转义、去缩进、heredoc 正文和可推导的 TypeScript 变换。使用 Pi 的 read 结果和已经出现的单处 edit 映射，在内存 TypeScript Language Service 中寻找符号引用。它不读取用户目录，不运行模型生成的代码。没有完整依赖图时语义候选可能错误。所有替换均走原生验证器。
 
@@ -28,10 +48,13 @@ ENVDRAFT_MODE=width ~/Developer/envdraft/pi-local --no-tools -p '只回答 2+3 �
 | learned | 相同候选库，用两棵学习树选择 |
 | length32 | 原有候选可延展到 15 个 token 且已匹配至少 32 个时，尝试 16 行验证 |
 | width | 使用另一棵树估计第 9 到 16 行的额外匹配量，超过 5 才扩到 16 行 |
+| fast | 连续两轮的候选全收，且前缀匹配至少 24 个 token，才直接验证长候选 |
+| guarded | 在 fast 的基础上等待至少 64 个 token 的前缀匹配 |
+| hybrid | 用 width 的预测来决定何时直接验证长候选 |
 
-后两组只用已有前缀查找，不支付额外分词或 TypeScript 成本。它们需要以 `WIDE=1` 启动引擎。树的输入包括匹配长度、来源距离、当前生成位置、历史长度、候选起点在输入还是输出、候选内部 token 变化和相对输入边界的距离。学习目标是下一段的匹配量，无法直接预测延迟。将长复制与原版默认的 `VERIFY=auto` 分开对照，后者本来就能依据硬件成本和历史接受率改变验证宽度。
+以上五种选宽策略只用已有前缀查找，不支付额外分词或 TypeScript 成本。它们需要以 `WIDE=1` 启动引擎。树的输入包括匹配长度、来源距离、当前生成位置、历史长度、候选起点在输入还是输出、候选内部 token 变化和相对输入边界的距离。学习目标是下一段的匹配量，无法直接预测延迟。将长复制与原版默认的 `VERIFY=auto` 分开对照，后者本来就能依据硬件成本和历史接受率改变验证宽度。
 
-原版策略和逐 token 对照使用同一二进制。单行对照不代表独立 MLX、llama.cpp 或 BF16 模型的最快实现。主实验用 `--verify-rows all`，通常每轮 8 行。该设置关闭自动行数校准，Splash 的复制接受率统计仍可能跨请求更新。相同输入可能因不同验证行数引起数值分叉。
+原版策略和逐 token 对照使用同一二进制。单行对照不代表独立 MLX、llama.cpp 或 BF16 模型的最快实现。主实验用 `--verify-rows all`，通常每轮 8 行。本次锁定的上游版本在该设置下关闭自动行数校准和接受率更新。相同输入可能因不同验证行数引起数值分叉。
 
 ## 本机复现
 

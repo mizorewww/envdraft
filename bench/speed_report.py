@@ -5,7 +5,7 @@ import csv
 import json
 from pathlib import Path
 
-FIELDS = "case rep mode prompt cached n count digest ms elapsed prefill cycles rows draft ahead accepted tested gpu wall target head tail seen".split()
+FIELDS = "case rep mode valid prompt cached n count digest ms elapsed prefill cycles rows draft ahead accepted tested gpu wall target head tail seen".split()
 
 
 def collect(paths):
@@ -39,11 +39,12 @@ def collect(paths):
 
 def speed(rows):
     # The first token comes from prefill. Splash reports its throughput on n - 1.
-    return 1000 * sum(max(0, r["n"] - 1) for r in rows) / sum(r["ms"] for r in rows)
+    ms = sum(r["ms"] for r in rows)
+    return 1000 * sum(max(0, r["n"] - 1) for r in rows) / ms if ms else 0.0
 
 
-def summary(groups, mode):
-    base = [g["stock"] for g in groups.values()]
+def summary(groups, mode, baseline="stock"):
+    base = [g[baseline] for g in groups.values()]
     trial = [g[mode] for g in groups.values()]
     matched = [
         (x, y)
@@ -54,10 +55,15 @@ def summary(groups, mode):
     def ratio(metric):
         if not matched:
             return None
-        return sum(x[metric] for x, y in matched) / sum(y[metric] for x, y in matched)
+        denom = sum(y[metric] for x, y in matched)
+        return sum(x[metric] for x, y in matched) / denom if denom else None
 
     return dict(
         mode=mode,
+        baseline=baseline,
+        valid=sum(x["valid"] is True for x in trial)
+        if all(x.get("valid") is not None for x in trial)
+        else None,
         inputs=len(groups),
         tps=round(speed(trial), 2),
         cycles=sum(r["cycles"] for r in trial),
@@ -74,8 +80,11 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("runs", type=Path, nargs="+")
     p.add_argument("--out", type=Path)
+    p.add_argument("--baseline", default="stock")
     args = p.parse_args()
     groups, modes = collect(args.runs)
+    if args.baseline not in modes:
+        p.error("Missing baseline in this run")
     if args.out:
         with args.out.open("x", newline="") as f:
             writer = csv.DictWriter(
@@ -85,7 +94,7 @@ def main():
             for group in groups.values():
                 writer.writerows(group.values())
     for mode in modes:
-        print(json.dumps(summary(groups, mode)))
+        print(json.dumps(summary(groups, mode, args.baseline)))
 
 
 if __name__ == "__main__":

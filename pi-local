@@ -14,8 +14,13 @@ if [[ ! -e "$SPLASH" ]]; then
     git -C "$SPLASH" fetch --depth 1 origin "$rev"
     git -C "$SPLASH" checkout --detach FETCH_HEAD
 fi
-if [[ ! -x "$SPLASH/build/splash" || ! -x "$SPLASH/.venv/bin/python" || ! -f "$SPLASH/runtime/model/Width.inc" ]]; then
-    .venv/bin/python scripts/patch.py "$SPLASH"
+.venv/bin/python scripts/patch.py "$SPLASH"
+if [[ ! -x "$SPLASH/build/splash" || ! -x "$SPLASH/.venv/bin/python" ||
+      "$SPLASH/runtime/model/Runtime.cpp" -nt "$SPLASH/build/splash" ||
+      "$SPLASH/runtime/model/EnvDraft.hpp" -nt "$SPLASH/build/splash" ||
+      "$SPLASH/runtime/model/Width.hpp" -nt "$SPLASH/build/splash" ||
+      "$SPLASH/runtime/model/Width.inc" -nt "$SPLASH/build/splash" ||
+      "$SPLASH/runtime/model/Policy.inc" -nt "$SPLASH/build/splash" ]]; then
     make -C "$SPLASH" -j4 all install-environment
 fi
 exec .venv/bin/python -m router.localpi "$@"
