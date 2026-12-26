@@ -70,7 +70,7 @@ public:
     Stack = 26,
     Turbo = 27,
     FusionFast = 28,
-    ToolWide = 29, Budget = 30, Segments = 31
+    ToolWide = 29, Budget = 30, Segments = 31, Ast = 32
   };
   // The gateway atomically exchanges the pending header for a complete
   // token bank. Never block decode on a producer or consume another request.
@@ -81,7 +81,7 @@ public:
   Tournament tournament;
   Tokens follow;
   uint32_t skips = 0;
-  bool toolsEnabled() const { return mode == ToolWide || mode == Budget || mode == Segments; }
+  bool toolsEnabled() const { return mode == ToolWide || mode == Budget || mode == Segments || mode == Ast; }
   bool integrated() const {
     return (mode >= Fusion && mode <= Stack) || mode == FusionFast ||
            toolsEnabled();
@@ -176,7 +176,7 @@ public:
     serial = incoming;
     mode = route;
     const bool pending = (mode == Swe || integrated()) && n == UINT32_MAX;
-    if (!in || (n > 128 && !pending) || mode > Segments ||
+    if (!in || (n > 128 && !pending) || mode > Ast ||
         vocab >= (1u << 21)) {
       mode = Stock;
       return;
@@ -327,6 +327,12 @@ public:
       if (toolsEnabled()) {
         wide = nativeWide && (length >= 24 || (length >= 12 && fullCopies));
         k = tournament.toolOffer(k, generated, hist.back(), chain, length);
+        // On a fresh read an AST editing candidate can cover path and
+        // schema before the first line of the desired change is known.
+        if (mode == Ast && !generated && hist.back() == toolCall &&
+            tournament.state[0] == 2 &&
+            tournament.offers[Tournament::patch].rest.size() >= 15)
+          k = Tournament::patch;
       }
       if (!k)
         return;
@@ -336,7 +342,9 @@ public:
       length = std::max(3u, o.length);
       if (toolsEnabled())
         wide =
-            chain.size() == 15 && Tournament::canFill(k, generated, o.length);
+            chain.size() == 15 &&
+            (Tournament::canFill(k, generated, o.length) ||
+             (mode == Ast && !generated && k == Tournament::patch));
       selected = k;
       ++counts[k];
       ++switched;

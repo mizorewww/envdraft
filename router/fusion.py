@@ -72,7 +72,7 @@ def state(body, ctx):
     ]
 
 
-def local(body, tok, combo, project=None):
+def local(body, tok, combo, project=None, with_ast=False):
     pairs = []
     if combo in ("all", "tools"):
         pairs.extend(toolslab.proposals(body))
@@ -80,6 +80,10 @@ def local(body, tok, combo, project=None):
         pairs.extend(retrievelab.proposals(body, project=project))
     if combo in ("all", "edits"):
         pairs.extend(editlab.proposals(body))
+    if with_ast and combo in ("all", "edits"):
+        from router import ast_candidates
+
+        pairs.extend(ast_candidates.proposals(body))
     banks = []
     seen = set()
     for name, text in reversed(pairs):
@@ -117,7 +121,9 @@ def pack(features, base, others):
     return banks
 
 
-async def candidates(body, tok, worker, policy, combo="all", project=None):
+async def candidates(
+    body, tok, worker, policy, combo="all", project=None, with_ast=False
+):
     ctx = context(body["messages"])
     arm, _ = decide(ctx, policy)
     primary = []
@@ -125,7 +131,7 @@ async def candidates(body, tok, worker, policy, combo="all", project=None):
         primary = await build(ctx, arm, worker, tok)
         if arm == "substitute":
             primary = [(SLOT[arm], ids) for _, ids in primary]
-    others = await asyncio.to_thread(local, body, tok, combo, project)
+    others = await asyncio.to_thread(local, body, tok, combo, project, with_ast)
     return pack(state(body, ctx), primary, others)
 
 
@@ -139,7 +145,9 @@ async def dispatch(
 
     async def prepare():
         try:
-            banks = await candidates(body, tok, worker, policy, combo, project)
+            banks = await candidates(
+                body, tok, worker, policy, combo, project, mode == "ast"
+            )
             info["available"] = sorted({SOURCES[k] for k, _ in banks if k != 1})
             if mode == "shared":
                 from router.shared_bank import publish_shared

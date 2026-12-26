@@ -29,18 +29,18 @@ int main(int argc, char **argv) {
   }
 
   const uint32_t orders[] = {1, 2, 3, 4, 2, 2, 2, 2, 2, 1,
-                             1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 1};
-  for (unsigned m = 11; m <= 32; ++m) {
+                             1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 1};
+  for (unsigned m = 11; m <= 33; ++m) {
     uint32_t data[] = {0x454e5631, 418, m, 0};
     std::ofstream(argv[1], std::ios::binary).write((char *)data, sizeof(data));
     envdraft::Router r;
     r.load(100);
-    assert(r.mode == (m == 32 ? 0 : m));
+    assert(r.mode == (m == 33 ? 0 : m));
     assert(r.expertOrder() == orders[m - 11]);
-    assert(r.integrated() == ((m >= 21 && m <= 26) || (m >= 28 && m <= 31)));
+    assert(r.integrated() == ((m >= 21 && m <= 26) || (m >= 28 && m <= 32)));
     assert(r.sustained() == (m == 18 || m == 19 || m == 27));
     envdraft::Scope active(true, r.expertOrder(), r.directCoefficients());
-    assert(envdraft::expert.turbo == (m == 27 || (m >= 28 && m <= 31)));
+    assert(envdraft::expert.turbo == (m == 27 || (m >= 28 && m <= 32)));
     assert(envdraft::expert.active);
     {
       envdraft::Scope off(false, 1);
@@ -49,6 +49,20 @@ int main(int argc, char **argv) {
     assert(envdraft::expert.active && envdraft::expert.order == orders[m - 11]);
   }
   assert(!envdraft::expert.active && !envdraft::expert.turbo);
+  {
+    envdraft::Router r;
+    r.mode = envdraft::Router::Ast;
+    std::vector<uint32_t> edit(25, 201), command(25, 202);
+    edit[0] = command[0] = envdraft::toolCall;
+    r.tournament.add(4, edit);
+    r.tournament.add(7, command);
+    r.tournament.state[0] = 2;
+    uint32_t length = 0;
+    envdraft::Tokens chain;
+    r.choose(envdraft::Tokens(edit).first(1),0,15,chain,length);
+    assert(r.selected == 4 && r.wide && chain.size() == 15);
+    assert(!r.canExpand(false,true) && !r.canExpand(true,false));
+  }
   {
     envdraft::Router r;
     r.mode = envdraft::Router::Segments;

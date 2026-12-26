@@ -41,6 +41,35 @@ def after(b, name, args, output):
 
 
 class ToolLab(unittest.TestCase):
+    def test_ast_candidates_only_for_available_tools_and_observations(self):
+        from bench.workloads import call, tool
+        from router import ast_candidates
+
+        request = body("Update run in app.py")
+        source = (
+            "from example.lib import Model\n"
+            "raise RuntimeError('must never execute source')\n"
+            "def run(obj):\n    return obj.size()\n"
+        )
+        request["messages"].append(call(1, "read", path="/work/app.py"))
+        self.assertEqual(ast_candidates.proposals(request), [])
+        request["messages"].append(tool(1, source))
+        pairs = ast_candidates.proposals(request)
+        self.assertLessEqual(sum(len(s) for _, s in pairs), ast_candidates.MAX_CHARS)
+        self.assertTrue(any("example.lib" in s for k, s in pairs if k == "shell"))
+        self.assertTrue(
+            any("def run" in s and "newText" in s for k, s in pairs if k == "patch")
+        )
+        request["tools"] = [
+            t for t in request["tools"] if t["function"]["name"] == "edit"
+        ]
+        self.assertEqual({k for k, _ in ast_candidates.proposals(request)}, {"patch"})
+        request["tool_choice"] = "none"
+        self.assertFalse(ast_candidates.proposals(request))
+        request["tool_choice"] = "auto"
+        request["messages"].extend([call(2, "bash", command="run"), tool(2, "success")])
+        self.assertFalse(ast_candidates.proposals(request))
+
     def test_wire_format(self):
         b = body("Read conf/a.toml and run python validate.py.")
         q = proposals(b)
