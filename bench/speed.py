@@ -198,12 +198,12 @@ def main():
             benchmark(a, state)
 
 
-def benchmark(a, state):
+def benchmark(a, state, make_prompt=prompt):
     with httpx.Client() as c, a.out.open("x") as out:
         for mode in dict.fromkeys(a.modes):
             run(c, prompt("python"), mode, secrets.token_hex(8), 24, state)
         for i, name in enumerate(a.cases):
-            body = prompt(name)
+            body = make_prompt(name)
             salt = secrets.token_hex(8)
             if not a.cold:
                 run(c, body, "stock", salt, 48, state)

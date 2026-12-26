@@ -1,0 +1,37 @@
+{
+  "config": {
+    "pilot": false,
+    "epochs": 3,
+    "batch": 24,
+    "rank": 16,
+    "alpha": 2.0,
+    "lr": 0.0012,
+    "seed": 318,
+    "prefix_loss": true,
+    "signature": "1375c820a7cd2e47032264b3a564339cb6e1b1a9467f55bb835af1e0a689aece",
+    "train": 8051,
+    "dev": 860,
+    "n": 126
+  },
+  "metrics": {
+    "step": 672,
+    "nll": 2.775492171346642,
+    "edge_nll": 0.6726243968672571,
+    "top1": 0.47185929648241204,
+    "top16": 0.8001675041876047,
+    "prefix16": 4.926744186046512,
+    "edge_top1": 0.7840229610141115,
+    "valid": 5970,
+    "score": 3.010910710250182
+  },
+  "base_sha256": "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1",
+  "adapter_sha256": "80a6a82dc0a7d9108c9048e094313abc926db3ad00b490f5a88cfb4cd82d0bb5",
+  "changed_fraction": 0.8911298513412476,
+  "down_rms_change": 0.02272406592965126,
+  "draft_sha256": "2818def0ff64d83e8d50dba175c92bd997206a256c03802b66541e5acc8c6ca5",
+  "changed": [
+    "layers.4.mlp.down_proj.weight",
+    "layers.4.mlp_conv.base_kernel",
+    "norm.weight"
+  ]
+}

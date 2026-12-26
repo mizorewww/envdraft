@@ -36,7 +36,10 @@ sub(
     "    if (value.verifyRows == VerifyRows::All) {",
     '    if (value.verifyRows == VerifyRows::All && !std::getenv("ENVDRAFT_WIDE")) {',
 )
-sub("    LookupIndex lookup;", "    LookupIndex lookup;\n    envdraft::Router router;")
+sub(
+    "    LookupIndex lookup;",
+    "    LookupIndex lookup;\n    envdraft::Router router;\n    MetalBuffer trainingRows;",
+)
 sub(
     "  entry.id = request.id;",
     """  entry.id = request.id;
@@ -94,6 +97,8 @@ sub(
     ahead = requests[0]->lookup.proposals(reach).size() < reach;
   }
   if (width == 1 && requests[0]->router.audit) {
+    // Never read scratch from an earlier lookahead in the capture path.
+    if (requests[0]->router.capture && std::getenv("ENVDRAFT_ACTIVATIONS")) ahead = false;
     requests[0]->router.draftSteps += drafted;
     requests[0]->router.aheadSteps += ahead;
   }
@@ -138,6 +143,14 @@ sub(
           // Only predecessor zero is defined at the first position.
           write(edges,k);
           write(edges+k*k,(n-k)*k);
+          if (entry.trainingRows) {
+            std::ofstream act(std::string(r.capture)+"/"+std::to_string(r.serial)+".act",
+                              std::ios::binary | std::ios::app);
+            const uint32_t info[] = {0x45444131, uint32_t(r.trace.size()), laneResult.currentAnchor, 8};
+            act.write(reinterpret_cast<const char *>(info), sizeof(info));
+            act.write(reinterpret_cast<const char *>(entry.trainingRows.contents()), entry.trainingRows.sizeBytes());
+            if (!act.flush()) throw std::runtime_error("cannot write training data");
+          }
         }
         if (!out.flush()) throw std::runtime_error("cannot write local lattice");
       }
@@ -159,6 +172,28 @@ sub(
                               requests[0]->router.expertOrder());
       impl_->encodeTargetDecodeForward(target, entries, items, step, *reads);
     }""",
+)
+# Capture only the last draft MLP in an explicit private, un-timed run.
+sub(
+    "      draftModel.addHead(graph, buffers, draft);",
+    """      if (lanes == 1 && entries[0]->router.capture && std::getenv("ENVDRAFT_ACTIVATIONS")) {
+        if (layers != DraftLayers::Run || draftModel.blockRows(1) != 8 ||
+            geometry.draft.hiddenSize != 2048 || geometry.draft.layers != 5 ||
+            geometry.draft.intermediateSize != 6144)
+          throw std::logic_error("unsupported draft activation layout");
+        auto &rows = entries[0]->trainingRows;
+        constexpr uint32_t stride = 2048+6144+512+2048;
+        if (!rows)
+          rows = backend.allocateBuffer(8*stride*sizeof(uint16_t), BufferStorage::Shared, "training rows");
+        const auto save = [&](MetalBuffer buf, uint32_t cols, uint32_t offset) {
+          ops::RowCopy::add(graph, buf, {0,cols,0}, rows, {0,stride,offset}, 8,cols);
+        };
+        save(buffers.hidden[1], 2048, 0);
+        save(buffers.intermediate, 6144, 2048);
+        save(buffers.dynamic, 512, 8192);
+        save(buffers.residual, 2048, 8704);
+      }
+      draftModel.addHead(graph, buffers, draft);""",
 )
 sub(
     "      draftModel.addSelection(graph, selection, draft);",
@@ -182,6 +217,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "c9acc0b2d301bd7eff4241d79a3643852ef34d6aaf81088eb7ff01cfd0b6bee4",
     "53793c2b007ac08cd71ccd02d15832ae1fde511b4e4717961ed68e02bde6f7f9",
     "686be01db2f5d29b3c72eae4f9b08293f2c7f8490501622983bb523520622fdf",
     "18bd4b10b92bb9ff4555f691fd31bb1b060e39a4fa4ee6628a644b725e38b12d",

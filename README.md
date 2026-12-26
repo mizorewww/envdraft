@@ -1,6 +1,6 @@
 # EnvDraft
 
-在 M3 Max 上给 Qwen4 35B-A3B 加速。当前实验只改 Splash 的投机解码，保留目标权重、目标验证和 Pi 的工具行为。最新的 [全候选构树实测与速度预估](DIRECT.md) 对比了学习构树和长匹配扩宽策略。另见 [M3 Max 专家调度和 DFlash2 选树实验](VERIFY.md) 和 [验证宽度、耗时和输出一致性](SPEED.md)。之前的 [候选来源实验](RESULTS.md) 和 [Terminal-Bench 结果](results/terminal.csv) 仍可查阅。
+在 M3 Max 上给 Qwen4 35B-A3B 加速。当前实验只改 Splash 的投机解码，保留目标权重、目标验证和 Pi 的工具行为。最新的 [DFlash2 末层微调](TRAIN.md) 比较了三组草稿权重、同位置接受量与裸 Pi 任务耗时。[全候选构树实测与速度预估](DIRECT.md) 对比了学习构树和长匹配扩宽策略。另见 [M3 Max 专家调度和 DFlash2 选树实验](VERIFY.md) 和 [验证宽度、耗时和输出一致性](SPEED.md)。之前的 [候选来源实验](RESULTS.md) 和 [Terminal-Bench 结果](results/terminal.csv) 仍可查阅。
 
 ## 本机直接使用
 
@@ -21,6 +21,12 @@ ENVDRAFT_MODE=hybrid ~/Developer/envdraft/pi-local --no-tools -p '只回答 2+3 
 `heavy` 启用先算多行专家的调度，保留原有选树策略。`auto` 在启动时选用上游的自适应验证策略，`auto-heavy` 额外启用专家调度。其余模式在 `--verify-rows all` 下运行。
 
 当默认的临时 Splash 检出已被系统清理，启动器会重新获取固定源码并编译。初次运行还需完整安装说明中的本机环境与模型。当前实现只适合串行本地实验。
+
+在本机用独立的微调草稿启动，用绝对路径指定权重。未设置时仍加载上游草稿模型。生成权重的方法和适用范围见 [训练复现](TRAIN.md#复现)。
+
+```bash
+ENVDRAFT_DRAFT="$HOME/Developer/envdraft/.local/Qwen4-35B-A3B-DFlash2-of-v3" ~/Developer/envdraft/pi-local
+```
 
 ## 直接测解码速度
 
