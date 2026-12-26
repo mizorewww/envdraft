@@ -12,6 +12,17 @@ from tuning.projects import PROJECTS
 
 
 class ProjectTests(unittest.TestCase):
+    def test_augmentation_separate_from_live_gate(self):
+        from bench.commit_jobs import TASKS
+        from tuning.maintenance import PACK
+
+        paths = {path for path, _, _ in PACK}
+        self.assertEqual(len(paths), len(PACK))
+        self.assertFalse(paths.intersection(path for path, _ in TASKS.values()))
+        for path, issue, grade in PACK:
+            compile(grade, path, "exec")
+            self.assertNotIn(grade, issue)
+
     def test_split(self):
         self.assertEqual(len(PROJECTS), len({p.key for p in PROJECTS}))
         self.assertEqual(
