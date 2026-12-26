@@ -68,6 +68,20 @@ sub(
     const std::span<const uint32_t> copy = entry.lookup.proposals(rows + kDecodeRows - 1);""",
 )
 sub(
+    "      tree.calibration = {acceptance.slope, acceptance.intercepts};",
+    """      tree.calibration = {acceptance.slope, acceptance.intercepts};
+      // The first committed token distinguishes free text from Qwen tool XML.
+      // Reweight draft branches only. The target sampler is unchanged.
+      if (entry.router.mode == envdraft::Router::ToolWide && lanes == 1 &&
+          !verifyBudget && !policy.samples() && !proposals[lane].forced &&
+          entry.constraint == ConstraintMode::None && entry.generatedTokens &&
+          entry.generatedTokens <= entry.tokens.size() &&
+          entry.tokens[entry.tokens.size() - entry.generatedTokens] != 248058) {
+        tree.calibration.slope = 0.85F;
+        for (auto &z : tree.calibration.intercepts) z -= 0.55F;
+      }""",
+)
+sub(
     "    proposals[lane] = impl_->proposeChain(entry, lane, policy, depths[lane]);",
     """    if (entry.router.mode == envdraft::Router::AR && !impl_->forcedStep) depths[lane] = 0;
     proposals[lane] = impl_->proposeChain(entry, lane, policy, depths[lane]);""",
@@ -281,6 +295,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "a5072810e9c80cb28ce45bed865696dc1ffe39d8a285bdb34e17180d8fbc5836",
     "1d4cc4432500bc48d0e5f4cce0c6d9a62650e3b6c6e38b1ab8c3703f2f1f9af0",
     "03f3bd067fce6a61356a8c039e52cabfba3cf01a9b730db5f2270b4bf3d86385",
     "4f5358954cfa729053f1db132a7930c4224e6e605a39ecaadaffbc306cbd3724",
