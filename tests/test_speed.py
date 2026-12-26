@@ -49,6 +49,19 @@ class SpeedTests(unittest.TestCase):
         self.assertEqual(stats["same_base_tps"], 300)
         self.assertAlmostEqual(stats["tps"], 1090.91)
 
+    def test_auto_modes_are_distinct(self):
+        _, modes = self.read(
+            [{}, dict(profile="auto"), dict(profile="auto", mode="heavy")]
+        )
+        self.assertEqual(modes, ["stock", "auto", "auto-heavy"])
+
+    def test_auto_only_comparison(self):
+        groups, modes = self.read(
+            [dict(profile="auto"), dict(profile="auto", mode="heavy", ms=10)]
+        )
+        self.assertEqual(modes, ["auto", "auto-heavy"])
+        self.assertEqual(summary(groups, "auto-heavy", "auto")["same_decode"], 2)
+
     def test_auto_and_incomplete_records(self):
         groups, modes = self.read([{}, dict(profile="auto", digest="b")])
         self.assertIn("auto", modes)

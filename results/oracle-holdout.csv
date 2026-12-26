@@ -1,0 +1,13 @@
+case,mode,cycles,actual,tree16,top4,lattice,tree_gains,lattice_gains,top4_only,top16_only,outside,budget_or_stop
+python,stock,102,512,562,626,659,31,60,19,10,23,19
+ts,stock,125,512,565,655,708,35,79,24,20,27,19
+zh,stock,193,511,558,662,765,38,105,26,41,83,5
+rust,stock,105,511,585,653,674,35,58,17,6,23,24
+log-summary-date-ranges-ar-p1@2,stock,86,458,526,556,602,31,50,8,11,10,26
+log-summary-date-ranges-ar-p1@4,stock,74,376,426,486,507,27,44,8,9,7,23
+log-summary-date-ranges-ar-p2@2,stock,56,208,231,271,289,16,31,10,5,19,6
+log-summary-date-ranges-ar-p2@3,stock,55,267,289,332,358,13,30,10,7,10,15
+regex-log-ar-p3@0,stock,73,351,373,405,447,14,33,10,9,15,25
+regex-log-ar-p3@1,stock,76,401,465,549,577,30,45,11,4,3,28
+regex-log-ar-p3@3,stock,28,177,187,193,193,4,4,0,0,3,21
+regex-log-ar-p3@4,stock,65,450,472,488,490,11,14,3,0,4,47

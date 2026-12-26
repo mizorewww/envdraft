@@ -1,0 +1,14 @@
+case,mode,cycles,actual,tree16,top4,lattice,tree_gains,lattice_gains,top4_only,top16_only,outside,budget_or_stop
+go,stock,228,1024,1140,1272,1374,61,130,37,32,53,45
+sql,stock,285,1024,1142,1351,1552,80,187,46,61,69,29
+cpp,stock,239,1024,1134,1266,1375,64,140,36,40,60,39
+essay,stock,345,1023,1120,1346,1550,69,203,61,73,134,8
+java,stock,191,1024,1133,1231,1273,53,93,25,15,42,56
+nn,stock,229,1024,1152,1313,1405,67,139,42,30,52,38
+cn,stock,328,1024,1158,1317,1510,82,184,37,65,128,16
+cancel-async-tasks-ar-p1@1,stock,97,381,431,495,542,29,65,18,18,23,9
+cancel-async-tasks-ar-p2@2,stock,238,855,960,1119,1252,62,136,35,39,73,29
+cancel-async-tasks-ar-p1@5,stock,72,571,571,571,571,0,0,0,0,0,72
+polyglot-c-py-ar-p3@0,stock,59,307,341,360,374,18,29,4,7,11,19
+polyglot-c-py-ar-p3@2,stock,55,433,433,433,433,0,0,0,0,0,55
+polyglot-c-py-ar-p3@4,stock,55,433,433,433,433,0,0,0,0,0,55

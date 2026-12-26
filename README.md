@@ -1,6 +1,6 @@
 # EnvDraft
 
-在 M3 Max 上给 Qwen4 35B-A3B 加速。当前实验只改 Splash 的投机解码，保留目标权重、目标验证和 Pi 的工具行为。先看 [实际耗时和输出一致性](SPEED.md)。之前的 [候选来源实验](RESULTS.md) 和 [Terminal-Bench 结果](results/terminal.csv) 仍可查阅。
+在 M3 Max 上给 Qwen4 35B-A3B 加速。当前实验只改 Splash 的投机解码，保留目标权重、目标验证和 Pi 的工具行为。先看 [M3 Max 专家调度和 DFlash2 选树实验](VERIFY.md)，再看 [验证宽度、耗时和输出一致性](SPEED.md)。之前的 [候选来源实验](RESULTS.md) 和 [Terminal-Bench 结果](results/terminal.csv) 仍可查阅。
 
 ## 本机直接使用
 
@@ -8,11 +8,12 @@
 
 ```bash
 ~/Developer/envdraft/pi-local
+ENVDRAFT_MODE=heavy ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=auto ~/Developer/envdraft/pi-local
 ENVDRAFT_MODE=hybrid ~/Developer/envdraft/pi-local --no-tools -p '只回答 2+3 的结果'
 ```
 
-`auto` 在启动时选用上游的自适应验证策略。其余模式在 `--verify-rows all` 下运行。
+`heavy` 启用先算多行专家的调度，保留原有选树策略。`auto` 在启动时选用上游的自适应验证策略，`auto-heavy` 额外启用专家调度。其余模式在 `--verify-rows all` 下运行。
 
 当默认的临时 Splash 检出已被系统清理，启动器会重新获取固定源码并编译。初次运行还需完整安装说明中的本机环境与模型。当前实现只适合串行本地实验。
 
@@ -44,6 +45,11 @@ export SPLASH=/tmp/research/speculative-m3/repos/splash
 | ar | 每轮一行，不运行神经起草或复制，保留 Splash 的草稿 KV 维护 |
 | neural | 不用 prompt lookup，保留 DFlash2 和引擎固有的强制语法逻辑 |
 | stock | 上游 DFlash2 与现有 lookup 策略，保留本实验公共的计数逻辑 |
+| heavy | 先运行共享专家和三行以上的专家，再运行一到两行的专家 |
+| light | 先运行一到两行的专家，作反向对照 |
+| tiers | 先运行共享专家和三行以上专家，再双行、单行 |
+| tree | 用学习到的节点分数在 GPU 选出七个父子相连的候选，仍由目标验证 |
+| widthheavy | 在 width 基础上对最多八行的验证步骤启用 heavy |
 | longer | 增加整个候选库，只在后缀严格更长时替换 |
 | learned | 相同候选库，用两棵学习树选择 |
 | length32 | 原有候选可延展到 15 个 token 且已匹配至少 32 个时，尝试 16 行验证 |

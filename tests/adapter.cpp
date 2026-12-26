@@ -28,6 +28,24 @@ int main(int argc, char **argv) {
     assert(bad.empty());
   }
 
+  const uint32_t orders[] = {1, 2, 3, 4, 2, 1};
+  for (unsigned m = 11; m <= 16; ++m) {
+    uint32_t data[] = {0x454e5631, 418, m, 0};
+    std::ofstream(argv[1], std::ios::binary).write((char *)data, sizeof(data));
+    envdraft::Router r;
+    r.load(100);
+    assert(r.mode == (m == 16 ? 0 : m));
+    assert(r.expertOrder() == orders[m - 11]);
+    envdraft::Scope active(true, r.expertOrder());
+    assert(envdraft::expert.active);
+    {
+      envdraft::Scope off(false, 1);
+      assert(!envdraft::expert.active);
+    }
+    assert(envdraft::expert.active && envdraft::expert.order == orders[m - 11]);
+  }
+  assert(!envdraft::expert.active);
+
   std::vector<uint32_t> repeated(160, 42);
   envdraft::Router wide;
   wide.mode = envdraft::Router::Length32;

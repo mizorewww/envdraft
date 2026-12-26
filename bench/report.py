@@ -77,6 +77,13 @@ def trial_table(ids, output):
                 ),
                 prep_ms=round(sum(i["prepare_ms"] for i in trials), 2),
                 actions_digest=hashlib.sha256(json.dumps(events).encode()).hexdigest(),
+                text_args_digest=(
+                    hashlib.sha256(
+                        json.dumps([i["text_args_sha256"] for i in trials]).encode()
+                    ).hexdigest()
+                    if trials and all(i.get("text_args_sha256") for i in trials)
+                    else None
+                ),
                 **{
                     k: cycles.get(k)
                     for k in [

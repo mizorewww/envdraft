@@ -117,7 +117,12 @@ def run(client, body, mode, salt, limit, state, expected=None):
     if len(ids) != n:
         raise ValueError((n, len(ids)))
     digest = hashlib.sha256(struct.pack(f"<{len(ids)}I", *ids)).hexdigest()
+    trace = os.environ.get("ENVDRAFT_TREE_DIR")
+    if trace:
+        with (Path(trace) / f"{seq}.ids").open("xb") as f:
+            f.write(struct.pack(f"<{len(ids)}I", *ids))
     return dict(
+        serial=seq,
         mode=mode,
         valid=valid,
         n=n,
@@ -153,11 +158,24 @@ def main():
     p.add_argument("--cold", action="store_true")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--profile", choices=["all", "auto"], default="all")
+    p.add_argument(
+        "--capture",
+        type=Path,
+        help="new private directory for single-lane candidate traces",
+    )
     a = p.parse_args()
+    os.environ.pop("ENVDRAFT_TREE_DIR", None)
+    if a.capture:
+        if not a.capture.resolve().is_relative_to(root.resolve()):
+            p.error("save token traces under .local")
+        if a.profile != "all" or set(a.modes) - {"stock", "tree"}:
+            p.error("capture on fixed-budget stock or tree only")
     if a.limit < 2 or a.rounds < 1 or a.out.exists():
         p.error("Choose a new output path, a limit of at least 2 and positive rounds")
-    if a.profile == "auto" and a.modes != ["stock"]:
-        p.error("With --profile auto specify --modes stock")
+    if a.profile == "auto" and a.modes not in (["stock"], ["heavy"]):
+        p.error(
+            "Run each auto policy in its own engine with --modes stock or --modes heavy"
+        )
     for mode in a.modes:
         if mode.isdigit() and 2 <= int(mode) <= 16:
             continue
@@ -167,6 +185,9 @@ def main():
         with socket.socket() as sock:
             if sock.connect_ex(("127.0.0.1", port)) == 0:
                 p.error(f"port {port} already in use")
+    if a.capture:
+        a.capture.mkdir(mode=0o700)
+        os.environ["ENVDRAFT_TREE_DIR"] = str(a.capture.resolve())
     with tempfile.TemporaryDirectory(prefix="envdraft-speed-") as tmp:
         state = Path(tmp)
         os.environ.update(ENVDRAFT_STATE=tmp, ENVDRAFT_AUDIT=str(state / "ids.tmp"))

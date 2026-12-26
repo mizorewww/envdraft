@@ -107,7 +107,41 @@ sub(
 )
 sub(
     "      if (laneResult.captureLengths.targetTokens <= nextLength) {",
-    """      entry.router.buffers(timing.bufferSeconds);
+    """      if (entry.router.capture && items.size() == 1) {
+        const auto &r = entry.router;
+        std::ofstream out(std::string(r.capture) + "/" + std::to_string(r.serial) + ".bin",
+                          std::ios::binary | std::ios::app);
+        const auto write = [&](const auto *p, size_t n) {
+          if (n) out.write(reinterpret_cast<const char *>(p), n * sizeof(*p));
+        };
+        const auto tree = draftTree(lane);
+        const uint32_t positions = laneResult.drafted ? draftModel.blockRows(1) - 1 : 0;
+        const uint32_t header[] = {0x454c5431, uint32_t(r.trace.size()), laneResult.retained,
+          laneResult.rows.rows, laneResult.maximumRetained, laneResult.forcedChain, positions,
+          uint32_t(tree.rows.size()), uint32_t(entry.lookupChain.size()), laneResult.currentAnchor};
+        write(header,10);
+        write(entry.lookupChain.data(),entry.lookupChain.size());
+        write(tree.tokens.data(),tree.tokens.size());
+        for (auto row : tree.rows) {
+          const uint32_t parent = row.parent;
+          write(&parent,1);
+        }
+        write(tree.scores.data(),tree.scores.size());
+        write(tree.caps.data(),tree.caps.size());
+        if (positions) {
+          constexpr auto k = SPLASH_DRAFT_CANDIDATES;
+          const size_t n = positions * k;
+          write(contents<uint32_t>(decodeArena->all(DecodeTensor::Candidates), "candidates"),n);
+          write(contents<float>(decodeArena->all(DecodeTensor::Unary), "unary"),n);
+          const auto *edges = contents<float>(decodeArena->all(DecodeTensor::TopPartialValues), "edges")
+                            + n * SPLASH_DRAFT_SAMPLING_MOST_SHARDS;
+          // Only predecessor zero is defined at the first position.
+          write(edges,k);
+          write(edges+k*k,(n-k)*k);
+        }
+        if (!out.flush()) throw std::runtime_error("cannot write local lattice");
+      }
+      entry.router.buffers(timing.bufferSeconds);
       entry.router.record(result.outputTokens, timing.gpuSeconds, timing.wallSeconds);
       if (laneResult.captureLengths.targetTokens <= nextLength) {""",
 )
@@ -118,12 +152,32 @@ sub(
           else
             entry.router.record(result.outputTokens, 0.0, 0.0);""",
 )
+sub(
+    "    impl_->encodeTargetDecodeForward(target, entries, items, step, *reads);",
+    """    {
+      envdraft::Scope profile(width == 1 && step.rows <= 8 && !constrained,
+                              requests[0]->router.expertOrder());
+      impl_->encodeTargetDecodeForward(target, entries, items, step, *reads);
+    }""",
+)
+sub(
+    "      draftModel.addSelection(graph, selection, draft);",
+    """      draftModel.addSelection(graph, selection, draft);
+      if (lanes == 1 && entries[0]->router.mode == envdraft::Router::Tree &&
+          !verifyBudget && step.rows == 8 && step.laneCap == 8 && floor == 0 &&
+          !proposals[0].forced && !samplingPolicy(*entries[0]).samples() &&
+          entries[0]->constraint == ConstraintMode::None)
+        graph.add("envdraft_prune",
+                  {selection.treeTokens, selection.trees, selection.treeScores,
+                   selection.treeSizes, selection.treeCaps}, {1, 1, 1}, {16, 1, 1});""",
+)
 # Refuse unknown local changes while supporting the published adapters.
 v1 = "c6d82c6f8af7757e9d9417782e3cd2967e615f52af00e2083efd9aa917ccf411"
 if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "686be01db2f5d29b3c72eae4f9b08293f2c7f8490501622983bb523520622fdf",
     "18bd4b10b92bb9ff4555f691fd31bb1b060e39a4fa4ee6628a644b725e38b12d",
     "9c5e7dd7b7f506feb67f7964061e44d7dd314c1a52d399942fe40094e97503ce",
     "3628357d64874be7e32cf926ff1ee440156ca21c51511f286d83984ef5cc5950",
@@ -131,7 +185,98 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     sys.exit("Refusing to overwrite local Runtime.cpp changes")
 if p.read_text() != t:
     p.write_text(t)
-for name in ("EnvDraft.hpp", "Policy.inc", "Width.hpp", "Width.inc"):
+for name in ("Expert.hpp", "EnvDraft.hpp", "Policy.inc", "Width.hpp", "Width.inc"):
     src, dest = root / "native" / name, p.parent / name
     if not dest.exists() or src.read_bytes() != dest.read_bytes():
         shutil.copyfile(src, dest)
+
+
+def file_patch(rel, changes):
+    path = s / rel
+    original = subprocess.check_output(["git", "show", "HEAD:" + rel], text=True, cwd=s)
+    modified = original
+    for a, b in changes:
+        if modified.count(a) != 1:
+            raise ValueError(a)
+        modified = modified.replace(a, b)
+    if path.read_text() not in (original, modified):
+        sys.exit("Refusing to overwrite " + rel)
+    if path.read_text() != modified:
+        path.write_text(modified)
+
+
+file_patch(
+    "runtime/ops/MoE.cpp",
+    [
+        (
+            '#include "ops/MoE.hpp"',
+            '#include "ops/MoE.hpp"\n#include "model/Expert.hpp"',
+        ),
+        (
+            "MoeGgufChainedParams{gateUpParams, downParams, MOE_CHAINED_POLLS}",
+            "MoeGgufChainedParams{gateUpParams, downParams, envdraft::expert.active ? envdraft::expert.polls : MOE_CHAINED_POLLS}",
+        ),
+        (
+            "{lanes ? shape.routerWidth() : MOE_GROUP_THREADS, 1, 1});",
+            """{lanes ? shape.routerWidth() : MOE_GROUP_THREADS, 1, 1});
+  if (lanes) {
+    const bool reorder = group.chained && !group.streamed && !group.shared_apart &&
+        group.rows <= 8 && group.tile_rows >= group.rows && envdraft::expert.active;
+    graph.specialize({{0, reorder ? envdraft::expert.order : 1u}});
+  }
+  if (lanes && envdraft::expert.histogram)
+    graph.host([path = envdraft::expert.histogram, count = scratch.tileCount,
+                desc = scratch.tileDescriptors, experts = shape.experts] {
+      envdraft::recordTiles<MoeTileDescriptor>(path, count, desc, experts);
+    });""",
+        ),
+    ],
+)
+# Use the otherwise unused w component of the resident-only prefix scan.
+# The grouped input, route map and output row addresses stay in their native order.
+file_patch(
+    "runtime/metal/kernels/shared/moe.metal",
+    [
+        (
+            '#include "metal/abi/KernelABI.h"',
+            """#include "metal/abi/KernelABI.h"
+constant uint kEnvOrder [[function_constant(0)]];
+constant uint kEnvSchedule = is_function_constant_defined(kEnvOrder) ? kEnvOrder : 0u;""",
+        ),
+        (
+            "  const uint4 own = absent ? uint4(0, expert_tiles, 0, count) : uint4(expert_tiles, 0, count, 0);",
+            """  // Only specialized by the host for resident, single-tile experts in a chained pass.
+  // Reuse the absent-expert counters for the two-row and first partitions.
+  const bool ordered = Verified && kEnvSchedule >= 2;
+  const bool tiers = ordered && kEnvSchedule == 4;
+  const bool heavy_first = kEnvSchedule != 3;
+  const bool front = ordered && ((count > 2) == heavy_first);
+  const bool middle = tiers && count == 2;
+  const uint4 own = ordered ? uint4(expert_tiles, middle, count, front ? expert_tiles : 0u)
+                            : absent ? uint4(0, expert_tiles, 0, count) : uint4(expert_tiles, 0, count, 0);""",
+        ),
+        (
+            "  const uint tile_offset = absent ? resident + prefix.y : prefix.x;",
+            """  const uint shared_start = ordered && heavy_first ? 0u : total.x;
+  const uint routed_start = ordered && heavy_first ? Shared * shared_tiles : 0u;
+  const uint middle_count = total.y;
+  const uint middle_prefix = prefix.y;
+  if (ordered) total.y = 0;
+  const uint tail = total.w + middle_count + prefix.x - prefix.w - middle_prefix;
+  const uint rank = front ? prefix.w : middle ? total.w + middle_prefix : tail;
+  const uint tile_offset = ordered ? routed_start + rank : (absent ? resident + prefix.y : prefix.x);""",
+        ),
+        (
+            "tiles[total.x + slice * shared_tiles + tile]",
+            "tiles[shared_start + slice * shared_tiles + tile]",
+        ),
+    ],
+)
+shader = s / "runtime/metal/kernels/decode/envdraft.metal"
+content = (
+    (root / "native/Tree.metal")
+    .read_text()
+    .replace('#include "Tree.inc"', (root / "native/Tree.inc").read_text())
+)
+if not shader.exists() or shader.read_text() != content:
+    shader.write_text(content)

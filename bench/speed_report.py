@@ -16,7 +16,7 @@ def collect(paths):
             if r["count"] != r["n"]:
                 raise ValueError("incomplete token audit")
             if r.get("profile") == "auto":
-                r["mode"] = "auto"
+                r["mode"] = "auto" if r["mode"] == "stock" else "auto-" + r["mode"]
             key = (r["case"], r["rep"])
             group = groups.setdefault(key, {})
             if r["mode"] in group:
@@ -32,7 +32,8 @@ def collect(paths):
     if not groups:
         raise ValueError("empty run")
     modes = list(next(iter(groups.values())))
-    if "stock" not in modes or any(set(g) != set(modes) for g in groups.values()):
+    # The CLI checks its requested baseline separately, including auto-only pairs.
+    if any(set(g) != set(modes) for g in groups.values()):
         raise ValueError("incomplete comparison")
     return groups, modes
 

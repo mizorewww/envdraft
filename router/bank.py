@@ -17,6 +17,11 @@ MODES = dict(
     fast=8,
     guarded=9,
     hybrid=10,
+    tree=11,
+    heavy=12,
+    light=13,
+    tiers=14,
+    widthheavy=15,
 )
 
 

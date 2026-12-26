@@ -22,10 +22,12 @@ def ensure_free(port):
 
 def main():
     mode = os.getenv("ENVDRAFT_MODE", "stock")
-    if mode not in MODES and mode != "auto":
-        raise SystemExit("可选模式 " + ", ".join([*MODES, "auto"]))
+    if mode not in MODES and mode not in ("auto", "auto-heavy"):
+        raise SystemExit("可选模式 " + ", ".join([*MODES, "auto", "auto-heavy"]))
     # Auto chooses the upstream engine profile. It uses unmodified proposals.
     profile, route = ("auto", "stock") if mode == "auto" else ("all", mode)
+    if mode == "auto-heavy":
+        profile, route = "auto", "heavy"
     for port in (18381, 18382):
         ensure_free(port)
     with tempfile.TemporaryDirectory(prefix="envdraft-pi-") as tmp:

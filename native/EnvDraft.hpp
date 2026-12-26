@@ -2,6 +2,7 @@
 // An isolated, serial benchmark adapter. Inputs are already-tokenized
 // proposals, never paths or executable commands from an agent. Target
 // verification stays intact.
+#include "Expert.hpp"
 #include "Width.hpp"
 #include <algorithm>
 #include <array>
@@ -45,11 +46,25 @@ public:
     Tune = 7,
     Fast = 8,
     Guarded = 9,
-    Hybrid = 10
+    Hybrid = 10,
+    Tree = 11,
+    Heavy = 12,
+    Light = 13,
+    Tiers = 14,
+    WidthHeavy = 15
   };
   bool wide = false;
   uint32_t rows = 0, fullCopies = 0;
   static constexpr uint32_t minMatch = 24;
+  uint32_t expertOrder() const {
+    if (mode == Heavy || mode == WidthHeavy)
+      return 2;
+    if (mode == Light)
+      return 3;
+    if (mode == Tiers)
+      return 4;
+    return 1;
+  }
   bool hostChain() const {
     return mode == Fast || mode == Guarded || mode == Hybrid;
   }
@@ -57,6 +72,7 @@ public:
     return wide && (!hostChain() || (!sampled && !forced));
   }
   const char *audit = nullptr;
+  const char *capture = nullptr;
   std::vector<uint32_t> trace;
   uint64_t draftSteps = 0, aheadSteps = 0;
   double gpu = 0, wall = 0, target = 0, draft = 0, tail = 0;
@@ -98,11 +114,13 @@ public:
     serial = get();
     mode = get();
     const unsigned n = get();
-    if (!in || n > 128 || mode > Hybrid || vocab >= (1u << 21)) {
+    if (!in || n > 128 || mode > WidthHeavy || vocab >= (1u << 21)) {
       mode = Stock;
       return;
     }
     audit = std::getenv("ENVDRAFT_AUDIT");
+    if (audit)
+      capture = std::getenv("ENVDRAFT_TREE_DIR");
     if (mode == Tune) {
       const auto value = get();
       if (!in || n || value < 2 || value > 16) {
@@ -138,7 +156,8 @@ public:
       wide = chain.size() == 15 && length >= threshold && fullCopies >= 2;
       return;
     }
-    if (mode == Width || mode == Length32 || mode == Hybrid) {
+    if (mode == Width || mode == WidthHeavy || mode == Length32 ||
+        mode == Hybrid) {
       wide = chain.size() == 15 &&
              (mode == Length32 ? length >= 32
                                : expectedExtra(widthFeatures(
