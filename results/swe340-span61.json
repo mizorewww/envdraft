@@ -1,0 +1,69 @@
+{
+  "adapter": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+  "training": {
+    "n": 2452,
+    "totals": {
+      "recent": {
+        "kept": 11020,
+        "gain": 0,
+        "loss": 0
+      },
+      "qsa": {
+        "kept": 11223,
+        "gain": 415,
+        "loss": 212
+      },
+      "after2": {
+        "kept": 11204,
+        "gain": 395,
+        "loss": 211
+      },
+      "before2": {
+        "kept": 11211,
+        "gain": 403,
+        "loss": 212
+      },
+      "after4": {
+        "kept": 11209,
+        "gain": 393,
+        "loss": 204
+      },
+      "before4": {
+        "kept": 11215,
+        "gain": 410,
+        "loss": 215
+      },
+      "after8": {
+        "kept": 11201,
+        "gain": 388,
+        "loss": 207
+      },
+      "before8": {
+        "kept": 11189,
+        "gain": 382,
+        "loss": 213
+      }
+    }
+  },
+  "candidate": "before4",
+  "held": {
+    "n": 1198,
+    "totals": {
+      "recent": {
+        "kept": 4892,
+        "gain": 0,
+        "loss": 0
+      },
+      "qsa": {
+        "kept": 5071,
+        "gain": 292,
+        "loss": 113
+      },
+      "before4": {
+        "kept": 5078,
+        "gain": 303,
+        "loss": 117
+      }
+    }
+  }
+}

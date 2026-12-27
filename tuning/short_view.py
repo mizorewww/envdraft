@@ -54,10 +54,10 @@ def views(valid, scores, end, random):
     return res
 
 
-def evaluate(folder, split, deny, model, w):
+def evaluate(folder, split, deny, model, w, *, select=views):
     result = defaultdict(list)
     for cache, rows in sequences(
-        folder, split, deny, np.random.default_rng(318), views=views
+        folder, split, deny, np.random.default_rng(318), views=select
     ):
         tape = mx.array(cache).view(mx.bfloat16)
         for start in range(0, len(rows), 32):
