@@ -1,0 +1,42 @@
+{
+  "qsa": {
+    "training": {
+      "alpha": -0.25,
+      "beta": 2,
+      "n": 2452,
+      "baseline": 9689,
+      "kept": 9781,
+      "won": 192,
+      "lost": 100
+    },
+    "held": {
+      "alpha": -0.25,
+      "beta": 2,
+      "n": 1198,
+      "baseline": 4613,
+      "kept": 4643,
+      "won": 79,
+      "lost": 49
+    }
+  },
+  "recent": {
+    "training": {
+      "alpha": 0,
+      "beta": 2,
+      "n": 2452,
+      "baseline": 9689,
+      "kept": 9727,
+      "won": 94,
+      "lost": 56
+    },
+    "held": {
+      "alpha": 0,
+      "beta": 2,
+      "n": 1198,
+      "baseline": 4613,
+      "kept": 4628,
+      "won": 49,
+      "lost": 34
+    }
+  }
+}
