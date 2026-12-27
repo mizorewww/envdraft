@@ -1,5 +1,5 @@
-// Isolate bandwidth of the two AF4G64 gate projections. No dot products,
-// scheduling dependencies, expert down projections or actual inference here.
+// With no argument, isolate gate/up read bandwidth. With a compiled Metal
+// library, also measure the AF4G64 column dot products and SwiGLU output.
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #include <algorithm>
@@ -78,8 +78,11 @@ READ_KERNEL(narrow,1)
 READ_KERNEL(interleaved,2)
 )metal";
 
-int main() {
+int main(int argc, char **argv) {
   @autoreleasepool {
+    if (argc > 2)
+      return 8;
+    const bool compute = argc == 2;
     auto device = MTLCreateSystemDefaultDevice();
     auto queue = [device newCommandQueue];
     NSError *error = nil;
@@ -91,12 +94,23 @@ int main() {
       NSLog(@"%@", error);
       return 1;
     }
+    auto kernels = lib;
+    if (compute) {
+      auto path = [NSString stringWithUTF8String:argv[1]];
+      kernels = [device newLibraryWithURL:[NSURL fileURLWithPath:path]
+                                    error:&error];
+      if (!kernels) {
+        NSLog(@"%@", error);
+        return 9;
+      }
+    }
     NSArray<NSString *> *names =
         @[ @"stock", @"narrow", @"interleaved", @"convert" ];
     id<MTLComputePipelineState> pipe[4];
     for (unsigned i = 0; i < 4; ++i) {
       pipe[i] = [device
-          newComputePipelineStateWithFunction:[lib newFunctionWithName:names[i]]
+          newComputePipelineStateWithFunction:[(i == 3 ? lib : kernels)
+                                                  newFunctionWithName:names[i]]
                                         error:&error];
       if (!pipe[i] || pipe[i].threadExecutionWidth != 32) {
         NSLog(@"%@", error);
@@ -118,9 +132,20 @@ int main() {
     if (!out)
       return 4;
     auto src = static_cast<uint32_t *>(data[0].contents);
+    auto input = [device newBufferWithLength:2048 * 2 * 2 * slots
+                                     options:MTLResourceStorageModeShared];
+    if (!input)
+      return 10;
+    auto x = static_cast<uint16_t *>(input.contents);
+    for (size_t i = 0; i < input.length / 2; ++i) {
+      const auto v = uint32_t(i) * 0x9e3779b1u;
+      x[i] = (v & 0x8000u) | (0x3d00u + ((v >> 15) & 0x27fu));
+    }
     for (size_t i = 0; i < layers * layerBytes / 4; ++i) {
       uint32_t mixed = uint32_t(i) * 0x9e3779b1u;
       src[i] = (mixed ^ (mixed >> 13)) * 0x41c64e6du;
+      if (compute && i % (layerBytes / 4) >= 2 * slots * 512 * 2048 / 8)
+        src[i] = 0xbcc03b50u + (mixed & 0x001f001fu);
     }
     for (uint32_t kind : {1u, 2u}) {
       auto b = [queue commandBuffer];
@@ -152,6 +177,8 @@ int main() {
             auto b = [queue commandBuffer];
             auto e = [b computeCommandEncoder];
             [e setComputePipelineState:pipe[layout]];
+            if (compute)
+              [e setBuffer:input offset:0 atIndex:3];
             for (uint32_t l = 0; l < layers; ++l) {
               [e setBuffer:data[layout] offset:l * layerBytes atIndex:0];
               [e setBuffer:out offset:l * outLayer atIndex:1];
