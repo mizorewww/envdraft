@@ -455,6 +455,7 @@ def file_patch(rel, changes):
             "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
         },
         "runtime/ops/MoE.cpp": {
+            "2d6cb09eeca4d55a1080d9de1374fc776615de213648ae81adea975a3b9d37a1",
             "a253f5a184630dc054cd738e6832422a037352901f957ff88aeb304525c26113",
             "b79faa0f764f608060541afde0a2f55df80634922c87face3dcc79f5fdedfac4",
             "d6f0c45c037ab002b5d1f7b7ae494e835233443f7d526830e2f10891afbf4f41",
@@ -463,6 +464,7 @@ def file_patch(rel, changes):
             "b7cb17d7201d84e0e3867453fbde31cee7adaa482ff446dd46db4ac26d21faaa",
         },
         "runtime/metal/kernels/shared/moe_gguf.metal": {
+            "eff46ca96fe42fdfd5f6ad56763f2c9f58edc7daf1be1f0abba56eb7e1096193",
             "86285d94098a273386fecf669585fc904b8f9e5fdaa4e3dd8a50297342a1ed5f",
             "7e7ece6376e10e13f90ca9d0f517748586800bf1654791b12485aa2518f6cd28",
             "00a5c156c3ac9c8646c2bbe0c89cda2c18fafcc6473655e558c020ecf7781619",
@@ -585,6 +587,14 @@ file_patch(
         gateUpFormats[3] == gateUpFormats[0]) {
       uint32_t flags = group.rows == 8 && gate && gate[0] == '1' && !gate[1] ? 1u : 0u;
       if (column && column[0] == '1' && !column[1]) flags |= 0xed00u;
+      static const auto overlap = std::getenv("ENVDRAFT_OVERLAP");
+      if (overlap && flags < 2 && group.gate_up_columns == 16 && group.down_columns == 32 &&
+          !group.streamed && !group.shared_apart && shape.expertIntermediateSize == 512) {
+        const std::string_view value(overlap);
+        const uint32_t lead = value == "4" ? 4 : value == "8" ? 8 : value == "16" ? 16 :
+                              value == "24" ? 24 : value == "32" ? 32 : 0;
+        if (lead) flags |= 0xba00u | (lead << 1);
+      }
       if (flags) graph.specialize({{MOE_CONSTANT_DOWN_COLUMN_TILES, flags}});
     }""",
         ),
@@ -1067,6 +1077,23 @@ file_patch(
 file_patch(
     "runtime/metal/kernels/shared/moe_gguf.metal",
     [
+        (
+            "// Gate/up and down in one dispatch.",
+            (root / "native/Overlap.inc").read_text()
+            + "\n// Gate/up and down in one dispatch.",
+        ),
+        (
+            "    uint i [[threadgroup_position_in_grid]], uint thread_index",
+            "    uint physical [[threadgroup_position_in_grid]], uint thread_index",
+        ),
+        (
+            "  const uint live = tile_count[0];",
+            """  const uint live = tile_count[0];
+  uint i = physical;
+  if (is_function_constant_defined(kMoeDownColumnTiles) &&
+      (kMoeDownColumnTiles & 0xff00u) == 0xba00u && G == 16 && D == 32)
+    i = envdraft_overlap(physical, live, (kMoeDownColumnTiles >> 1) & 63u);""",
+        ),
         (
             'MOE_CHAINED_INSTANCES("moe_expert_gguf_m8", 8, false)',
             """MOE_CHAINED_INSTANCES("moe_expert_gguf_m8", 8, false)
