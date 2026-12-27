@@ -101,6 +101,65 @@ def audit(packed, source, extra):
     )
 
 
+def cycle_values(survival, linked, *, stationary=False):
+    """Visit probabilities, remaining cycles and marginal values for each path.
+
+    Column k holds P(advance >= k+2). One token always advances. An artificial
+    cut may be bridged by the stationary mean advance on either side. The
+    finite version instead ends each segment exactly at its last anchor + 1.
+    """
+    s = np.asarray(survival, dtype=np.float64)
+    links = np.asarray(linked, dtype=bool)
+    n, k = s.shape
+    if not n or not k or links.shape != (n,) or links[0]:
+        raise ValueError("invalid segment starts")
+    if (
+        not np.isfinite(s).all()
+        or (s < 0).any()
+        or (s > 1).any()
+        or (np.diff(s, axis=1) > 1e-6).any()
+    ):
+        raise ValueError("invalid survival")
+    s = np.minimum.accumulate(s, axis=1)
+    # m = 1..k+1. P(m) = S(m-1) - S(m).
+    prob = -np.diff(np.pad(s, ((0, 0), (1, 1)), constant_values=(1, 0)), axis=1)
+    avg = prob.mean(0)
+    stride = 1 + s.sum(1).mean()
+    carry = np.cumsum(avg[::-1])[::-1] / stride
+    occupancy = np.empty(n)
+    remaining = np.empty(n)
+    delta = np.zeros_like(s)
+    starts = np.flatnonzero(~links)
+    for lo, hi in zip(starts, [*starts[1:], n], strict=True):
+        length = hi - lo
+        mu = np.zeros(length + k + 1)
+        value = np.zeros_like(mu)
+        if stationary:
+            mu[: k + 1] = carry
+            value[length:] = -np.arange(k + 1) / stride
+        else:
+            mu[0] = 1
+        for j in range(length):
+            mu[j + 1 : j + k + 2] += mu[j] * prob[lo + j]
+        for j in reversed(range(length)):
+            following = value[j + 1 : j + k + 2]
+            value[j] = 1 + prob[lo + j] @ following
+            delta[lo + j] = following[:-1] - following[1:]
+        occupancy[lo:hi] = mu[:length]
+        remaining[lo:hi] = value[:length]
+    return occupancy, remaining, delta
+
+
+def priorities(survival, linked):
+    """Frozen, positive priority for each successive win in the training loss."""
+    mu, _, delta = cycle_values(survival, linked, stationary=True)
+    frequency = np.clip(mu / mu.mean(), 0.25, 3.0)
+    gain = np.clip(delta * (1 + np.asarray(survival).sum(1).mean()), 0.25, 2.5)
+    priority = frequency[:, None] * gain
+    # Shrink toward uniform and never reverse the reward for a correct token.
+    return (0.5 + 0.5 * priority / priority.mean()).astype(np.float32)
+
+
 if __name__ == "__main__":
     import argparse
     from pathlib import Path

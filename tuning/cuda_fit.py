@@ -200,7 +200,7 @@ def refresh(scores, y, valid, size):
     return pool, idx, path, miss
 
 
-def greedy_prefix(logits, idx, path):
+def survival(logits, idx, path):
     """Smooth the number of successive greedy hits on a teacher-forced path.
 
     Penalize the strongest competing token at each edge, including ties.
@@ -209,10 +209,14 @@ def greedy_prefix(logits, idx, path):
     gold = logits.gather(2, idx.unsqueeze(-1)).squeeze(-1)
     rivals = logits.scatter(2, idx.unsqueeze(-1), -torch.inf).amax(2)
     log_win = F.logsigmoid((gold - rivals) / 0.75)
-    return (log_win.cumsum(1).exp() * path).sum(1)
+    return log_win.cumsum(1).exp() * path
 
 
-def score(z, w, labels, *, adaptive=False, margin=False):
+def greedy_prefix(logits, idx, path):
+    return survival(logits, idx, path).sum(1)
+
+
+def score(z, w, labels, *, adaptive=False, margin=False, priority=None, paths=False):
     y, valid, prev, idx, path, pool, lookup = labels
     scores = F.linear(z, w["head"]).float()
     if adaptive:
@@ -222,6 +226,8 @@ def score(z, w, labels, *, adaptive=False, margin=False):
     logits = scores.gather(-1, pool) + (
         query[:, :, None] * w["succ"][pool].float()
     ).sum(-1)
+    if paths:
+        return survival(logits, idx, path)
     full = F.cross_entropy(scores.flatten(0, 1), y.flatten(), reduction="none").view_as(
         y
     )
@@ -232,11 +238,14 @@ def score(z, w, labels, *, adaptive=False, margin=False):
         [1.0, 0.93, 0.86, 0.80, 0.74, 0.69, 0.64], dtype=FP
     ) * torch.where(lookup[:, None], 0.30 if adaptive else 0.65, 1.0)
     head_wt = wt * (1 + miss.float()) if adaptive else wt
-    bonus = (
-        greedy_prefix(logits, idx, path)
-        if margin
-        else (torch.exp(-torch.cumsum(edge, 1)) * path).sum(1)
-    )
+    if priority is not None:
+        if not margin or priority.requires_grad or priority.shape != path.shape:
+            raise ValueError("bad cycle priority")
+        bonus = (survival(logits, idx, path) * priority).sum(1)
+    elif margin:
+        bonus = greedy_prefix(logits, idx, path)
+    else:
+        bonus = (torch.exp(-torch.cumsum(edge, 1)) * path).sum(1)
     return torch.stack(
         [
             (full * valid * head_wt).sum(),
@@ -268,6 +277,44 @@ def write_best(dest, params, cfg, metrics):
     os.replace(tmp, dest)
 
 
+@torch.no_grad()
+def cycle_priorities(a, data, raw, base, indices, links):
+    if __package__:
+        from .trajectories import priorities
+    else:
+        from trajectories import priorities
+
+    # Always restore the starting policy, even if the optimizer has resumed.
+    device = data["x"].device
+    with np.load(a.initial, allow_pickle=False) as f:
+        initial = {
+            k: torch.from_numpy(f[k]).to(device) for k in f.files if k != "metadata"
+        }
+    w = parametrized(raw, initial)
+    paths = []
+    for begin in range(0, len(indices), a.batch):
+        rows = indices[begin : begin + a.batch]
+        inputs, labels, ref = batch(data, rows)
+        h0 = forward(inputs, base)
+        ref = torch.where(data["synthetic"][rows, None, None], h0, ref)
+        h = ref.float() + (forward(inputs, w).float() - h0.float())
+        z = rms(h[:, 1:], w["norm.weight"]).half()
+        paths.append(score(z, w, labels, adaptive=True, paths=True).cpu().numpy())
+    s = np.concatenate(paths)
+    scale = priorities(s, links[: len(indices)])
+    print(
+        "frozen cycle priorities",
+        len(s),
+        "mean advance",
+        1 + s.sum(1).mean(),
+        "range",
+        scale.min(),
+        scale.max(),
+        flush=True,
+    )
+    return torch.from_numpy(scale).to(device)
+
+
 def train(a):
     import gpuhub
 
@@ -279,6 +326,12 @@ def train(a):
         cfg["adaptive"] = True
     if a.margin:
         cfg["margin"] = True
+    if a.cycles:
+        if not (a.grid and a.adaptive and a.margin and a.initial):
+            raise ValueError(
+                "cycles requires an audited grid, margin, adaptive and initial"
+            )
+        cfg["cycles"] = True
     torch.manual_seed(cfg["seed"])
     if not a.cpu:
         print("GPU", torch.cuda.get_device_name(), torch.__version__, flush=True)
@@ -366,6 +419,7 @@ def train(a):
     total_steps = per * a.epochs
     if state.step == 0:
         evaluate(0)
+    priority = cycle_priorities(a, data, raw, base, tr, links) if a.cycles else None
     for i in range(state.step, total_steps):
         epoch, idx = divmod(i, per)
         order = np.random.default_rng(cfg["seed"] + epoch).permutation(tr)
@@ -380,7 +434,10 @@ def train(a):
         h = ref.float() + (forward(inputs, w).float() - h0.float())
         z = rms(h[:, 1:], w["norm.weight"]).half()
         # Keep development scoring on the original shared v5 pool.
-        val = loss(score(z, w, labels, adaptive=a.adaptive, margin=a.margin))
+        weights = None if priority is None else priority[rows - tr[0]]
+        val = loss(
+            score(z, w, labels, adaptive=a.adaptive, margin=a.margin, priority=weights)
+        )
         val.backward()
         del w, h, z
         norm = torch.nn.utils.clip_grad_norm_(
@@ -434,6 +491,11 @@ if __name__ == "__main__":
     p.add_argument("--pause-at", type=int)
     p.add_argument("--initial", type=Path)
     p.add_argument("--grid", help="digest from the offline trajectory audit")
+    p.add_argument(
+        "--cycles",
+        action="store_true",
+        help="weight prefix gains by estimated saved cycles",
+    )
     p.add_argument("--cpu", action="store_true")
     p.add_argument("--smoke", action="store_true")
     p.add_argument(
