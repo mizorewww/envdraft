@@ -145,19 +145,7 @@ def stopped(pool, gold, retained, top4, top16, logits):
     )
 
 
-def infer(
-    net,
-    weights,
-    ids,
-    first,
-    tape,
-    captures,
-    batch,
-    width=8,
-    corrections=None,
-    *,
-    widths=False,
-):
+def window_batches(ids, first, tape, captures, batch, width=8):
     # All models, including at old anchors, run the same MLX approximation.
     # Never feed the native future tree, logits or saved last-layer activations.
     kv = mx.array(tape).view(mx.bfloat16)
@@ -175,7 +163,6 @@ def infer(
     future = np.lib.stride_tricks.sliding_window_view(
         np.pad(ids.astype(np.int32), (0, width - 1), constant_values=-1), width
     )[:, 1:]
-    result = {k: {} for k in weights}
     for start in range(0, len(ids), batch):
         end = min(start + batch, len(ids))
         ix = mx.arange(start, end)
@@ -186,6 +173,26 @@ def infer(
         sample = (inputs, window, pos)
         if width == 16:
             sample = extend(sample)
+        yield sample, anchors[ix], future[start:end]
+
+
+def infer(
+    net,
+    weights,
+    ids,
+    first,
+    tape,
+    captures,
+    batch,
+    width=8,
+    corrections=None,
+    *,
+    widths=False,
+):
+    result = {k: {} for k in weights}
+    for sample, anchor, gold in window_batches(
+        ids, first, tape, captures, batch, width
+    ):
         for name, w in weights.items():
             p = (corrections or {}).get(name)
             layers = [] if p is not None else None
@@ -194,9 +201,8 @@ def infer(
             if p is not None:
                 z = correct(z, [a[:, 1:] for a in layers[:-1]], p)
             logits = (z @ net.head.T).astype(mx.float32)
-            pool, prob = distribution(z, anchors[ix], net, logits=logits)
-            gold = future[start:end]
-            alternatives = frontiers(pool, prob, np.asarray(anchors[ix]), gold)
+            pool, prob = distribution(z, anchor, net, logits=logits)
+            alternatives = frontiers(pool, prob, np.asarray(anchor), gold)
             if width == 16:
                 retained, short, mixed, wide = priced(pool, prob, gold)
                 alternatives.update(short=short, mixed=mixed, wide=wide)
