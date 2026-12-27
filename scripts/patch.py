@@ -686,6 +686,7 @@ def file_patch(rel, changes):
             "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "943ca0b90d9228aca34c31dff2aac3f3ad6092ee660cda237ba389b35e6320a7",
             "3875b335b9504fcc4cb93a04981f30fc17b87cdad01c1adfb181df030ef3d261",
             "92ae1648624c82c365f31ea22a165bb77703e98691bb19e68062e88421bf9dba",
             "7117ea1f65a09a013a58c0cc4f928d35713edddcb2d91c81621cfd7535ca1908",
@@ -703,6 +704,7 @@ def file_patch(rel, changes):
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "379609d499959eff61608cd66bbff45117cd7eacd0586274fa7c948d822695d2",
             "22527c320d9c7590bed03e3e53718b22c49eb8b87390561b59fc3e2358b90322",
             "41b994e7b99e419f6ed8f3c68c426db8dc2dff80c449f214e7dfe66cc681c5f2",
             "e9d15be4facdd3e9c4cbce5e1d6f196687d6bdf683c972ef7c292d9cefa718a7",
@@ -1062,9 +1064,11 @@ file_patch(
             """  static const auto stageFlag = std::getenv("ENVDRAFT_STAGE_INPUT");
   static const auto regFlag = std::getenv("ENVDRAFT_REGISTER_INPUT");
   static const auto reg16 = std::getenv("ENVDRAFT_REGISTER16");
+  static const auto stage16 = std::getenv("ENVDRAFT_STAGE16");
   const auto reg = lanes == 2 ? reg16 : regFlag;
+  const auto stage = lanes == 2 ? stage16 : stageFlag;
   const bool regInput = reg && reg[0] == '1' && !reg[1];
-  const bool stageInput = (regInput || (lanes == 1 && stageFlag && stageFlag[0] == '1' && !stageFlag[1])) &&
+  const bool stageInput = (regInput || (stage && stage[0] == '1' && !stage[1])) &&
       envdraft::expert.turbo && (w.rows == 8 || w.rows == 16) && w.rows == 8 * lanes && !b.lowTable && !gate &&
       k == 8192 && n == 256 && config.splits == 16 && segments.size() == 1 &&
       segments[0].outputSize == n && segments[0].formatId == quant_affine_format_of(4, 64) &&
@@ -1220,7 +1224,7 @@ constant bool kEnvRead = kEnvStage || kEnvReg || kEnvEight || kEnvLocal || kEnvP
         ),
         (
             "lane, lut, coefs, &arrival);",
-            "lane, lut, gguf_sg::kEnvEight ? reinterpret_cast<threadgroup gguf_sg::Coef<F> *>(localTile) : coefs, &arrival);",
+            "lane, lut, gguf_sg::kEnvEight || (gguf_sg::kEnvStage && L == 2) ? reinterpret_cast<threadgroup gguf_sg::Coef<F> *>(localTile) : coefs, &arrival);",
         ),
         (
             "  const uint units = spans / S::UnitSpans;",
@@ -1421,10 +1425,10 @@ constant bool kEnvRead = kEnvStage || kEnvReg || kEnvEight || kEnvLocal || kEnvP
           float2 sum = float2(0), seed[S::CG];
           const vec<bfloat, 8> bq = regInput
               ? env_register_input(table + span * 64, K, fm, fn + r * 8, q, firstSum[r], sum)
-              : stage ? reinterpret_cast<threadgroup vec<bfloat, 8> *>(tile)[q * 41 + fm * 5 + c]
+              : stage ? reinterpret_cast<threadgroup vec<bfloat, 8> *>(tile)[80 * r + q * 41 + fm * 5 + c]
                       : xt[span * (GGUF_TABLE16_SPAN_VALUES / 8) + (r * K + (8 * q + fm) * 4 + c)];
           if (stage && closes) {
-            threadgroup float2 *parts = reinterpret_cast<threadgroup float2 *>(totals);
+            threadgroup float2 *parts = reinterpret_cast<threadgroup float2 *>(totals) + 8 * r;
             sum = parts[c + 4] + parts[c];
           } else if (!regInput && (S::HasMin || S::Seeded) && S::CG == 1 && closes) {""",
         ),

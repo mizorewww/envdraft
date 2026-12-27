@@ -113,6 +113,7 @@ class LiveSweepTests(unittest.TestCase):
             ("toolwide", ["stage-input", "register-input"]),
             ("toolwide", ["register-input", "pack"]),
             ("toolwide", ["register16"]),
+            ("toolwide", ["stage16", "register16", "direct16"]),
             ("toolwide", ["register16", "pair16", "direct16"]),
             ("turbo", ["feedback"]),
             ("toolwide", ["grid16", "grid32"]),
