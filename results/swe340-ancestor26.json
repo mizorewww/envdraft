@@ -1,0 +1,201 @@
+{
+  "ancestors": {
+    "seed": 348,
+    "slots": 31,
+    "parameters": 24097,
+    "train": 6139,
+    "before": {
+      "n": 136,
+      "original": 636,
+      "kept": 636,
+      "limit": 741,
+      "gain": 0,
+      "lost": 0,
+      "switched": 0
+    },
+    "history": [
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 643,
+        "limit": 741,
+        "gain": 16,
+        "lost": 9,
+        "switched": 50
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 640,
+        "limit": 741,
+        "gain": 20,
+        "lost": 16,
+        "switched": 76
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 644,
+        "limit": 741,
+        "gain": 20,
+        "lost": 12,
+        "switched": 75
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 634,
+        "limit": 741,
+        "gain": 20,
+        "lost": 22,
+        "switched": 88
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 630,
+        "limit": 741,
+        "gain": 19,
+        "lost": 25,
+        "switched": 88
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 618,
+        "limit": 741,
+        "gain": 18,
+        "lost": 36,
+        "switched": 83
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 617,
+        "limit": 741,
+        "gain": 20,
+        "lost": 39,
+        "switched": 91
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 621,
+        "limit": 741,
+        "gain": 23,
+        "lost": 38,
+        "switched": 85
+      }
+    ],
+    "selected": 3,
+    "external": {
+      "n": 1222,
+      "original": 4720,
+      "kept": 4823,
+      "limit": 5681,
+      "gain": 221,
+      "lost": 118,
+      "switched": 774
+    }
+  },
+  "scalar": {
+    "seed": 348,
+    "slots": 31,
+    "scalar": true,
+    "parameters": 321,
+    "train": 6139,
+    "before": {
+      "n": 136,
+      "original": 636,
+      "kept": 636,
+      "limit": 741,
+      "gain": 0,
+      "lost": 0,
+      "switched": 0
+    },
+    "history": [
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 624,
+        "limit": 741,
+        "gain": 4,
+        "lost": 16,
+        "switched": 69
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 624,
+        "limit": 741,
+        "gain": 4,
+        "lost": 16,
+        "switched": 73
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 624,
+        "limit": 741,
+        "gain": 4,
+        "lost": 16,
+        "switched": 70
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 623,
+        "limit": 741,
+        "gain": 3,
+        "lost": 16,
+        "switched": 68
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 624,
+        "limit": 741,
+        "gain": 4,
+        "lost": 16,
+        "switched": 69
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 624,
+        "limit": 741,
+        "gain": 4,
+        "lost": 16,
+        "switched": 69
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 624,
+        "limit": 741,
+        "gain": 4,
+        "lost": 16,
+        "switched": 69
+      },
+      {
+        "n": 136,
+        "original": 636,
+        "kept": 624,
+        "limit": 741,
+        "gain": 4,
+        "lost": 16,
+        "switched": 69
+      }
+    ],
+    "selected": 1,
+    "external": {
+      "n": 1222,
+      "original": 4720,
+      "kept": 4730,
+      "limit": 5681,
+      "gain": 81,
+      "lost": 71,
+      "switched": 614
+    }
+  }
+}
