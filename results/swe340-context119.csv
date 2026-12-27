@@ -1,0 +1,5 @@
+rows,prompt,cycles,census,digest,decode_gpu_ms,decode_wall_ms,distinct_per_layer,expert_ms,sparse_ms,score_ms,select_ms
+32,2033,18,8,a9b5bd2cec24c6e5,42.75,41.99,72.33,18.147,1.685,0.067,0.040
+32,12523,18,8,ac594a9f8c80dbe5,40.20,40.17,53.35,15.209,2.674,0.145,0.082
+8,12523,18,8,51bf76c2563877d1,18.12,18.10,,6.224,0.815,0.079,0.075
+8,2033,18,8,aa7551e2e1cbb7e5,19.73,19.61,,7.207,0.504,0.055,0.031
