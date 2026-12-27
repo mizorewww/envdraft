@@ -1,0 +1,127 @@
+{
+  "train": {
+    "states": 10143,
+    "retained": 46282,
+    "offered": 3516,
+    "offers": 11408,
+    "oracle": 3479.5,
+    "bridge_us_p50_p95": [
+      5.875,
+      27.625
+    ]
+  },
+  "base": {
+    "states": 168,
+    "retained": 754,
+    "offered": 35,
+    "offers": 93,
+    "oracle": 0,
+    "bridge_us_p50_p95": [
+      5.125,
+      11.246
+    ],
+    "cpu": {
+      "6": {
+        "selected": 0,
+        "wide": 0,
+        "net": 0,
+        "gain": 0,
+        "loss": 0
+      },
+      "9": {
+        "selected": 0,
+        "wide": 0,
+        "net": 0,
+        "gain": 0,
+        "loss": 0
+      },
+      "12": {
+        "selected": 0,
+        "wide": 0,
+        "net": 0,
+        "gain": 0,
+        "loss": 0
+      }
+    },
+    "draft": {
+      "6": {
+        "selected": 0,
+        "wide": 0,
+        "net": 0,
+        "gain": 0,
+        "loss": 0
+      },
+      "9": {
+        "selected": 0,
+        "wide": 0,
+        "net": 0,
+        "gain": 0,
+        "loss": 0
+      },
+      "12": {
+        "selected": 0,
+        "wide": 0,
+        "net": 0,
+        "gain": 0,
+        "loss": 0
+      }
+    }
+  },
+  "other": {
+    "states": 2329,
+    "retained": 10631,
+    "offered": 319,
+    "offers": 1052,
+    "oracle": 275.72,
+    "bridge_us_p50_p95": [
+      4.792,
+      20.3
+    ],
+    "cpu": {
+      "6": {
+        "selected": 38,
+        "wide": 38,
+        "net": 99.48,
+        "gain": 128.12,
+        "loss": 28.64
+      },
+      "9": {
+        "selected": 29,
+        "wide": 29,
+        "net": 80.26,
+        "gain": 105.86,
+        "loss": 25.6
+      },
+      "12": {
+        "selected": 24,
+        "wide": 19,
+        "net": 62.48,
+        "gain": 74.72,
+        "loss": 12.24
+      }
+    },
+    "draft": {
+      "6": {
+        "selected": 65,
+        "wide": 63,
+        "net": 108.48,
+        "gain": 160.64,
+        "loss": 52.16
+      },
+      "9": {
+        "selected": 52,
+        "wide": 39,
+        "net": 88.66,
+        "gain": 118.62,
+        "loss": 29.96
+      },
+      "12": {
+        "selected": 51,
+        "wide": 21,
+        "net": 74.32,
+        "gain": 84.56,
+        "loss": 10.24
+      }
+    }
+  }
+}
