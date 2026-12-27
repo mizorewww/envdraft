@@ -14,6 +14,7 @@ import numpy as np
 from bench.lattice import EOS, records
 from tuning.contexts import frames
 from tuning.data import normalize
+from tuning.depth_replay import correct, read
 from tuning.export import digest
 from tuning.longblock import extend
 from tuning.network import Network
@@ -143,7 +144,7 @@ def stopped(pool, gold, retained, top4, top16, logits):
     )
 
 
-def infer(net, weights, ids, first, tape, captures, batch, width=8):
+def infer(net, weights, ids, first, tape, captures, batch, width=8, corrections=None):
     # All models, including at old anchors, run the same MLX approximation.
     # Never feed the native future tree, logits or saved last-layer activations.
     kv = mx.array(tape).view(mx.bfloat16)
@@ -173,8 +174,12 @@ def infer(net, weights, ids, first, tape, captures, batch, width=8):
         if width == 16:
             sample = extend(sample)
         for name, w in weights.items():
-            h = net.forward(sample, w)
+            p = (corrections or {}).get(name)
+            layers = [] if p is not None else None
+            h = net.forward(sample, w, layers=layers)
             z = normalize(h[:, 1:], w["norm.weight"])
+            if p is not None:
+                z = correct(z, [a[:, 1:] for a in layers[:-1]], p)
             logits = (z @ net.head.T).astype(mx.float32)
             pool, prob = distribution(z, anchors[ix], net, logits=logits)
             gold = future[start:end]
@@ -199,7 +204,7 @@ def infer(net, weights, ids, first, tape, captures, batch, width=8):
     }
 
 
-def evaluate(source, external, adapters, batch, width=8):
+def evaluate(source, external, adapters, batch, width=8, depth=()):
     reference = [m for m, _ in records(source)]
     seen = {m["digest"] for m in reference}
     tasks = {m["task"] for m in reference}
@@ -208,6 +213,8 @@ def evaluate(source, external, adapters, batch, width=8):
     net = Network(64, 318)
     weights = {"stock": net.w}
     hashes = {}
+    parents = {}
+    corrections = {}
     for name, file in adapters:
         if name in weights:
             raise ValueError("duplicate model")
@@ -220,10 +227,19 @@ def evaluate(source, external, adapters, batch, width=8):
             raise ValueError("adapter geometry")
         weights[name] = net.weights(params)
         hashes[name] = digest(file)
+        parents[name] = json.loads(meta["state"])["config"].get("adapter_npz")
+    for name, base, file in depth:
+        if name in weights or base not in parents:
+            raise ValueError("duplicate name or missing frozen parent")
+        corrections[name] = read(Path(file), parents[base])
+        weights[name] = weights[base]
+        hashes[name] = {"base": base, "correction": digest(Path(file))}
     mx.eval(weights)
     rows = []
     for ids, first, tape, captures, omitted in trajectories(external, seen):
-        paths = infer(net, weights, ids, first, tape, captures, batch, width)
+        paths = infer(
+            net, weights, ids, first, tape, captures, batch, width, corrections
+        )
         values = {k: opts.pop("stock_tree") for k, opts in paths.items()}
         anchor = [
             s
@@ -301,6 +317,13 @@ if __name__ == "__main__":
     )
     p.add_argument("--batch", type=int, default=32)
     p.add_argument("--width", type=int, choices=(8, 16), default=8)
+    p.add_argument(
+        "--depth",
+        action="append",
+        nargs=3,
+        default=[],
+        metavar=("NAME", "PARENT", "NPZ"),
+    )
     args = p.parse_args()
     report = evaluate(
         args.source,
@@ -308,6 +331,7 @@ if __name__ == "__main__":
         [(k, Path(v)) for k, v in args.adapter],
         args.batch,
         args.width,
+        args.depth,
     )
     with args.out.open("x") as f:
         print(json.dumps(report, indent=2), file=f)

@@ -105,6 +105,7 @@ def restore(a):
         raise ValueError("invalid GPU adapter")
     del d
     c["source"] = States(a.source, extra=a.extra).digest
+    c["adapter_npz"] = digest(a.adapter)
     if a.dest.exists():
         raise FileExistsError(a.dest)
     save(a.dest, params, meta)

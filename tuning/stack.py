@@ -40,7 +40,7 @@ class Stack(Model):
         }
         mx.eval(self.w)
 
-    def forward(self, inputs, weights=None, *, start=0, stop=5):
+    def forward(self, inputs, weights=None, *, start=0, stop=5, layers=None):
         if not 0 <= start < stop <= 5:
             raise ValueError("invalid draft layer range")
         x, kv, pos = inputs
@@ -107,6 +107,8 @@ class Stack(Model):
             up = linear(z, "mlp.up_proj").astype(mx.float32)
             a = (gate * mx.sigmoid(gate) * up).astype(mx.bfloat16)
             x = conv(linear(a, "mlp.down_proj"), d, base, 1, x)
+            if layers is not None:
+                layers.append(x)
         return x
 
 
