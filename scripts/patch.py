@@ -358,15 +358,20 @@ def file_patch(rel, changes):
     # Known, reproducible intermediate versions only. Never overwrite an
     # unrelated local edit in a shared Splash checkout.
     previous = {
+        "runtime/model/Qwen4ExpTarget.cpp": {
+            "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
+        },
         "runtime/ops/MoE.cpp": {
             "b7cb17d7201d84e0e3867453fbde31cee7adaa482ff446dd46db4ac26d21faaa",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "2c217d898f262a09a391fc790935dd438c1badf480167e81cfcd2b0a04bff64b",
             "50a1971e5f27f7c49fba703fc037acb778371d9b41e9fd957b173ada2e498af5",
             "38d9ec3bec2e57502e5b5183f09d3c8d55395da4533e9d3f455923fe44cef2be",
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "e76ca936b4f228cf883ad09e0aa0c02ff59dc49d93f5253b57712ca44a5c7dea",
             "4a2838c0434fd40ed30bac601d353ddf5cd4d5de2448d36711070aba248796b6",
             "7f87ebd33d11ca9664bb0dcadae08d3f0abf2e58f4b681b313ca0dbc0514cad3",
             "d70e5b20754a52ba72e2a95e942a8a2646fe6d25b896b9376fc7a357307b7da9",
@@ -501,6 +506,15 @@ if not direct.exists() or direct.read_text() != source:
 # Function constant 5 is local to the register decode pipelines. The original
 # and fused entry points use slots 0..2 for formats and 4 for their epilogue.
 file_patch(
+    "runtime/ops/Linear.hpp",
+    [
+        (
+            "  PreparedInput prepared{};\n};",
+            "  PreparedInput prepared{};\n  bool lowTable = false;\n};",
+        )
+    ],
+)
+file_patch(
     "runtime/ops/LinearGguf.cpp",
     [
         ('#include "Linear.hpp"', '#include "Linear.hpp"\n#include "model/Expert.hpp"'),
@@ -527,7 +541,16 @@ file_patch(
         ),
         (
             "              {s.outputSize / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});\n    specializeEpilogue(graph, epilogue, plan.destination());",
-            "              {s.outputSize / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});\n    specializeEpilogue(graph, epilogue, plan.destination());\n    direct({&s, 1});",
+            """              {s.outputSize / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});
+    specializeEpilogue(graph, epilogue, plan.destination());
+    direct({&s, 1});
+    if (b.lowTable) {
+      if (w.rows != 8 || k != 8192 || n != 256 || config.splits <= 1 || segments.size() != 1)
+        throw std::invalid_argument("invalid hyper low table");
+      requireBytes(b.output, tableBytes(n, w.rows) + tableSumsBytes(LinearInput::Table16, n, w.rows),
+                   "hyper low table and sums");
+      graph.specialize({{7, 1u}});
+    }""",
         ),
     ],
 )
@@ -539,7 +562,13 @@ file_patch(
             """namespace gguf_sg {
 constant uint kEnvDirect [[function_constant(5)]];
 constant uint kEnvSplits [[function_constant(6)]];
+constant uint kEnvLow [[function_constant(7)]];
 constant bool kEnvRead = is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u;""",
+        ),
+        (
+            "  split_add<GGUF_TILE_COLUMNS, L * 8, GGUF_REGISTER_THREADS>(",
+            (root / "native/HyperLow.inc").read_text()
+            + "  split_add<GGUF_TILE_COLUMNS, L * 8, GGUF_REGISTER_THREADS>(",
         ),
         (
             "groups = K / 32, splits = p.splits;",
@@ -664,6 +693,16 @@ file_patch(
     ],
 )
 file_patch(
+    "runtime/model/Qwen4Steps.cpp",
+    [
+        (
+            "{&Qwen4Scratch::low, bytesFor<uint16_t>(g.hyperRank), 0, false},",
+            """{&Qwen4Scratch::low, bytesFor<uint16_t>(g.hyperRank),
+       decode && g.hyperRank == 256 ? ops::tableSumsBytes(ops::LinearInput::Table16, g.hyperRank, 8) : 0, false},""",
+        ),
+    ],
+)
+file_patch(
     "runtime/model/Qwen4ExpTarget.cpp",
     [
         (
@@ -690,8 +729,32 @@ file_patch(
         (
             "{.input = h.normalized, .output = h.low, .scratch = scratch}, hyper.down,",
             """{.input = h.normalized, .output = h.low, .scratch = scratch,
-                          .prepared = pack ? ops::PreparedInput{h.normalized, downPlan.input()} : ops::PreparedInput{}},
+                          .prepared = pack ? ops::PreparedInput{h.normalized, downPlan.input()} : ops::PreparedInput{},
+                          .lowTable = lowTable},
              hyper.down,""",
+        ),
+        (
+            "  linear.add(step.graph, {.input = h.normalized, .output = h.low,",
+            """  static const auto low = std::getenv("ENVDRAFT_LOW");
+  const bool lowTable = envdraft::expert.turbo && low && low[0] == '1' && !low[1] &&
+                        step.decode && rows == 8 && hs.hidden == 2048 && hs.rank == 256 && hs.streams == 4 &&
+                        downPlan.input() == ops::LinearInput::Table16 && upPlan.input() == downPlan.input() &&
+                        downPlan.configuration().splits > 1 && !hyper.down.lora && !hyper.up.lora &&
+                        !hyper.down.rotation && !hyper.up.rotation && hyper.down.blocks().segments.size() == 1;
+  linear.add(step.graph, {.input = h.normalized, .output = h.low,""",
+        ),
+        (
+            "  ops::PreparedInput prepared =\n      lowInDown ? ops::PreparedInput{}",
+            """  if (lowTable) {
+    auto upScratch = scratch;
+    upScratch.input = h.low;
+    upScratch.sums = h.low.from(ops::tableBytes(hs.rank, rows));
+    linear.add(step.graph, {.input = h.low, .output = h.gate, .scratch = upScratch,
+                            .prepared = {h.low, upPlan.input()}}, hyper.up, upPlan);
+    return ops::HyperConnection::addMix(step.graph, h.normalized, h.gate, std::move(output), hs, rows, scratch, next);
+  }
+  ops::PreparedInput prepared =
+      lowInDown ? ops::PreparedInput{}""",
         ),
     ],
 )
