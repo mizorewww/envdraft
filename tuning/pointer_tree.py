@@ -79,20 +79,24 @@ def anchors(root, tok, known):
             )
 
 
-def infer(net, params, z, code, native, unary, depth, branches, limit):
+def infer(
+    net, params, z, code, native, unary, depth, branches, limit, policy=None, prev=None
+):
     # Inputs contain no reference continuations. Score all siblings at
     # their own parent's context, even if that parent was a wrong guess.
-    raw = mx.array(
-        np.array(
-            [
-                merge(row, node.offer())[:limit]
-                for row, node in zip(native, branches, strict=True)
-            ],
-            np.int32,
-        )
+    raw = np.array(
+        [
+            merge(row, node.offer())[:limit]
+            for row, node in zip(native, branches, strict=True)
+        ],
+        np.int32,
     )
+    previous = np.array([node.history[-1] for node in branches], np.int32)
+    if policy is not None:
+        raw = policy.extend(raw, depth, previous)[:, :limit]
+    raw = mx.array(raw)
     ids = mx.maximum(raw[..., 0], 0)
-    parent = mx.array([node.history[-1] for node in branches])
+    parent = mx.array(previous)
     query = code * net.pred[parent].astype(mx.float32)
     edge = (
         query[:, None, :] @ net.succ[ids].astype(mx.float32).swapaxes(-1, -2)
@@ -101,16 +105,20 @@ def infer(net, params, z, code, native, unary, depth, branches, limit):
         more = (z[:, None, :] @ net.head[ids[:, 16:]].swapaxes(-1, -2)).squeeze(-2)
         unary = mx.concatenate([unary, more.astype(mx.float32)], axis=1)
     x = features(raw, mx.stack([unary, edge], axis=-1), mx.array(depth[:, None]))
-    return np.asarray(raw[..., 0]), np.asarray(mx.softmax(choose(params, x), axis=-1))
+    logits = choose(params, x)
+    if policy is not None:
+        logits = policy.rescore(net, logits, z, ids, parent, prev)
+    return np.asarray(raw[..., 0]), np.asarray(mx.softmax(logits, axis=-1))
 
 
-def grow(net, proj, params, block, roots, limit):
+def grow(net, proj, params, block, roots, limit, policy=None):
     z = block["z"]
     code = (z @ proj.T).astype(mx.bfloat16).astype(mx.float32)
     native = np.asarray(block["pool"])
     prior = np.array([0, -0.35, -0.8, -0.75, -0.75, -0.85, -0.45], np.float32)
     n = len(roots)
     contexts = [roots]
+    prev = None
     batch = np.arange(n)
     depth = np.zeros(n, int)
     mass = np.ones(n)
@@ -132,6 +140,8 @@ def grow(net, proj, params, block, roots, limit):
             depth,
             node,
             limit,
+            policy,
+            prev,
         )
         pos = np.argsort(-prob, axis=1, kind="stable")[:, :4]
         selected = np.take_along_axis(ids, pos, 1)
