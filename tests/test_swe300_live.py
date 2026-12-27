@@ -142,6 +142,23 @@ class LiveSweepTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 experiment_options("toolwide", ["direct16", "indexed", flag])
 
+    def test_history_settings(self):
+        from bench.swe300_live import experiment_options
+
+        for count in (0, 64, 512):
+            self.assertEqual(
+                experiment_options("toolwide", ["history"], refresh=count),
+                {"ENVDRAFT_HISTORY": "1", "ENVDRAFT_REFRESH": str(count)},
+            )
+        for count in (-1, 513):
+            with self.assertRaises(ValueError):
+                experiment_options("toolwide", ["history"], refresh=count)
+        for flags in ([], ["history", "long"], ["history", "pointer"]):
+            with self.assertRaises(ValueError):
+                experiment_options("toolwide", flags, refresh=32)
+        with self.assertRaises(ValueError):
+            experiment_options("budget", ["history"])
+
     def test_kernel_override_stays_in_the_run(self):
         import os
 

@@ -178,6 +178,7 @@ def reaches_floor(scores, minimum):
 
 
 KERNELS = (
+    "history",
     "direct16",
     "gate",
     "compact",
@@ -209,11 +210,20 @@ KERNELS = (
 
 
 def experiment_options(
-    mode, kernels, reach=None, grow=False, ancestors=None, graft=None
+    mode, kernels, reach=None, grow=False, ancestors=None, graft=None, refresh=None
 ):
     names = set(kernels)
     if names.difference(KERNELS):
         raise ValueError("unknown kernel")
+    if "history" in names and (
+        mode != "toolwide"
+        or ancestors is not None
+        or graft is not None
+        or names.intersection({"long", "pointer"})
+    ):
+        raise ValueError("history requires the standard seven mask toolwide tree")
+    if refresh is not None and ("history" not in names or not 0 <= refresh <= 512):
+        raise ValueError("refresh needs history and a token interval in 0..512")
     if names and mode not in {
         "turbo",
         "fusionfast",
@@ -270,6 +280,8 @@ def experiment_options(
     }
     if reach is not None:
         flags["ENVDRAFT_REACH"] = str(reach)
+    if refresh is not None:
+        flags["ENVDRAFT_REFRESH"] = str(refresh)
     if grow:
         flags["ENVDRAFT_GROW"] = "1"
     if ancestors is not None:
@@ -312,6 +324,7 @@ def main():
     )
     parser.add_argument("--repo", action="store_true", help="run EnvDraft commit tasks")
     parser.add_argument("--kernel", choices=KERNELS, action="append", default=[])
+    parser.add_argument("--refresh", type=int, help="tokens between history refreshes")
     parser.add_argument("--ancestors", type=Path, help="projected 31-to-7 reranker")
     parser.add_argument("--graft", type=Path, help="verified QSA fragment forest")
     parser.add_argument("--reach", type=int, help="per-mille minimum estimated reach")
@@ -338,7 +351,13 @@ def main():
         args.kernel.append("direct16")
     try:
         flags = experiment_options(
-            args.mode, args.kernel, args.reach, args.grow, args.ancestors, args.graft
+            args.mode,
+            args.kernel,
+            args.reach,
+            args.grow,
+            args.ancestors,
+            args.graft,
+            args.refresh,
         )
     except ValueError as error:
         parser.error(str(error))
