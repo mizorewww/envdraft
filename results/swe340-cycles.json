@@ -1,0 +1,112 @@
+{
+  "gpu": "A6000",
+  "paired": {
+    "test.post_tool": {
+      "requests": 11,
+      "states": 244,
+      "native": 1031,
+      "v20": 1106,
+      "v20_base": 1031,
+      "v20_mismatch": 0,
+      "v21": 1105,
+      "v21_base": 1031,
+      "v21_mismatch": 0
+    },
+    "external.initial": {
+      "requests": 4,
+      "states": 107,
+      "native": 466,
+      "v20": 500,
+      "v20_base": 466,
+      "v20_mismatch": 0,
+      "v21": 504,
+      "v21_base": 466,
+      "v21_mismatch": 0
+    },
+    "external.post_tool": {
+      "requests": 12,
+      "states": 414,
+      "native": 1866,
+      "v20": 1898,
+      "v20_base": 1868,
+      "v20_mismatch": 3,
+      "v21": 1904,
+      "v21_base": 1868,
+      "v21_mismatch": 3
+    },
+    "external.generation": {
+      "requests": 4,
+      "states": 455,
+      "native": 1716,
+      "v20": 1713,
+      "v20_base": 1717,
+      "v20_mismatch": 1,
+      "v21": 1714,
+      "v21_base": 1717,
+      "v21_mismatch": 1
+    }
+  },
+  "v20": {
+    "adapter_sha256": "ee90eb166178260c237cbd3939e1be326c040e7c019733e8760ab0fb7c310b3a",
+    "draft_sha256": "27387ebb48f04a110384d1109b279615fc028ce18a92e2868e65de90a8b90d55",
+    "config": {
+      "rank": 64,
+      "seed": 318,
+      "training_source": "172e3c14636b32be5dd2f0f28c7e02a29bb323a64e87a9bca5ebee5548a10ddf",
+      "base_sha256": "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1",
+      "training": 16959,
+      "dev": 158,
+      "parameters": 12229248,
+      "lr": 2e-05,
+      "batch": 24,
+      "epochs": 1,
+      "backend": "cuda",
+      "smoke": false,
+      "adaptive": true,
+      "margin": true,
+      "grid": "4dffc55c4af665fc80735ec0120048b4195f2067e39a3abfdc9d34377b318568",
+      "segments": 1384,
+      "initial_npz": "8a1b4591e31bc901aa016d8e9a5de1c287e5660e390113f7f357bc6b53e6efaa",
+      "source": "3da34773e51efdcc301f7ad41b5e4125bbdf7732a0ff71fddaf65e7ad17e4f20"
+    },
+    "metrics": {
+      "step": 707,
+      "dev": -0.009397923946380615,
+      "full": 1.8085730075836182,
+      "prefix": 3.169647693634033,
+      "relative_hidden_max": 0.04947342351078987
+    }
+  },
+  "v21": {
+    "adapter_sha256": "0a4774a452905dfca118f1970dd0b44d43577c389ec2890d093b5612c6bbbbcd",
+    "draft_sha256": "745a57b40b19ecf5822e35c30626fa0387b4b39a133019cd2a486a1c0fe4275a",
+    "config": {
+      "rank": 64,
+      "seed": 318,
+      "training_source": "172e3c14636b32be5dd2f0f28c7e02a29bb323a64e87a9bca5ebee5548a10ddf",
+      "base_sha256": "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1",
+      "training": 16959,
+      "dev": 158,
+      "parameters": 12229248,
+      "lr": 2e-05,
+      "batch": 24,
+      "epochs": 1,
+      "backend": "cuda",
+      "smoke": false,
+      "adaptive": true,
+      "margin": true,
+      "cycles": true,
+      "grid": "4dffc55c4af665fc80735ec0120048b4195f2067e39a3abfdc9d34377b318568",
+      "segments": 1384,
+      "initial_npz": "8a1b4591e31bc901aa016d8e9a5de1c287e5660e390113f7f357bc6b53e6efaa",
+      "source": "3da34773e51efdcc301f7ad41b5e4125bbdf7732a0ff71fddaf65e7ad17e4f20"
+    },
+    "metrics": {
+      "step": 353,
+      "dev": -0.009527981281280518,
+      "full": 1.8112033605575562,
+      "prefix": 3.165853261947632,
+      "relative_hidden_max": 0.04947342351078987
+    }
+  }
+}

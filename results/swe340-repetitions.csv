@@ -1,0 +1,7 @@
+experiment,task,complete_calls,distinct_call_result_pairs,repeated_runs,adjacent_duplicates,most_repeated_tool,longest_run,block_start,block_period,repeats,block_calls,block_turn_tokens
+grid20,extract,4,4,0,0,,1,,0,0,0,0
+grid20,exit,10,10,0,0,,1,,0,0,0,0
+grid20,single,16,16,0,0,,1,,0,0,0,0
+cycles21,extract,4,4,0,0,,1,,0,0,0,0
+cycles21,exit,4,4,0,0,,1,,0,0,0,0
+cycles21,single,168,8,1,159,edit,160,8,1,160,160,17600
