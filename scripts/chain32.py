@@ -383,7 +383,41 @@ def history(s):
 
 struct HistoryParams {""",
     )
-    return one(s, "retained > 16 ||", "retained > (archive32() ? 32u : 16u) ||")
+    s = one(s, "retained > 16 ||", "retained > (archive32() ? 32u : 16u) ||")
+    s = one(
+        s,
+        "uint32_t shortSteps = 0;",
+        """uint32_t shortSteps = 0;
+    int deficit = 0;
+    static bool trackDeficit() {
+        static const bool on = std::getenv("ENVDRAFT_HISTORY_DEFICIT") != nullptr;
+        return on;
+    }""",
+    )
+    s = one(
+        s,
+        "bool adaptive = refreshOnDrop())",
+        "bool adaptive = refreshOnDrop(), bool track = trackDeficit())",
+    )
+    s = one(
+        s,
+        "elapsed < every &&",
+        "elapsed < every && !(track && elapsed >= 48 && deficit >= 6) &&",
+    )
+    s = one(
+        s,
+        "scheduled = false;\n        shortSteps = 0;",
+        "scheduled = false;\n        deficit = shortSteps = 0;",
+    )
+    s = one(
+        s,
+        "} else shortSteps = 0;",
+        """    deficit = replacing ? 0 : std::clamp(deficit + 5 - int(retained), 0, 12);
+        } else deficit = shortSteps = 0;""",
+    )
+    return one(
+        s, "if (!reusable) shortSteps = 0;", "if (!reusable) deficit = shortSteps = 0;"
+    )
 
 
 def wide_gate(s):

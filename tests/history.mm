@@ -82,9 +82,26 @@ static void continuity() {
   assert(!hist.append(128,true));
   advance(2,true);
   assert(hist.shortSteps==0 && hist.append(128,true));
+#ifdef TEST_CHAIN32
+  for(int i=0;i<3;i++) advance(14,false);
+  advance(1,false);
+  advance(2,false);
+  assert(hist.deficit==7 && hist.append(128,false,true)); // only 45 tokens
+  advance(3,false);
+  assert(!hist.append(128,false,true) && hist.append(128,false,false));
+  advance(16,false);
+  assert(hist.deficit==0 && hist.append(128,false,true));
+  for(int i=0;i<5;i++) advance(1,false);
+  assert(hist.deficit==12 && !hist.append(128,false,true));
+  advance(3,true);
+  assert(hist.deficit==0 && hist.append(128,false,true));
+#endif
   advance(2,false);
   hist.prepare(t,4,t.size(),true);
   assert(!hist.append(64) && hist.shortSteps==0);
+#ifdef TEST_CHAIN32
+  assert(hist.deficit==0);
+#endif
 }
 
 static float decode(uint16_t b) {return std::bit_cast<float>(uint32_t(b)<<16);}

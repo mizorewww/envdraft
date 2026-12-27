@@ -270,6 +270,16 @@ class LiveSweepTests(unittest.TestCase):
                 experiment_options("toolwide", early, refresh=count)
         with self.assertRaises(ValueError):
             experiment_options("toolwide", ["history-drop"], refresh=128)
+        deficit = ["history", "history-deficit"]
+        flags = experiment_options("toolwide", deficit, refresh=128, chain32=64)
+        self.assertEqual(flags["ENVDRAFT_HISTORY_DEFICIT"], "1")
+        for steps, chain in ((48, 64), (None, 64), (128, None)):
+            with self.assertRaises(ValueError):
+                experiment_options("toolwide", deficit, refresh=steps, chain32=chain)
+        with self.assertRaises(ValueError):
+            experiment_options(
+                "toolwide", [*deficit, "history-drop"], refresh=128, chain32=64
+            )
         for flags in ([], ["history", "long"], ["history", "pointer"]):
             with self.assertRaises(ValueError):
                 experiment_options("toolwide", flags, refresh=32)

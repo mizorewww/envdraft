@@ -191,6 +191,7 @@ KERNELS = (
     "prefetch-meta16",
     "history",
     "history-drop",
+    "history-deficit",
     "heavy16",
     "tiers16",
     "route-scores",
@@ -295,6 +296,12 @@ def experiment_options(
         raise ValueError("history blocks requires history and a count in 1..503")
     if "history-drop" in names and (refresh is None or refresh <= 32):
         raise ValueError("early refresh needs history with an interval above 32")
+    if "history-deficit" in names and (
+        chain32 is None or refresh is None or refresh <= 48 or "history-drop" in names
+    ):
+        raise ValueError(
+            "history-deficit requires --chain32 and a refresh interval above 48 without history-drop"
+        )
     if names and mode not in {
         "turbo",
         "fusionfast",
