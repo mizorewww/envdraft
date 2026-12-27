@@ -641,6 +641,7 @@ def file_patch(rel, changes):
             "8c024de72d9db88282f095129cf314e5c173eaf5f30e3b9bcb53138427411a8f",
         },
         "runtime/metal/MetalBackend.mm": {
+            "35501f31fbfdb61e98e51341a0edfae410034ce55580eaf190e4cb6687b38be0",
             "47ebe0bb66bd24385315b47cfad719676fb423a6271060ef996d237782de75a5",
             "59fc5a15efadc427caf4cf89ce8931345b90c5d322ada55d3fcb3f186d2929ba",
             "f7cd50d9b09d8572604af96a285518112fcc05a4aee2856625ef98097966ab17",
@@ -1921,7 +1922,7 @@ file_patch(
             "                    auto step = events.begin();",
             """                    static const auto sync = std::getenv("ENVDRAFT_SYNC");
                     static const auto independent = std::getenv("ENVDRAFT_INDEPENDENT");
-                    const bool waves = independent && (independent[0] >= '1' && independent[0] <= '4') && !independent[1] &&
+                    const bool waves = independent && (independent[0] >= '1' && independent[0] <= '5') && !independent[1] &&
                         events.empty() && dispatches.size() >= 256 &&
                         std::ranges::any_of(dispatches, [](const auto &d) {
                             return d.source->pipelineName == "decode_accept_tree";
@@ -1929,17 +1930,23 @@ file_patch(
                     const bool explicitSync = waves || (sync && sync[0] == '1' && !sync[1] &&
                                               dispatches.size() >= 256);
                     envdraft::Independent pending;
-                    const bool plain = waves && independent[0] == '4';
+                    const bool plain = waves && independent[0] >= '4';
+                    const bool bounded = waves && independent[0] == '5';
                     const auto mustFence = [&](envdraft::Independent &state, const PreparedDispatch &op) {
                         const auto &d = *op.source;
-                        const bool direct = !d.indirectThreadgroups.buffer && !d.addresses.buffers;
-                        return state.fence(direct ? d.buffers.size() : 0, [&](size_t i) -> envdraft::Independent::View {
-                            const auto &v = *d.buffers[i].buffer.impl_;
-                            // A direct binding may refer to addressable storage.
-                            // Do not cross an operation which follows any table
-                            // or uses external memory with unknown aliases.
-                            if (v.allocation->owner || !v.allocation->reaches.empty() ||
+                        const bool direct = !d.indirectThreadgroups.buffer && (!d.addresses.buffers || bounded);
+                        const size_t listed = d.addresses.buffers ? d.addresses.buffers->size() : 0;
+                        return state.fence(direct ? d.buffers.size()+listed : 0, [&](size_t i) -> envdraft::Independent::View {
+                            const bool table = i >= d.buffers.size();
+                            const auto &v = table ? *(*d.addresses.buffers)[i-d.buffers.size()].impl_ :
+                                                   *d.buffers[i].buffer.impl_;
+                            // Explicit addresses are tracked as writes. Reject
+                            // any nested address reachable within these bytes.
+                            const auto &ranges = v.allocation->reaches;
+                            if (v.allocation->owner || (!ranges.empty() && (!bounded ||
+                                envdraft::Independent::reachesTable(ranges,v.offsetBytes,v.lengthBytes))) ||
                                 (!plain && v.allocation->reach != BufferReach::Bound)) return {};
+                            if (table) return {v.allocation.get(), v.offsetBytes, v.lengthBytes, false};
                             const auto slot = d.buffers[i].index;
                             const bool read = slot < 32 && (op.readMask & (1u << slot));
                             return {v.allocation.get(), v.offsetBytes, v.lengthBytes, read};
@@ -2060,7 +2067,7 @@ file_patch(
         desc.maxTotalThreadsPerThreadgroup = dense ? GGUF_REGISTER_THREADS : GGUF_STAGED_THREADS;
         result = [device newComputePipelineStateWithDescriptor:desc options:MTLPipelineOptionNone
                                                   reflection:nil error:&error];
-    } else if (readMask && waveMode && waveMode[0] >= '2' && waveMode[0] <= '4' && !waveMode[1]) {
+    } else if (readMask && waveMode && waveMode[0] >= '2' && waveMode[0] <= '5' && !waveMode[1]) {
         MTLComputePipelineReflection *info = nil;
         result = [device newComputePipelineStateWithFunction:function options:MTLPipelineOptionBindingInfo
                                                   reflection:&info error:&error];

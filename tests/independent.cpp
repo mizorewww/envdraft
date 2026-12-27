@@ -10,6 +10,21 @@ using Group = std::vector<View>;
 
 int main() {
   {
+    struct R { uint64_t offsetBytes, lengthBytes; };
+    const R ranges[] = {{17, 10}, {501, 40}};
+    assert(!Plan::reachesTable(ranges, 0, 17));
+    assert(Plan::reachesTable(ranges, 0, 18));
+    assert(Plan::reachesTable(ranges, 26, 1));
+    assert(!Plan::reachesTable(ranges, 27, 474));
+    assert(Plan::reachesTable(ranges, 27, 475));
+    assert(Plan::reachesTable(ranges, 530, 5));
+    assert(!Plan::reachesTable(ranges, 541, 13));
+    assert(Plan::reachesTable(ranges, UINT64_MAX - 5, 7));
+    assert(Plan::reachesTable(ranges, 0, 0));
+    const R invalid[] = {{UINT64_MAX - 3, 8}};
+    assert(Plan::reachesTable(invalid, 1, 1));
+  }
+  {
     const char *pipeline[] = {"before",
                               "gguf_float_af4g64_f32",
                               "block_indexer_pool_tree",

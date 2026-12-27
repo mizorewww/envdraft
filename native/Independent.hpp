@@ -23,6 +23,20 @@ struct Independent {
   size_t end = 0;
   bool unknown = false;
 
+  // A table reach describes a byte range within a parent allocation, which
+  // may also contain unrelated subviews. Only follow pointers stored in
+  // the bound view. Treat damaged metadata conservatively.
+  template <class Ranges>
+  static bool reachesTable(const Ranges &ranges, uint64_t start, uint64_t length) {
+    if (!length || length > UINT64_MAX - start) return true;
+    for (const auto &r : ranges) {
+      if (!r.lengthBytes || r.lengthBytes > UINT64_MAX - r.offsetBytes) return true;
+      if (start < r.offsetBytes + r.lengthBytes && r.offsetBytes < start + length)
+        return true;
+    }
+    return false;
+  }
+
   static bool conflicts(const View &a, const View &b) {
     return !(a.readOnly && b.readOnly) && a.allocation == b.allocation &&
            a.first / 128 <= (b.first + b.bytes - 1) / 128 &&
