@@ -11,6 +11,8 @@ class FirstSlot(unittest.TestCase):
         # The wrong branch gets the first node, leaving just one more node.
         choices = [[(0.7, False), (0.3, True)], [(1.0, True)]]
         self.assertEqual(tree(choices, 0, 3, True), 1)
+        self.assertEqual(tree(choices, 0, 3, 0.5), 1)
+        self.assertEqual(tree(choices, 0, 3, 0.25), 2)
         self.assertEqual(tree(choices, 0, 3, False), 2)
         self.assertEqual(tree(choices, 0, 8, False), 3)
         self.assertEqual(tree(choices, 2, 8, False), 1)
