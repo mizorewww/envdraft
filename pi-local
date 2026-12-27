@@ -30,6 +30,8 @@ if [[ ! -x "$SPLASH/build/splash" || ! -x "$SPLASH/.venv/bin/python" ||
       "$SPLASH/runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal" -nt "$SPLASH/build/splash.metallib" ||
       "$SPLASH/runtime/model/Qwen4ExpTarget.cpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/model/Qwen4Steps.cpp" -nt "$SPLASH/build/splash" ||
+      "$SPLASH/runtime/model/ModelDescriptor.mm" -nt "$SPLASH/build/splash" ||
+      "$SPLASH/runtime/ops/ExecutionPlans.hpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/ops/Linear.hpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/ops/HyperConnection.cpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/ops/HyperConnection.hpp" -nt "$SPLASH/build/splash" ||

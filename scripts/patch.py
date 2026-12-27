@@ -803,3 +803,37 @@ file_patch(
         ),
     ],
 )
+
+
+# Deliberately extrapolate the causal 8-row draft with eight additional
+# masks. Do not edit its checkpoint or touch the target's verify width.
+file_patch(
+    "runtime/model/ModelDescriptor.mm",
+    [
+        (
+            '#include "ModelDescriptor.hpp"',
+            '#include "ModelDescriptor.hpp"\n#include <cstdlib>',
+        ),
+        (
+            "  if (trainedRows >= SPLASH_DRAFT_LONG_QUERY_ROWS) heads.longestBlock = SPLASH_DRAFT_LONG_QUERY_ROWS;",
+            """  const auto extend = std::getenv("ENVDRAFT_LONG");
+  if (trainedRows >= SPLASH_DRAFT_LONG_QUERY_ROWS ||
+      (extend && extend[0] == '1' && !extend[1] && trainedRows == 8 &&
+       target.hyperConnected() && target.maskToken == 248077 && target.draftReadsNextMix))
+    heads.longestBlock = SPLASH_DRAFT_LONG_QUERY_ROWS;""",
+        ),
+    ],
+)
+file_patch(
+    "runtime/ops/ExecutionPlans.hpp",
+    [
+        ("#include <cstdint>", "#include <cstdint>\n#include <cstdlib>"),
+        (
+            "    return lanes == 1 && calibration().matmulLanes == MatmulLanes::Quads ? longest : SPLASH_DRAFT_QUERY_ROWS;",
+            """    static const auto extend = std::getenv("ENVDRAFT_LONG");
+    const bool experiment = extend && extend[0] == '1' && !extend[1];
+    return lanes == 1 && (experiment || calibration().matmulLanes == MatmulLanes::Quads)
+               ? longest : SPLASH_DRAFT_QUERY_ROWS;""",
+        ),
+    ],
+)
