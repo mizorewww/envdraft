@@ -415,6 +415,7 @@ for name in (
     "Budget.inc",
     "Long.inc",
     "Expert.hpp",
+    "Independent.hpp",
     "Pack.hpp",
     "EnvDraft.hpp",
     "Fusion.hpp",
@@ -444,7 +445,9 @@ def file_patch(rel, changes):
             "8c024de72d9db88282f095129cf314e5c173eaf5f30e3b9bcb53138427411a8f",
         },
         "runtime/metal/MetalBackend.mm": {
+            "bc0b8330ef5fa864a64bc7b89833f2bb455f9202374b88b00acd5be824fbd416",
             "11163d9d7ea1c32b95dc5a9959940111005b8c336f345c59406ea8742d2ee414",
+            "2f6b5c90340d53e90db3c32221b1568f12671e659b02679ed68a6f648c3a4a92",
         },
         "runtime/ops/DraftSelector.cpp": {
             "3926255a2c58b4405c000c74413644f422d3edd51acc467fd66e66ed36cd3412",
@@ -1350,9 +1353,22 @@ file_patch(
         (
             "                    auto step = events.begin();",
             """                    static const auto sync = std::getenv("ENVDRAFT_SYNC");
-                    const bool explicitSync = sync && sync[0] == '1' && !sync[1] &&
-                                              dispatches.size() >= 256;
+                    static const auto independent = std::getenv("ENVDRAFT_INDEPENDENT");
+                    const bool waves = independent && independent[0] == '1' && !independent[1] &&
+                        events.empty() && dispatches.size() >= 256 &&
+                        std::ranges::any_of(dispatches, [](const auto &d) {
+                            return d.source->pipelineName == "decode_accept_tree";
+                        });
+                    const bool explicitSync = waves || (sync && sync[0] == '1' && !sync[1] &&
+                                              dispatches.size() >= 256);
+                    envdraft::Independent pending;
+                    size_t concurrent = 0;
                     auto step = events.begin();""",
+        ),
+        (
+            "                        const ComputeDispatch &dispatch = *item.source;\n                        if (!encoder) {",
+            "                        const ComputeDispatch &dispatch = *item.source;\n"
+            "                        const bool continuing = encoder != nil;\n                        if (!encoder) {",
         ),
         (
             "                            encoder = [command computeCommandEncoder];",
@@ -1365,14 +1381,36 @@ file_patch(
                         }
                         [encoder setComputePipelineState:item.pipeline];""",
             """                            encoderResidency.begin(encoder);
-                        } else if (explicitSync) {
-                            [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
+                        }
+                        if (explicitSync) {
+                            bool barrier = true;
+                            if (waves) {
+                                const bool direct = !dispatch.indirectThreadgroups.buffer &&
+                                                    !dispatch.addresses.buffers;
+                                barrier = pending.fence(direct ? dispatch.buffers.size() : 0,
+                                    [&](size_t i) -> envdraft::Independent::View {
+                                        const auto &v = *dispatch.buffers[i].buffer.impl_;
+                                        if (v.allocation->owner || !v.allocation->reaches.empty() ||
+                                            v.allocation->reach != BufferReach::Bound)
+                                            return {};
+                                        return {v.allocation.get(), v.offsetBytes, v.lengthBytes};
+                                    });
+                                concurrent += index && !barrier;
+                            }
+                            if (continuing && barrier)
+                                [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
                         }
                         [encoder setComputePipelineState:item.pipeline];""",
         ),
         (
+            "                    encodeSteps(dispatches.size());",
+            r"""                    if (waves && std::getenv("ENVDRAFT_WAVE_STATS"))
+                        std::fprintf(stderr, "envdraft independent %zu of %zu\n", concurrent, dispatches.size());
+                    encodeSteps(dispatches.size());""",
+        ),
+        (
             "#include <cstring>",
-            '#include <cstring>\n#include <cstdlib>\n#include "metal/abi/Gguf.h"',
+            '#include <cstring>\n#include <cstdlib>\n#include <cstdio>\n#include "model/Independent.hpp"\n#include "metal/abi/Gguf.h"',
         ),
         (
             """    id<MTLComputePipelineState> result =
