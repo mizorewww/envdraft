@@ -100,6 +100,20 @@ class Ancestors(nn.Module):
         return path_mass(base + delta, path), delta
 
 
+class Scalar(nn.Module):
+    """Use only quantities already available while growing the tree."""
+
+    def __init__(self):
+        super().__init__()
+        self.linear = nn.Sequential(nn.Linear(8, 32), nn.SiLU(), nn.Linear(32, 1))
+        nn.init.zeros_(self.linear[-1].weight)
+        nn.init.zeros_(self.linear[-1].bias)
+
+    def forward(self, codes, ids, lag, path, base, features):
+        delta = self.linear(features).squeeze(-1)
+        return path_mass(base + delta, path), delta
+
+
 def batch(data, idx):
     return tuple(x[idx] for x in data)
 
@@ -131,7 +145,7 @@ def evaluate(net, codes, data):
     }
 
 
-def train(source, external, dest, slots, epochs, seed):
+def train(source, external, dest, slots, epochs, seed, scalar=False):
     torch.set_num_threads(3)
     torch.manual_seed(seed)
     hist = [m for m, _ in records(source)]
@@ -150,11 +164,12 @@ def train(source, external, dest, slots, epochs, seed):
             F.normalize(f.get_tensor(SELECT + k + "_codebook").float(), dim=-1) * 16
             for k in ("predecessor", "successor")
         ]
-    net = Ancestors()
+    net = Scalar() if scalar else Ancestors()
     optimizer = torch.optim.AdamW(net.parameters(), lr=0.002)
     meta = {
         "seed": seed,
         "slots": slots,
+        "scalar": scalar,
         "parameters": sum(x.numel() for x in net.parameters()),
         "train": len(tr[0]),
         "before": evaluate(net, codes, dv),
@@ -192,4 +207,5 @@ if __name__ == "__main__":
     p.add_argument("--slots", type=int, choices=[15, 31], default=31)
     p.add_argument("--epochs", type=int, default=8)
     p.add_argument("--seed", type=int, default=348)
+    p.add_argument("--scalar", action="store_true")
     train(**vars(p.parse_args()))
