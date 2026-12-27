@@ -31,6 +31,12 @@ struct History {
     uint32_t count = 0;
     bool reusable = false, scheduled = false, replacing = false;
     uint32_t packedEnd = 0, refreshed = 0;
+    uint32_t shortSteps = 0;
+
+    static bool refreshOnDrop() {
+        static const auto flag = std::getenv("ENVDRAFT_HISTORY_DROP");
+        return flag && flag[0] == '1' && !flag[1];
+    }
 
     static uint32_t interval() {
         static const auto value = [] {
@@ -43,11 +49,16 @@ struct History {
         return value;
     }
 
-    bool append(uint32_t every) const {
-        return pending && reusable && params.position - refreshed < every;
+    bool append(uint32_t every, bool adaptive = refreshOnDrop()) const {
+        const auto elapsed = params.position - refreshed;
+        return pending && reusable && elapsed < every &&
+               !(adaptive && elapsed >= 32 && shortSteps >= 2);
     }
 
-    void invalidate() { reusable = scheduled = false; }
+    void invalidate() {
+        reusable = scheduled = false;
+        shortSteps = 0;
+    }
 
     void commit(uint64_t request, size_t end, uint32_t retained) {
         if (!pending || owner != request || !retained || retained > 16 ||
@@ -59,8 +70,11 @@ struct History {
         reusable = scheduled;
         if (reusable) {
             packedEnd = static_cast<uint32_t>(end);
+            // At encode time we only know the previous step's retained count.
+            // A rebuild starts a new observation window.
             if (replacing) refreshed = packedEnd;
-        }
+            shortSteps = replacing || retained > 3 ? 0u : shortSteps + 1;
+        } else shortSteps = 0;
     }
 
     // The current replay must extend a successfully committed prefix. Across
@@ -75,6 +89,7 @@ struct History {
         if (!pending)
             match = std::mismatch(tokens.begin(), tokens.begin()+shared, current.begin()).first - tokens.begin();
         reusable &= reuse && match == tokens.size() && packedEnd == pos;
+        if (!reusable) shortSteps = 0;
         scheduled = replacing = false;
         std::fill(valid.begin()+match, valid.begin()+std::max(tokens.size(),current.size()), 0);
         const auto first = std::max<uint32_t>(match, pos > ring-1 ? pos-(ring-1) : 0);

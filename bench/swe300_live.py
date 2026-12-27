@@ -179,6 +179,7 @@ def reaches_floor(scores, minimum):
 
 KERNELS = (
     "history",
+    "history-drop",
     "direct16",
     "gate",
     "compact",
@@ -232,6 +233,8 @@ def experiment_options(
         raise ValueError("history requires the standard seven mask toolwide tree")
     if refresh is not None and ("history" not in names or not 0 <= refresh <= 512):
         raise ValueError("refresh needs history and a token interval in 0..512")
+    if "history-drop" in names and (refresh is None or refresh <= 32):
+        raise ValueError("early refresh needs history with an interval above 32")
     if names and mode not in {
         "turbo",
         "fusionfast",

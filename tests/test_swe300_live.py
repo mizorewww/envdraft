@@ -171,6 +171,20 @@ class LiveSweepTests(unittest.TestCase):
         for count in (-1, 513):
             with self.assertRaises(ValueError):
                 experiment_options("toolwide", ["history"], refresh=count)
+        early = ["history", "history-drop"]
+        self.assertEqual(
+            experiment_options("toolwide", early, refresh=256),
+            {
+                "ENVDRAFT_HISTORY": "1",
+                "ENVDRAFT_HISTORY_DROP": "1",
+                "ENVDRAFT_REFRESH": "256",
+            },
+        )
+        for count in (None, 0, 32):
+            with self.assertRaises(ValueError):
+                experiment_options("toolwide", early, refresh=count)
+        with self.assertRaises(ValueError):
+            experiment_options("toolwide", ["history-drop"], refresh=128)
         for flags in ([], ["history", "long"], ["history", "pointer"]):
             with self.assertRaises(ValueError):
                 experiment_options("toolwide", flags, refresh=32)

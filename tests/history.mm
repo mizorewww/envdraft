@@ -53,8 +53,24 @@ static void continuity() {
   assert(!hist.append(64));
   advance(1,true);
   assert(hist.append(64));
+  advance(14,false);
+  advance(12,false);
+  advance(2,false);
+  advance(3,false);
+  assert(hist.append(128,true)); // 31 tokens, still in cooldown
+  advance(1,false);
+  assert(!hist.append(128,true) && hist.append(128,false));
+  advance(4,false);
+  assert(hist.append(128,true));
+  advance(1,false);
+  assert(hist.append(128,true));
+  advance(3,false);
+  assert(!hist.append(128,true));
+  advance(2,true);
+  assert(hist.shortSteps==0 && hist.append(128,true));
+  advance(2,false);
   hist.prepare(t,4,t.size(),true);
-  assert(!hist.append(64));
+  assert(!hist.append(64) && hist.shortSteps==0);
 }
 
 static float decode(uint16_t b) {return std::bit_cast<float>(uint32_t(b)<<16);}
