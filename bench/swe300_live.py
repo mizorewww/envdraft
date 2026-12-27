@@ -207,7 +207,7 @@ KERNELS = (
 )
 
 
-def experiment_options(mode, kernels, reach=None, grow=False):
+def experiment_options(mode, kernels, reach=None, grow=False, ancestors=None):
     names = set(kernels)
     if names.difference(KERNELS):
         raise ValueError("unknown kernel")
@@ -264,6 +264,19 @@ def experiment_options(mode, kernels, reach=None, grow=False):
         flags["ENVDRAFT_REACH"] = str(reach)
     if grow:
         flags["ENVDRAFT_GROW"] = "1"
+    if ancestors is not None:
+        if (
+            mode != "toolwide"
+            or grow
+            or reach
+            or names.intersection({"pointer", "long"})
+        ):
+            raise ValueError(
+                "ancestor scorer requires the standard seven mask toolwide tree"
+            )
+        if not ancestors.is_file() or ancestors.stat().st_size != 31815828:
+            raise ValueError("missing or invalid ancestor scorer")
+        flags["ENVDRAFT_ANCESTORS"] = str(ancestors.resolve())
     return flags
 
 
@@ -277,6 +290,7 @@ def main():
     )
     parser.add_argument("--repo", action="store_true", help="run EnvDraft commit tasks")
     parser.add_argument("--kernel", choices=KERNELS, action="append", default=[])
+    parser.add_argument("--ancestors", type=Path, help="projected 31-to-7 reranker")
     parser.add_argument("--reach", type=int, help="per-mille minimum estimated reach")
     parser.add_argument("--grow", action="store_true", help="enable the learned tree")
     parser.add_argument(
@@ -300,7 +314,9 @@ def main():
     if args.direct16:
         args.kernel.append("direct16")
     try:
-        flags = experiment_options(args.mode, args.kernel, args.reach, args.grow)
+        flags = experiment_options(
+            args.mode, args.kernel, args.reach, args.grow, args.ancestors
+        )
     except ValueError as error:
         parser.error(str(error))
     if flags:

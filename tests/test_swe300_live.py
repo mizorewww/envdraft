@@ -49,6 +49,11 @@ class LiveSweepTests(unittest.TestCase):
         from bench.swe300_live import experiment_options
 
         self.assertEqual(experiment_options("toolwide", []), {})
+        for options in ({"grow": True}, {"reach": 125}, {}):
+            with self.assertRaises(ValueError):
+                experiment_options("toolwide", [], ancestors=Path("missing"), **options)
+        with self.assertRaises(ValueError):
+            experiment_options("toolwide", ["pointer"], ancestors=Path("missing"))
         self.assertEqual(
             experiment_options("toolwide", ["stream"]), {"ENVDRAFT_STREAM": "1"}
         )

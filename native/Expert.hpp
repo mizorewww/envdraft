@@ -8,7 +8,28 @@
 #include <span>
 #include <stdexcept>
 
+namespace splash::metal {
+class MetalBuffer;
+}
+
 namespace envdraft {
+inline thread_local const splash::metal::MetalBuffer *branchModel = nullptr;
+struct BranchScope {
+  const splash::metal::MetalBuffer *saved = branchModel;
+  explicit BranchScope(const splash::metal::MetalBuffer *model) { branchModel = model; }
+  ~BranchScope() { branchModel = saved; }
+};
+
+inline constexpr size_t branchBytes = 16 + (7 * 32 * 32 + 15 * 32 + 65) * 4 + 248320 * 32 * 4;
+inline void readBranches(const char *path, void *storage) {
+  std::ifstream file(path, std::ios::binary);
+  const uint32_t header[] = {0x45445031, 248320, 32, 31};
+  if (!storage || !file.read(static_cast<char *>(storage), branchBytes) ||
+      file.peek() != std::char_traits<char>::eof() ||
+      !std::equal(header, header + 4, static_cast<const uint32_t *>(storage)))
+    throw std::runtime_error("invalid branch scorer");
+}
+
 struct PointerHistory {
   uint32_t count, prompt;
   std::array<uint32_t, 1022> ids;

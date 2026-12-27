@@ -37,6 +37,10 @@ sub(
     '    if (value.verifyRows == VerifyRows::All && !std::getenv("ENVDRAFT_WIDE")) {',
 )
 sub(
+    "  MetalBuffer penaltyTable;",
+    "  MetalBuffer penaltyTable, ancestryModel;",
+)
+sub(
     "    LookupIndex lookup;",
     "    LookupIndex lookup;\n    envdraft::Router router;\n    MetalBuffer trainingRows, trainingKV;\n    uint32_t trainingPosition = 0, trainingStart = 0;",
 )
@@ -305,6 +309,18 @@ sub(
           entries[0]->router.mode == envdraft::Router::ToolWide && !envdraft::grow &&
           entries[0]->constraint == ConstraintMode::None && !samplingPolicy(*entries[0]).samples(),
           entries[0]->tokens, entries[0]->promptTokens);
+      static const auto prune = std::getenv("ENVDRAFT_ANCESTORS");
+      const bool rerank = prune && *prune && lanes == 1 && !verifyBudget && step.rows == 8 &&
+          step.laneCap == 8 && floor == 0 && !proposals[0].forced && !proposals[0].chain() &&
+          entries[0]->router.mode == envdraft::Router::ToolWide && !envdraft::grow && !envdraft::window &&
+          entries[0]->generatedTokens && entries[0]->constraint == ConstraintMode::None &&
+          !samplingPolicy(*entries[0]).samples() && geometry.target.vocabularySize == 248320;
+      if (rerank && !ancestryModel) {
+        auto buffer = backend.allocateBuffer(envdraft::branchBytes, BufferStorage::Shared, "ancestor scores");
+        envdraft::readBranches(prune, buffer.contents());
+        ancestryModel = std::move(buffer);
+      }
+      envdraft::BranchScope scorer(rerank ? &ancestryModel : nullptr);
       draftModel.addSelection(graph, selection, draft);
       if (lanes == 1 && entries[0]->router.mode == envdraft::Router::Tree &&
           !verifyBudget && step.rows == 8 && step.laneCap == 8 && floor == 0 &&
@@ -418,6 +434,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     "9c5e7dd7b7f506feb67f7964061e44d7dd314c1a52d399942fe40094e97503ce",
     "3628357d64874be7e32cf926ff1ee440156ca21c51511f286d83984ef5cc5950",
     "76a48439b776fe82692a15e07c5701f120dbca3f1b1a467aa62d0124c363e1dd",
+    "045a9271d80b7a063a44a7d28ab1ec31f26e9312bf6524a135ec3ce58bcaa8c4",
 ):
     sys.exit("Refusing to overwrite local Runtime.cpp changes")
 if p.read_text() != t:
@@ -467,7 +484,12 @@ def file_patch(rel, changes):
             "2f6b5c90340d53e90db3c32221b1568f12671e659b02679ed68a6f648c3a4a92",
         },
         "runtime/ops/DraftSelector.cpp": {
+            "ca2bc06b1392d43587eec6d2ac060b4d8ede0216dde19c6f3e43ccee7bb216bc",
             "3926255a2c58b4405c000c74413644f422d3edd51acc467fd66e66ed36cd3412",
+        },
+        "runtime/metal/kernels/decode/sampling.metal": {
+            "07e4996444518d77f34aedb93c241b376cfcb13a4b021e3adbf472f8fd2b05e2",
+            "cf971fe289f06dc80efcf4204b628054d240c4de31ebba8f780989a2d4a2e007",
         },
         "runtime/model/Qwen4ExpTarget.cpp": {
             "6c946eb103ccefac3e6759e9b59e93f09ab04c9700233244af8362d052efc777",
@@ -701,7 +723,15 @@ file_patch(
         ),
         (
             '  graph.add("draft_select_tree",',
-            """  if (envdraft::window && count == 1 && positions == 7 && softcap == 0 &&
+            """  if (envdraft::branchModel && count == 1 && positions == 7 && softcap == 0 &&
+      tree.children[0] == 4 && tree.depth[0] >= 7 && !tree.chain[0] && tree.temperature[0] == 0) {
+    graph.add("envdraft_ancestors",
+              {buffers.candidates, buffers.unary, buffers.partialValues, buffers.treeTokens, buffers.trees,
+               buffers.treeScores, buffers.treeSizes, buffers.treeCaps, *envdraft::branchModel}, tree,
+              {1,1,1}, {128,1,1});
+    return;
+  }
+  if (envdraft::window && count == 1 && positions == 7 && softcap == 0 &&
       tree.children[0] && tree.children[0] <= 4 && tree.depth[0] >= 7 &&
       !tree.chain[0] && tree.temperature[0] == 0) {
     graph.add("envdraft_pointer",
@@ -729,6 +759,7 @@ file_patch(
             "kernel void draft_select_tree(",
             (root / "native/Pointer.inc").read_text()
             + (root / "native/Pointer.metal").read_text()
+            + (root / "native/Ancestors.metal").read_text()
             + "\nkernel void draft_select_tree(",
         )
     ],
