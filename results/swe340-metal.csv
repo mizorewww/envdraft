@@ -101,3 +101,15 @@ route+gate+direct16,0,16,1,48,True,31.206,6.75,1025
 route+gate+direct16,1,16,0,48,True,29.496,6.75,1065
 route+gate+direct16,2,16,0,48,True,29.704,6.75,1065
 route+gate+direct16,3,16,1,48,True,30.874,6.75,1025
+overlap8+gate,0,8,0,48,True,19.122,5.48,1025
+overlap8+gate,1,8,1,48,True,22.202,5.48,1025
+overlap8+gate,2,8,1,48,True,19.575,5.48,1025
+overlap8+gate,3,8,0,48,True,17.971,5.48,1025
+overlap16+gate,0,8,1,48,True,21.250,5.48,1025
+overlap16+gate,1,8,0,48,True,20.065,5.48,1025
+overlap16+gate,2,8,0,48,True,18.437,5.48,1025
+overlap16+gate,3,8,1,48,True,18.309,5.48,1025
+overlap16+direct16,0,16,1,48,True,26.534,6.75,1065
+overlap16+direct16,1,16,0,48,True,25.223,6.75,1065
+overlap16+direct16,2,16,0,48,True,25.956,6.75,1065
+overlap16+direct16,3,16,1,48,True,27.350,6.75,1065
