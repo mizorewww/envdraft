@@ -64,7 +64,9 @@ class Replay:
                     np.take_along_axis(log_ratio, self.order[:, d], axis=-1), -2, 2
                 )
 
-    def grow(self, slope, bias, *, fork=(1, 0, 0), marginal=(0, 0), slots=7):
+    def grow(
+        self, slope, bias, *, fork=(1, 0, 0), marginal=(0, 0), slots=7, trace=None
+    ):
         """Allocate nodes across four successors, never past the seventh mask."""
         if slots not in (7, 15, 31):
             raise ValueError("invalid node budget")
@@ -94,10 +96,16 @@ class Replay:
         depth = np.zeros_like(rank)
         level = np.zeros(n, int)
         prev = np.zeros(n, int)
+        if trace is not None:
+            if trace.shape != (n, slots, 6):
+                raise ValueError("invalid path feature shape")
+            parent_rank = np.zeros((n, slots), int)
         mass = np.ones(n)
         discount = np.ones_like(priority)
         for j in range(slots):
             cols = slice(4 * j, 4 * j + 4)
+            if trace is not None:
+                parent_rank[:, j] = prev
             expand = level < self.tokens.shape[1]
             level = np.minimum(level, self.tokens.shape[1] - 1)
             indices = self.order[batch, level, prev]
@@ -117,6 +125,15 @@ class Replay:
             mass = priority[batch, best].copy()
             if not np.isfinite(mass).all():
                 raise ValueError("empty proposal frontier")
+            if trace is not None:
+                at = batch, level, parent_rank[batch, best // 4]
+                selected = (*at, best % 4)
+                trace[:, j, 0] = chance[selected]
+                trace[:, j, 1] = self.logit[selected]
+                trace[:, j, 2] = self.gap[at]
+                trace[:, j, 3] = best % 4
+                trace[:, j, 4] = mass
+                trace[:, j, 5] = level
             # Only attenuate subsequent proposals. The node itself was
             # selected with its original priority, including on backtracking.
             mass *= discount[batch, best] * np.where(best % 4 == 0, 1.0, off)

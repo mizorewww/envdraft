@@ -11,9 +11,9 @@ from bench.lattice import records
 from bench.prose import Replay, targets
 
 
-def candidates(states, tool, slots):
+def candidates(states, tool, slots, *, trace=None):
     calibration = (0.7, 0.0) if tool else (0.85, -0.55)
-    tree = list(Replay(states).grow(*calibration, slots=slots))
+    tree = list(Replay(states).grow(*calibration, slots=slots, trace=trace))
     # Column zero is the immutable anchor. A non-root column points back
     # to the column of its parent, even after returning to an older branch.
     anchors = np.array([s.tokens[0] for s in states])
