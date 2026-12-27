@@ -37,6 +37,26 @@ class RefineTests(unittest.TestCase):
             self.assertIs(cache, kv)
             self.assertIs(positions, pos)
             self.assertEqual(x.tolist(), [[[8], [9], [9], [9]]])
+            values, *_ = condition(inputs, vectors, mx.array([[1, 3]]), scale=0.5)
+            self.assertEqual(values.tolist(), [[[8], [5], [6], [9]]])
+            with self.assertRaises(ValueError):
+                condition(inputs, vectors, mx.array([[1]]), scale=2.0)
             for invalid in ([[]], [[1, 2, 3]], [[1], [2]]):
                 with self.assertRaises(ValueError):
                     condition(inputs, vectors, mx.array(invalid))
+
+    def test_training_uses_correctly_shifted_suffix_and_missed_prefix_mask(self):
+        import mlx.core as mx
+
+        from tuning.refine_train import suffix_targets
+
+        with mx.stream(mx.cpu):
+            gold = mx.array([[1, 2, 3, 4, -1], [4, 3, 2, 1, 0]])
+            guess = mx.array([[1, 2], [1, 3]])
+            y, prev, valid, hit = suffix_targets(gold, guess)
+            self.assertEqual(y.tolist(), [[3, 4, 0], [2, 1, 0]])
+            self.assertEqual(prev.tolist(), [[2, 3, 4], [3, 2, 1]])
+            self.assertEqual(valid.tolist(), [[True, True, False], [True] * 3])
+            self.assertEqual(hit.tolist(), [True, False])
+            with self.assertRaises(ValueError):
+                suffix_targets(gold, gold)

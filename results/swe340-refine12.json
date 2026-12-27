@@ -1,0 +1,152 @@
+{
+  "zero_shot_depths": [
+    3,
+    5,
+    7
+  ],
+  "zero_shot_pi5": [
+    {
+      "scale": 0.0,
+      "calls": [
+        171,
+        169,
+        168
+      ],
+      "extra": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "scale": 0.125,
+      "calls": [
+        171,
+        169,
+        168
+      ],
+      "extra": [
+        -10,
+        -2,
+        -3
+      ]
+    },
+    {
+      "scale": 0.375,
+      "calls": [
+        171,
+        169,
+        168
+      ],
+      "extra": [
+        -23,
+        -16,
+        -15
+      ]
+    },
+    {
+      "scale": 0.65,
+      "calls": [
+        171,
+        169,
+        168
+      ],
+      "extra": [
+        -54,
+        -63,
+        -60
+      ]
+    }
+  ],
+  "config": {
+    "seed": 343,
+    "rank": 64,
+    "batch": 16,
+    "epochs": 1,
+    "scale": 0.375,
+    "lr": 0.00004,
+    "training": 4220,
+    "dev": 172,
+    "depth": 5,
+    "train_dev_only": true
+  },
+  "dev": {
+    "eligible": 172,
+    "baseline_wide": 1197,
+    "baseline_narrow": 929,
+    "max_relative_anchor_error": 0.0,
+    "depth": {
+      "5": {
+        "wide": {
+          "calls": 169,
+          "extra": 60,
+          "won": 24,
+          "lost": 7,
+          "net_1.5ms": -26.19
+        },
+        "narrow": {
+          "calls": 169,
+          "extra": 4,
+          "won": 4,
+          "lost": 1,
+          "net_1.5ms": -82.19
+        },
+        "high_confidence": {
+          "calls": 79,
+          "extra": 61,
+          "won": 22,
+          "lost": 4,
+          "net_1.5ms": 20.71
+        },
+        "oracle": {
+          "calls": 24,
+          "extra": 67,
+          "won": 24,
+          "lost": 0,
+          "net_1.5ms": 54.76
+        }
+      }
+    },
+    "step": 264,
+    "train_prefix_hits": 2371
+  },
+  "repowork1": {
+    "eligible": 125,
+    "baseline_wide": 682,
+    "baseline_narrow": 566,
+    "max_relative_anchor_error": 0.0,
+    "depth": {
+      "5": {
+        "wide": {
+          "calls": 124,
+          "extra": 4,
+          "won": 6,
+          "lost": 4,
+          "net_1.5ms": -59.24
+        },
+        "narrow": {
+          "calls": 124,
+          "extra": 0,
+          "won": 1,
+          "lost": 1,
+          "net_1.5ms": -63.24
+        },
+        "high_confidence": {
+          "calls": 50,
+          "extra": 6,
+          "won": 5,
+          "lost": 1,
+          "net_1.5ms": -19.5
+        },
+        "oracle": {
+          "calls": 6,
+          "extra": 8,
+          "won": 6,
+          "lost": 0,
+          "net_1.5ms": 4.94
+        }
+      }
+    },
+    "scale": 0.375
+  }
+}

@@ -47,21 +47,29 @@ def proposals(ids, q):
     return np.stack(guesses, axis=1), np.stack(probabilities, axis=1).cumprod(1)
 
 
-def condition(inputs, vectors, guesses):
+def condition(inputs, vectors, guesses, scale=1.0):
     x, kv, pos = inputs
     depth = guesses.shape[1]
     if depth < 1 or depth >= x.shape[1] - 1 or guesses.shape[0] != x.shape[0]:
         raise ValueError("need at least one prediction and one remaining mask")
+    prefix = vectors[guesses]
+    if scale != 1.0:
+        if not 0.0 <= scale <= 1.0:
+            raise ValueError("invalid conditioning strength")
+        original = x[:, 1 : depth + 1].astype(mx.float32)
+        prefix = (original + scale * (prefix - original)).astype(x.dtype)
     return (
-        mx.concatenate([x[:, :1], vectors[guesses], x[:, depth + 1 :]], axis=1),
+        mx.concatenate([x[:, :1], prefix, x[:, depth + 1 :]], axis=1),
         kv,
         pos,
     )
 
 
-def replay(data, net, p, gold, vectors, selected, batch, depths):
+def replay(
+    data, net, p, gold, vectors, selected, batch, depths, *, second=None, scale=1.0
+):
     records = {k: [] for k in depths}
-    weights = net.weights(p)
+    weights = net.weights(p if second is None else second)
     error = []
     for i in range(0, len(selected), batch):
         ix = selected[i : i + batch]
@@ -82,7 +90,7 @@ def replay(data, net, p, gold, vectors, selected, batch, depths):
         for k in depths:
             prefix = guesses[:, :k]
             active = ~np.isin(prefix, list(EOS)).any(axis=1)
-            updated = condition(inputs, vectors, mx.array(prefix))
+            updated = condition(inputs, vectors, mx.array(prefix), scale)
             raw = net.forward(updated, weights)
             tail = normalize(raw[:, k + 1 :], weights["norm.weight"])
             refined = mx.concatenate([z[:, :k], tail], axis=1)
@@ -131,6 +139,8 @@ def main():
     p.add_argument("out", type=Path)
     p.add_argument("--depths", type=int, nargs="+", default=[3, 5, 7])
     p.add_argument("--batch", type=int, default=16)
+    p.add_argument("--scale", type=float, default=1.0)
+    p.add_argument("--second", type=Path)
     a = p.parse_args()
     if (
         a.batch < 1
@@ -153,9 +163,20 @@ def main():
     )
     if not len(selected):
         p.error("no eligible development positions")
+    second = warm_start(a.second, net, {"rank": 64}) if a.second else None
     result = replay(
-        data, net, params, labels, embeddings(), selected, a.batch, a.depths
+        data,
+        net,
+        params,
+        labels,
+        embeddings(),
+        selected,
+        a.batch,
+        a.depths,
+        second=second,
+        scale=a.scale,
     )
+    result["scale"] = a.scale
     with a.out.open("x") as f:
         print(json.dumps(result, indent=2), file=f)
     print(
