@@ -87,13 +87,18 @@ def totals(steps):
     }
 
 
-def profile(folder):
-    with (folder / "results.csv").open() as f:
-        tasks = list(csv.DictReader(f))
-    with (folder / "steps.csv").open() as f:
+def read_steps(path):
+    with path.open() as f:
         groups = defaultdict(list)
         for serial, *row in csv.reader(f):
             groups[int(serial)].append(Step(*map(int, row[:11]), *map(float, row[11:])))
+    return groups
+
+
+def profile(folder):
+    with (folder / "results.csv").open() as f:
+        tasks = list(csv.DictReader(f))
+    groups = read_steps(folder / "steps.csv")
     rows = {}
     for line in (folder / "native.tsv").read_text().splitlines():
         serial, _, _, n, *_ = map(int, line.split())
