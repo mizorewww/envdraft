@@ -115,6 +115,25 @@ class LiveSweepTests(unittest.TestCase):
             self.assertTrue(call.args[0][2].startswith(commit_jobs.START + ":"))
         self.assertEqual(len(list(schedule(tasks))), 3)
 
+    def test_minimum_requires_three_full_precision_live_scores(self):
+        from bench.swe300_live import reaches_floor
+
+        self.assertTrue(reaches_floor([340, 360, 400], 340))
+        for scores in (
+            [500, 339.999, 500],
+            [500, 400],
+            [500, None, 400],
+            [500, float("inf"), 400],
+            [500, float("nan"), 400],
+        ):
+            self.assertFalse(reaches_floor(scores, 340))
+        for invalid in (0, -1, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                reaches_floor([340] * 3, invalid)
+        self.rows[0]["decode_ms"] = float("nan")
+        with self.assertRaises(ValueError):
+            summarize(self.rows)
+
     def test_fail_closed_on_missing_telemetry_or_projects(self):
         with self.assertRaises(ValueError):
             summarize(self.rows[:-1])

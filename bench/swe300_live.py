@@ -128,12 +128,24 @@ def summarize(rows, expected=PROJECTS):
     if any(r["timeout"] for r in rows):
         return None
     if any(
-        r["requests"] < 1 or r["tokens"] < r["requests"] or r["decode_ms"] <= 0
+        r["requests"] < 1
+        or r["tokens"] < r["requests"]
+        or not math.isfinite(r["decode_ms"])
+        or r["decode_ms"] <= 0
         for r in rows
     ):
         raise ValueError("missing live decode measurements")
     tokens = sum(r["tokens"] - r["requests"] for r in rows)
     return 1000 * tokens / sum(r["decode_ms"] for r in rows)
+
+
+def reaches_floor(scores, minimum):
+    """All three real restarts count, even if earlier ones already missed."""
+    if not math.isfinite(minimum) or minimum <= 0:
+        raise ValueError("minimum must be finite and positive")
+    return len(scores) == 3 and all(
+        s is not None and math.isfinite(s) and s >= minimum for s in scores
+    )
 
 
 def main():
@@ -150,7 +162,14 @@ def main():
     )
     parser.add_argument("--mode", choices=MODES, default="toolwide")
     parser.add_argument("--draft", type=Path, default=root / "Qwen4-35B-A3B-DFlash2-v5")
+    parser.add_argument(
+        "--minimum", type=float, help="require this many decode tok/s in all three runs"
+    )
     args = parser.parse_args()
+    if args.minimum is not None and (
+        not math.isfinite(args.minimum) or args.minimum <= 0
+    ):
+        parser.error("--minimum must be finite and positive")
     if args.direct16 and args.mode not in {
         "turbo",
         "fusionfast",
@@ -165,6 +184,7 @@ def main():
         parser.error("missing draft weights")
     print("draft", args.draft.name, "mode", args.mode, flush=True)
     tasks = dict(jobs()) if args.repo else maintenance()
+    scores = []
     with args.save.open("x", newline="") as out:
         fields = COLUMNS + (STAGES if args.costs else [])
         writer = csv.DictWriter(out, fieldnames=fields, lineterminator="\n")
@@ -209,7 +229,13 @@ def main():
                                 row["decode_tps"],
                                 flush=True,
                             )
-            print(rep, "all", summarize(rows, tasks), flush=True)
+            scores.append(summarize(rows, tasks))
+            print(rep, "all", scores[-1], flush=True)
+    if args.minimum is not None:
+        passed = reaches_floor(scores, args.minimum)
+        print("three complete live runs at or above", args.minimum, "tok/s", passed)
+        if not passed:
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":
