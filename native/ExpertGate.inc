@@ -1,10 +1,10 @@
 // Qwen4 AF4G64, 8 x K by 32 x K. Keep W and X in registers through
 // W * transpose(X). Clamp both rows before reading a chained down input.
 // Another expert may be writing the next row in the same dispatch.
-template <uint K = 2048, class Input>
+template <uint K = 2048, bool Indexed = false, class Input>
 __attribute__((noinline)) void envdraft_gate8(
     Input x, MoeGgufSegment s, float scale, uint origin,
-    threadgroup half *my, uint lane, uint live = 8) {
+    threadgroup half *my, uint lane, uint live = 8, uint2 source = uint2(0)) {
   const sgmatrix::Lane l = sgmatrix::lane_map(lane);
   constexpr uint T = QUANT_TILE_ROWS;
   const uint row = origin % T + l.fm;
@@ -12,8 +12,8 @@ __attribute__((noinline)) void envdraft_gate8(
       + ((origin / T) * (K / 32) * T + row) * 4 + (l.fn >> 2);
   device const uint *m = reinterpret_cast<device const uint *>(s.meta)
       + (origin / T) * (K / 64) * T + row;
-  auto a = x + min(uint(l.fn), live - 1) * K + l.fm;
-  auto b = x + min(uint(l.fn) + 1, live - 1) * K + l.fm;
+  auto a = x + (Indexed ? source.x : min(uint(l.fn), live - 1)) * K + l.fm;
+  auto b = x + (Indexed ? source.y : min(uint(l.fn) + 1, live - 1)) * K + l.fm;
   float2 sums[4] = {};
   const uint offset = (l.fn & 2u) * 2u;
   for (uint g = 0; g < K / 64; ++g) {

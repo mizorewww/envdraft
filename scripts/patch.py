@@ -618,6 +618,7 @@ def file_patch(rel, changes):
             "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
         },
         "runtime/ops/MoE.cpp": {
+            "fd0059bcbd93a9335577c9f6dea9e5302577cf069c3742d4209b257f5a63b8db",
             "c73bbe119e705dc13d510739ebd8b5aa7a1517cafcfac37789fb39b7ee2ebd24",
             "2d6cb09eeca4d55a1080d9de1374fc776615de213648ae81adea975a3b9d37a1",
             "a253f5a184630dc054cd738e6832422a037352901f957ff88aeb304525c26113",
@@ -628,12 +629,14 @@ def file_patch(rel, changes):
             "b7cb17d7201d84e0e3867453fbde31cee7adaa482ff446dd46db4ac26d21faaa",
         },
         "runtime/metal/kernels/shared/moe_gguf.metal": {
+            "ce3620b5e86e7c1dd56df46a3c22edb89d87c3fe1434068fa39e8b14e153bbd7",
             "eff46ca96fe42fdfd5f6ad56763f2c9f58edc7daf1be1f0abba56eb7e1096193",
             "86285d94098a273386fecf669585fc904b8f9e5fdaa4e3dd8a50297342a1ed5f",
             "7e7ece6376e10e13f90ca9d0f517748586800bf1654791b12485aa2518f6cd28",
             "00a5c156c3ac9c8646c2bbe0c89cda2c18fafcc6473655e558c020ecf7781619",
         },
         "runtime/metal/kernels/common/moe_gguf_expert_tile.h": {
+            "e9d375a0e219c52026d57d2ca2d988b9ae5298cd6157ce6b3990dcc67c8c9538",
             "1519d235aa6d0d89457cc581bdc33af816966dce7d035ca2a3a07ade48bcdaa2",
             "6ff14e4a52bdbceba5922e1089be4fcb5a8f291516313953ba3977ddfdbbc333",
         },
@@ -677,6 +680,55 @@ def file_patch(rel, changes):
 file_patch(
     "runtime/ops/MoE.cpp",
     [
+        (
+            "void addExperts(metal::CommandGraph &graph,",
+            """bool indexedGate(const MoePlan &plan, const BlockMoeWeights &weights, const MoeGroupParams &group) {
+  static const auto flag = std::getenv("ENVDRAFT_INDEXED");
+  if (!flag || flag[0] != '1' || flag[1] || !envdraft::expert.turbo ||
+      plan.readsInPlace() || plan.tileRows() != 8 || group.rows != 16 ||
+      !group.chained || group.streamed || group.shared_apart || weights.stream ||
+      std::getenv("ENVDRAFT_SEPARATE") || std::getenv("ENVDRAFT_COMPACT")) return false;
+  const auto shape = plan.shape();
+  const auto af4 = quant_affine_format_of(4, 64);
+  return shape.hiddenSize == 2048 && shape.expertIntermediateSize == 512 && shape.sharedSlices == 1 &&
+         shape.expertsPerToken == 8 && compiledRouting(shape).activationSuffix.empty() &&
+         weights.gate.routed.formatId == af4 && weights.up.routed.formatId == af4 &&
+         weights.gate.shared.formatId == af4 && weights.up.shared.formatId == af4;
+}
+
+void addExperts(metal::CommandGraph &graph,""",
+        ),
+        (
+            "    addGather(graph, buffers, plan);",
+            "    if (!indexedGate(plan, weights, group)) addGather(graph, buffers, plan);",
+        ),
+        (
+            "  const MoeGgufGateUpParams gateUpParams{",
+            (
+                "  const bool indexed = range == MOE_TILES_ALL && indexedGate(plan, weights, group);\n"
+                "  const MoeGgufGateUpParams gateUpParams{"
+            ),
+        ),
+        (
+            "range, plan.readsInPlace() ? plan.rows() : 0,",
+            "range, (indexed || plan.readsInPlace()) ? plan.rows() : 0,",
+        ),
+        (
+            (
+                "{plan.readsInPlace() ? buffers.input : scratch.groupedInput, scratch.tileDescriptors, scratch.tileCount,\n"
+                "               gate.shared.plane0, gate.shared.plane1Slot(), gate.shared.meta,\n"
+                "               up.shared.plane0, up.shared.plane1Slot(), up.shared.meta,\n"
+                "               scratch.expertIntermediate, slots, weights.expertScales, scratch.groupedRoutes,\n"
+                "               down.shared.plane0,"
+            ),
+            (
+                "{(indexed || plan.readsInPlace()) ? buffers.input : scratch.groupedInput, scratch.tileDescriptors, scratch.tileCount,\n"
+                "               gate.shared.plane0, gate.shared.plane1Slot(), gate.shared.meta,\n"
+                "               up.shared.plane0, up.shared.plane1Slot(), up.shared.meta,\n"
+                "               scratch.expertIntermediate, slots, weights.expertScales, scratch.groupedRoutes,\n"
+                "               down.shared.plane0,"
+            ),
+        ),
         (
             '#include "ops/MoE.hpp"',
             '#include "ops/MoE.hpp"\n#include "model/Expert.hpp"',
@@ -735,7 +787,7 @@ file_patch(
         ),
         (
             '    graph.add(kernel + (mixed ? "_chained_mixed" : "_chained") + slices + activation,',
-            '    graph.add(compact ? "moe_expert_gguf_m8_compact" : kernel + (mixed ? "_chained_mixed" : "_chained") + slices + activation,',
+            '    graph.add(indexed ? "moe_expert_gguf_m8_indexed" : compact ? "moe_expert_gguf_m8_compact" : kernel + (mixed ? "_chained_mixed" : "_chained") + slices + activation,',
         ),
         (
             "MoeGgufChainedParams{gateUpParams, downParams, MOE_CHAINED_POLLS}",
@@ -1285,7 +1337,9 @@ template [[host_name("moe_expert_gguf_m16_chained")]] kernel MoeExpertGgufChaine
 template [[host_name("moe_expert_gguf_m16_chained_mixed")]] kernel MoeExpertGgufChainedKernel
     moe_expert_gguf_chained<16, 2, 1, MoeSiluGate, false>;
 template [[host_name("moe_expert_gguf_m8_compact")]] kernel MoeExpertGgufChainedKernel
-    moe_expert_gguf_chained<8, 1, 1, MoeSiluGate, false, true>;""",
+    moe_expert_gguf_chained<8, 1, 1, MoeSiluGate, false, true>;
+template [[host_name("moe_expert_gguf_m8_indexed")]] kernel MoeExpertGgufChainedKernel
+    moe_expert_gguf_chained<8, 1, 1, MoeSiluGate, false, false, true>;""",
         ),
         (
             "constant uint kMoeDownColumnTiles [[function_constant(MOE_CONSTANT_DOWN_COLUMN_TILES)]];\n",
@@ -1293,11 +1347,19 @@ template [[host_name("moe_expert_gguf_m8_compact")]] kernel MoeExpertGgufChained
         ),
         (
             "class Activation, bool Matrix>\nkernel void moe_expert_gguf_chained",
-            "class Activation, bool Matrix, bool Compact = false>\nkernel void moe_expert_gguf_chained",
+            "class Activation, bool Matrix, bool Compact = false, bool Indexed = false>\nkernel void moe_expert_gguf_chained",
         ),
         (
             "class Activation, class Output>\ninline void moe_gguf_gate_up_tile",
-            "class Activation, bool Compact = false, class Output>\ninline void moe_gguf_gate_up_tile",
+            "class Activation, bool Compact = false, bool Indexed = false, class Output>\ninline void moe_gguf_gate_up_tile",
+        ),
+        (
+            "return p.input_rows ? input_row(row) : row;",
+            "return !Indexed && p.input_rows ? input_row(row) : row;",
+        ),
+        (
+            "moe_live_rows<Rows>(p.input_rows ? p.input_rows : tile.rows, run);",
+            "moe_live_rows<Rows>(!Indexed && p.input_rows ? p.input_rows : tile.rows, run);",
         ),
         (
             "  threadgroup half *my = stage + simd_group * kStagedSimdgroupStage;\n  threadgroup bfloat *gate",
@@ -1305,7 +1367,12 @@ template [[host_name("moe_expert_gguf_m8_compact")]] kernel MoeExpertGgufChained
         ),
         (
             "    moe_formats<4>()(w.segment.format, [&](auto f) {\n      moe_gate_up_staged",
-            """    if constexpr (Compact) {
+            """    if constexpr (Indexed) {
+      static_assert(R == 8 && Rows == 8);
+      const uint a = sgmatrix::lane_map(simd_lane).fn;
+      const uint2 source(input_row(min(a, tile.rows - 1)), input_row(min(a + 1, tile.rows - 1)));
+      envdraft_gate8<2048, true>(x, w.segment, w.scale, origin, my, simd_lane, tile.rows, source);
+    } else if constexpr (Compact) {
       static_assert(R == 8 && Rows == 8);
       envdraft_gate8(x, w.segment, w.scale, origin, my, simd_lane, p.input_rows ? p.input_rows : tile.rows);
     } else moe_formats<4>()(w.segment.format, [&](auto f) {
@@ -1321,7 +1388,7 @@ template [[host_name("moe_expert_gguf_m8_compact")]] kernel MoeExpertGgufChained
         ),
         (
             "      moe_gguf_gate_up_tile<Rows, Tables, Shared, Activation>(",
-            "      moe_gguf_gate_up_tile<Rows, Tables, Shared, Activation, Compact>(",
+            "      moe_gguf_gate_up_tile<Rows, Tables, Shared, Activation, Compact, Indexed>(",
         ),
         (
             "  const uint steps = K / GGUF_STAGED_STEP;",

@@ -4,6 +4,7 @@
 #include "metal/abi/Gguf.h"
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <cstdio>
@@ -40,6 +41,7 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows, uint32_t vari
       return uint16_t(std::bit_cast<uint32_t>(f) >> 16);
     };
     constexpr uint32_t n = 2048;
+    const bool indexed = variant == 16;
     const bool column = rows <= 2;
     const bool down = !column && K == 512;
     const uint32_t cells = rows * n;
@@ -50,7 +52,7 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows, uint32_t vari
       if (v)
         [constants setConstantValue:&path type:MTLDataTypeUInt atIndex:6];
       auto fn =
-          [lib newFunctionWithName:(column ? @"column_check" : down ? @"down_check" : @"gate_check")
+          [lib newFunctionWithName:(indexed ? @"indexed_check" : column ? @"column_check" : down ? @"down_check" : @"gate_check")
                     constantValues:constants
                              error:&err];
       if (!fn ||
@@ -60,8 +62,9 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows, uint32_t vari
         return 1;
       }
     }
-    auto x = allocate(K * (down ? rows : 8) * 2), w = allocate(n * K / 2),
+    auto x = allocate(K * (indexed ? 16 : down ? rows : 8) * 2), w = allocate(n * K / 2),
          m = allocate(n * K / 16);
+    auto copy = indexed ? allocate(K * 8 * 2) : x;
     const size_t bytes = cells * (column ? 4 : 2);
     id<MTLBuffer> y[2] = {allocate(bytes), allocate(bytes)};
     size_t mismatches = 0;
@@ -73,17 +76,29 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows, uint32_t vari
         ((uint32_t *)w.contents)[j] = rng();
       for (uint j = 0; j < m.length / 2; ++j)
         ((uint16_t *)m.contents)[j] = bf16();
+      uint32_t routes[19] = {};
+      if (indexed) {
+        for (uint j = 0; j < 16; ++j)
+          routes[3+j] = 9 * j + (rng() % 9);
+        std::shuffle(routes + 3, routes + 19, rng);
+        for (uint j = 0; j < rows; ++j)
+          std::memcpy((uint16_t *)copy.contents + K*j,
+                      (uint16_t *)x.contents + K*(routes[3+j]/9), K*2);
+      }
       for (uint s = 0; s < 2; ++s) {
         uint v = s ^ (i & 1);
         memset(y[v].contents, int(v), y[v].length);
         auto cmd = [queue commandBuffer];
         auto enc = [cmd computeCommandEncoder];
         [enc setComputePipelineState:kernels[v]];
-        [enc setBuffer:x offset:0 atIndex:0];
+        [enc setBuffer:(v ? x : copy) offset:0 atIndex:0];
         [enc setBuffer:w offset:0 atIndex:1];
         [enc setBuffer:m offset:0 atIndex:2];
         [enc setBuffer:y[v] offset:0 atIndex:3];
-        if (column || down) {
+        if (indexed) {
+          [enc setBytes:routes length:sizeof(routes) atIndex:4];
+          [enc setBytes:&rows length:sizeof(rows) atIndex:5];
+        } else if (column || down) {
           [enc setBytes:&K length:sizeof(K) atIndex:4];
           [enc setBytes:&rows length:sizeof(rows) atIndex:5];
         }
@@ -116,7 +131,7 @@ int main(int argc, char **argv) {
   if (check(argc, argv, 2048, 8))
     return 1;
   for (uint32_t r = 3; r <= 8; ++r)
-    if (check(argc, argv, 512, r))
+    if (check(argc, argv, 512, r) || check(argc, argv, 2048, r, 16))
       return 1;
   for (uint32_t k : {512, 2048})
     for (uint32_t r : {1, 2})

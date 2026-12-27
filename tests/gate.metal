@@ -16,6 +16,31 @@ kernel void gate_check(device bfloat *x [[buffer(0)]],
         reinterpret_cast<threadgroup bfloat *>(stage)[r * 32 + lane];
 }
 
+// Reference reads a CPU-gathered copy. Indexed reads the same rows from the
+// original 16 inputs, including a nonzero route offset and partial tile.
+kernel void indexed_check(device bfloat *x [[buffer(0)]],
+                          device uchar *w [[buffer(1)]],
+                          device uchar *m [[buffer(2)]],
+                          device bfloat *out [[buffer(3)]],
+                          constant uint *routes [[buffer(4)]],
+                          constant uint &rows [[buffer(5)]],
+                          uint lane [[thread_index_in_simdgroup]],
+                          uint tile [[threadgroup_position_in_grid]]) {
+  threadgroup half stage[kStagedSimdgroupStage];
+  threadgroup half2 tl[kQuantPairTableEntries];
+  MoeGgufSegment s{w, m, m, FmtAF4G64::Id};
+  if (is_function_constant_defined(kMoeDownColumnTiles) && kMoeDownColumnTiles == 1) {
+    uint a = sgmatrix::lane_map(lane).fn;
+    uint2 source(routes[3 + min(a, rows - 1)] / 9, routes[3 + min(a + 1, rows - 1)] / 9);
+    envdraft_gate8<2048, true>(x, s, 1.0f, tile * 32, stage, lane, rows, source);
+  } else {
+    moe_gate_up_staged<FmtAF4G64, 8>(x, s, 1.0f, 2048, tile * 32, stage, tl, lane);
+  }
+  simdgroup_barrier(mem_flags::mem_threadgroup);
+  for (uint r = 0; r < rows; ++r)
+    out[(tile * rows + r) * 32 + lane] = reinterpret_cast<threadgroup bfloat *>(stage)[r * 32 + lane];
+}
+
 struct ColumnFormat {
   template <class F> void operator()(uint, F f) const { f(FmtAF4G64{}); }
 };
