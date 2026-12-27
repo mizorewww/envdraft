@@ -1,0 +1,79 @@
+{
+  "train_rows": 512,
+  "seed": 318,
+  "vocab": 248320,
+  "bits": {
+    "0": {
+      "fraction_rows_skipped": 2.16e-06,
+      "1": {
+        "skipped_tiles": 0,
+        "tiles": 1986560,
+        "best_fraction_saved": 0.0
+      },
+      "8": {
+        "skipped_tiles": 0,
+        "tiles": 248320,
+        "best_fraction_saved": 0.0
+      },
+      "16": {
+        "skipped_tiles": 0,
+        "tiles": 124160,
+        "best_fraction_saved": 0.0
+      }
+    },
+    "1": {
+      "fraction_rows_skipped": 0.00094603,
+      "1": {
+        "skipped_tiles": 212,
+        "tiles": 1986560,
+        "best_fraction_saved": 7.114e-05
+      },
+      "8": {
+        "skipped_tiles": 0,
+        "tiles": 248320,
+        "best_fraction_saved": 0.0
+      },
+      "16": {
+        "skipped_tiles": 0,
+        "tiles": 124160,
+        "best_fraction_saved": 0.0
+      }
+    },
+    "2": {
+      "fraction_rows_skipped": 0.51143497,
+      "1": {
+        "skipped_tiles": 133505,
+        "tiles": 1986560,
+        "best_fraction_saved": 0.02986849
+      },
+      "8": {
+        "skipped_tiles": 233,
+        "tiles": 248320,
+        "best_fraction_saved": 0.00041702
+      },
+      "16": {
+        "skipped_tiles": 96,
+        "tiles": 124160,
+        "best_fraction_saved": 0.00034364
+      }
+    },
+    "3": {
+      "fraction_rows_skipped": 0.99897957,
+      "1": {
+        "skipped_tiles": 1925385,
+        "tiles": 1986560,
+        "best_fraction_saved": 0.21537901
+      },
+      "8": {
+        "skipped_tiles": 214786,
+        "tiles": 248320,
+        "best_fraction_saved": 0.19221256
+      },
+      "16": {
+        "skipped_tiles": 99574,
+        "tiles": 124160,
+        "best_fraction_saved": 0.17821807
+      }
+    }
+  }
+}
