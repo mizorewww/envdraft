@@ -64,8 +64,10 @@ class Replay:
                     np.take_along_axis(log_ratio, self.order[:, d], axis=-1), -2, 2
                 )
 
-    def grow(self, slope, bias, *, fork=(1, 0, 0), marginal=(0, 0)):
-        """Allocate seven nodes across the four successors per open parent."""
+    def grow(self, slope, bias, *, fork=(1, 0, 0), marginal=(0, 0), slots=7):
+        """Allocate nodes across four successors, never past the seventh mask."""
+        if slots not in (7, 15, 31):
+            raise ValueError("invalid node budget")
         off, strength, margin = fork
         if not (
             0 <= off <= 1
@@ -87,20 +89,22 @@ class Replay:
         )
         n = len(self.tokens)
         batch = np.arange(n)
-        priority = np.full((n, 28), -np.inf, np.float32)
-        rank = np.zeros((n, 28), int)
+        priority = np.full((n, 4 * slots), -np.inf, np.float32)
+        rank = np.zeros((n, 4 * slots), int)
         depth = np.zeros_like(rank)
         level = np.zeros(n, int)
         prev = np.zeros(n, int)
         mass = np.ones(n)
         discount = np.ones_like(priority)
-        for j in range(7):
+        for j in range(slots):
             cols = slice(4 * j, 4 * j + 4)
+            expand = level < self.tokens.shape[1]
+            level = np.minimum(level, self.tokens.shape[1] - 1)
             indices = self.order[batch, level, prev]
             rank[:, cols] = indices
             depth[:, cols] = level[:, None]
             ids = self.tokens[batch[:, None], level[:, None], indices]
-            valid = ~np.isin(ids, list(EOS))
+            valid = expand[:, None] & ~np.isin(ids, list(EOS))
             scores = mass[:, None] * chance[batch, level, prev]
             if strength:
                 discount[:, cols] = (
@@ -111,6 +115,8 @@ class Replay:
             prev = rank[batch, best]
             level = depth[batch, best]
             mass = priority[batch, best].copy()
+            if not np.isfinite(mass).all():
+                raise ValueError("empty proposal frontier")
             # Only attenuate subsequent proposals. The node itself was
             # selected with its original priority, including on backtracking.
             mass *= discount[batch, best] * np.where(best % 4 == 0, 1.0, off)

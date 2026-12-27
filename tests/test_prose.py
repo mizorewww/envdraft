@@ -6,10 +6,29 @@ from unittest.mock import mock_open, patch
 import numpy as np
 
 from bench.prose import TOOL_CALL, Replay, count, examples, targets
+from bench.prune import candidates, hit_mask
 from tests.test_direct import fixture
 
 
 class ProseTests(unittest.TestCase):
+    def test_expanded_tree_keeps_ancestry_and_original_depth_limit(self):
+        s = fixture()
+        s.prob[:, :, :] = 0
+        s.prob[:, :, -1] = 1
+        states = [s, fixture()]
+        shallow = candidates(states, True, 7)
+        full = candidates(states, True, 31)
+        for x, y in zip(shallow, full, strict=True):
+            np.testing.assert_array_equal(x, y[:, :8])
+        self.assertEqual(int(full[1].max()), 6)
+        self.assertEqual(hit_mask(full, targets(states))[0].sum(), 8)
+        altered = [replace(q, future=q.future[::-1]) for q in states]
+        for x, y in zip(full, candidates(altered, True, 31), strict=True):
+            np.testing.assert_array_equal(x, y)
+        full[0][0, 1] = 1
+        with self.assertRaises(ValueError):
+            hit_mask(full, targets(states))
+
     def test_marginals_propagate_all_parents_without_labels(self):
         s = fixture()
         s.prob[1] = np.eye(16, dtype=np.float32)
