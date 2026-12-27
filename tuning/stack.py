@@ -10,6 +10,19 @@ from tuning.contexts import States
 from tuning.data import DRAFT, Model, normalize, quantize
 
 
+def causal_window(pos, window, gap=0):
+    """Keys end at pos[0] - gap - 1, followed by the current query block."""
+    if not 0 <= gap < window:
+        raise ValueError("invalid number of missing keys")
+    rows = pos.shape[1]
+    row = mx.arange(rows)
+    j = mx.arange(1 - window, rows)
+    if gap:
+        j = mx.where(j < 0, j - gap, j)
+    ok = (j[None, :] <= row[:, None]) & (j[None, :] > row[:, None] - window)
+    return ok[None, None, :, :] & (j[None, None, None, :] >= -pos[:, None, None, :1])
+
+
 def rms(x, w):
     return mx.fast.rms_norm(x.astype(mx.bfloat16), w.astype(mx.bfloat16), 1e-6)
 
@@ -41,7 +54,7 @@ class Stack(Model):
         mx.eval(self.w)
 
     def forward(
-        self, inputs, weights=None, *, start=0, stop=5, layers=None, window=2048
+        self, inputs, weights=None, *, start=0, stop=5, layers=None, window=2048, gap=0
     ):
         if not 0 <= start < stop <= 5:
             raise ValueError("invalid draft layer range")
@@ -51,14 +64,9 @@ class Stack(Model):
         rows = x.shape[1]
         if rows not in (8, 16) or pos.shape != (b, rows):
             raise ValueError("expected an eight- or sixteen-row causal block")
-        row = mx.arange(rows)
         if not rows <= window <= 2048 or kv.shape[1] != window - 1:
             raise ValueError("draft context shape must match its attention window")
-        j = mx.arange(1 - window, rows)
-        ok = (j[None, :] <= row[:, None]) & (j[None, :] > row[:, None] - window)
-        mask = ok[None, None, :, :] & (
-            j[None, None, None, :] >= -pos[:, None, None, :1]
-        )
+        mask = causal_window(pos, window, gap)
         angles = (
             pos[:, :, None].astype(mx.float32)
             * mx.exp(-np.log(1e7) * mx.arange(64, dtype=mx.float32) / 64)[None, None, :]
