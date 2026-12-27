@@ -13,27 +13,28 @@ from tuning.data import Model, checked, validation
 from tuning.fit import forward, init
 
 
-def keep(ids, prob, gold):
+def keep(ids, prob, gold, *, slots=7):
     """Fixed VerifyBudget::kPrior and four children in Splash 9b9c018."""
     order = np.argsort(-prob, axis=-1, kind="stable")[..., :4]
     q = np.take_along_axis(prob, order, axis=-1).clip(1e-6, 1 - 1e-6)
-    bias = np.array([0, -0.35, -0.8, -0.75, -0.75, -0.85, -0.45], dtype="f")[
-        None, :, None, None
-    ]
+    if slots not in (7, 15) or ids.shape[1] < slots or gold.shape[1] < slots:
+        raise ValueError("prefix budget exceeds the recorded positions")
+    prior = np.array([0, -0.35, -0.8, -0.75, -0.75, -0.85, -0.45], dtype="f")
+    bias = prior[np.minimum(np.arange(ids.shape[1]), 6)][None, :, None, None]
     est = 1 / (1 + np.exp(-(0.7 * np.log(q / (1 - q)) + bias)))
     caps = np.maximum(0, 1 - (np.cumsum(est, -1) - est))
     scores = np.minimum(caps, est)
     b = np.arange(len(ids))
     # Child entries are appended in the same order as in the original kernel.
-    available = np.full((len(b), 28), -np.inf)
-    depths = np.zeros((len(b), 28), dtype=int)
+    available = np.full((len(b), 4 * slots), -np.inf)
+    depths = np.zeros((len(b), 4 * slots), dtype=int)
     nodes = np.zeros_like(depths)
     parent_hit = np.zeros_like(available, dtype=bool)
     d = prev = np.zeros(len(b), dtype=int)
     mass = np.ones(len(b))
     hit = np.ones(len(b), dtype=bool)
     kept = np.ones(len(b), dtype=int)
-    for slot in range(7):
+    for slot in range(slots):
         at = (b, d, prev)
         idx = order[at]
         token = ids[b[:, None], d[:, None], idx]
@@ -70,6 +71,11 @@ def replay(x, anchor, gold, model, params, alpha):
 
 
 def replay_hidden(z, anchor, gold, model):
+    ids, probs = distribution(z, anchor, model)
+    return keep(ids, probs, gold)
+
+
+def distribution(z, anchor, model):
     ids, unary = predicted(z, model)
     pred = mx.concatenate(
         [mx.broadcast_to(anchor[:, None, None], (len(ids), 1, 16)), ids[:, :-1]], axis=1
@@ -78,7 +84,7 @@ def replay_hidden(z, anchor, gold, model):
     q = code[:, :, None, :] * model.pred[pred].astype(mx.float32)
     edges = q @ model.succ[ids].astype(mx.float32).swapaxes(-1, -2)
     probs = mx.softmax(unary[:, :, None, :] + edges, axis=-1)
-    return keep(np.asarray(ids), np.asarray(probs), gold)
+    return np.asarray(ids), np.asarray(probs)
 
 
 def check(source, adapter, batch=16, subset="dev", out=None):

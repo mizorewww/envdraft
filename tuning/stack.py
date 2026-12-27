@@ -16,7 +16,7 @@ def rms(x, w):
 
 def conv(x, dynamic, base, stage, residual=None):
     b = dynamic.shape[0]
-    d = dynamic.reshape(b, 8, 2, 2, 128)[:, :, stage].astype(mx.float32)
+    d = dynamic.reshape(b, dynamic.shape[1], 2, 2, 128)[:, :, stage].astype(mx.float32)
     c = mx.repeat(d, 16, axis=-1) + base[stage].astype(mx.float32)
     y = (
         x * c[:, :, 0]
@@ -44,8 +44,11 @@ class Stack(Model):
         x, kv, pos = inputs
         w = self.w if weights is None else weights
         b = len(x)
-        row = mx.arange(8)
-        j = mx.arange(-2047, 8)
+        rows = x.shape[1]
+        if rows not in (8, 16) or pos.shape != (b, rows):
+            raise ValueError("expected an eight- or sixteen-row causal block")
+        row = mx.arange(rows)
+        j = mx.arange(-2047, rows)
         ok = (j[None, :] <= row[:, None]) & (j[None, :] > row[:, None] - 2048)
         mask = ok[None, None, :, :] & (
             j[None, None, None, :] >= -pos[:, None, None, :1]
@@ -68,7 +71,7 @@ class Stack(Model):
 
             def rope(t, heads, name):
                 a = rms(
-                    t.reshape(b, 8, heads, 128).transpose(0, 2, 1, 3),
+                    t.reshape(b, rows, heads, 128).transpose(0, 2, 1, 3),
                     get("self_attn." + name + "_norm.weight"),
                 ).astype(mx.float32)
                 l, r = mx.split(a, 2, axis=-1)
@@ -84,7 +87,7 @@ class Stack(Model):
             k = rope(linear(z, "self_attn.k_proj"), 2, "k")
             v = (
                 linear(z, "self_attn.v_proj")
-                .reshape(b, 8, 2, 128)
+                .reshape(b, rows, 2, 128)
                 .transpose(0, 2, 1, 3)
             )
             k = mx.concatenate([kv[:, :, i, 0].transpose(0, 2, 1, 3), k], axis=2)
@@ -92,7 +95,7 @@ class Stack(Model):
             att = mx.fast.scaled_dot_product_attention(
                 q, k, v, scale=128**-0.5, mask=mask
             )
-            att = att.transpose(0, 2, 1, 3).reshape(b, 8, 2048)
+            att = att.transpose(0, 2, 1, 3).reshape(b, rows, 2048)
             x = conv(linear(att, "self_attn.o_proj"), d, base, 1, x)
             z = rms(x, get("post_attention_layernorm.weight"))
             d = linear(z, "mlp_conv.kernel_projection")
