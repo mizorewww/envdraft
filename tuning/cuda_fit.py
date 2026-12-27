@@ -142,7 +142,19 @@ def refresh(scores, y, valid, size):
     return pool, idx, path, miss
 
 
-def score(z, w, labels, *, adaptive=False):
+def greedy_prefix(logits, idx, path):
+    """Smooth the number of successive greedy hits on a teacher-forced path.
+
+    Penalize the strongest competing token at each edge, including ties.
+    Once an edge falls outside the shortlist its entire suffix has no reward.
+    """
+    gold = logits.gather(2, idx.unsqueeze(-1)).squeeze(-1)
+    rivals = logits.scatter(2, idx.unsqueeze(-1), -torch.inf).amax(2)
+    log_win = F.logsigmoid((gold - rivals) / 0.75)
+    return (log_win.cumsum(1).exp() * path).sum(1)
+
+
+def score(z, w, labels, *, adaptive=False, margin=False):
     y, valid, prev, idx, path, pool, lookup = labels
     scores = F.linear(z, w["head"]).float()
     if adaptive:
@@ -162,7 +174,11 @@ def score(z, w, labels, *, adaptive=False):
         [1.0, 0.93, 0.86, 0.80, 0.74, 0.69, 0.64], dtype=FP
     ) * torch.where(lookup[:, None], 0.30 if adaptive else 0.65, 1.0)
     head_wt = wt * (1 + miss.float()) if adaptive else wt
-    bonus = (torch.exp(-torch.cumsum(edge, 1)) * path).sum(1)
+    bonus = (
+        greedy_prefix(logits, idx, path)
+        if margin
+        else (torch.exp(-torch.cumsum(edge, 1)) * path).sum(1)
+    )
     return torch.stack(
         [
             (full * valid * head_wt).sum(),
@@ -203,6 +219,8 @@ def train(a):
     cfg.update(lr=a.lr, batch=a.batch, epochs=a.epochs, backend=device, smoke=a.smoke)
     if a.adaptive:
         cfg["adaptive"] = True
+    if a.margin:
+        cfg["margin"] = True
     torch.manual_seed(cfg["seed"])
     if not a.cpu:
         print("GPU", torch.cuda.get_device_name(), torch.__version__, flush=True)
@@ -294,7 +312,7 @@ def train(a):
         h = ref.float() + (forward(inputs, w).float() - h0.float())
         z = rms(h[:, 1:], w["norm.weight"]).half()
         # Keep development scoring on the original shared v5 pool.
-        val = loss(score(z, w, labels, adaptive=a.adaptive))
+        val = loss(score(z, w, labels, adaptive=a.adaptive, margin=a.margin))
         val.backward()
         del w, h, z
         norm = torch.nn.utils.clip_grad_norm_(
@@ -348,5 +366,8 @@ if __name__ == "__main__":
     p.add_argument("--pause-at", type=int)
     p.add_argument("--cpu", action="store_true")
     p.add_argument("--smoke", action="store_true")
+    p.add_argument(
+        "--margin", action="store_true", help="train on consecutive greedy wins"
+    )
     p.add_argument("--adaptive", action="store_true", help="refresh training shortlists")
     train(p.parse_args())
