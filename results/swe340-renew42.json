@@ -1,0 +1,80 @@
+{
+  "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+  "tokens": 10548,
+  "omitted": 109,
+  "intervals": 26,
+  "first_hits": 9469,
+  "short_ms": 19.4,
+  "wide_ms": [
+    27.76,
+    30.5
+  ],
+  "paths": {
+    "v19": {
+      "cycles": 2154,
+      "wide": 0,
+      "ms": 41787.6,
+      "estimated_speedup": 0.0
+    },
+    "all_27.76": {
+      "cycles": 1705,
+      "wide": 1705,
+      "ms": 47330.8,
+      "estimated_speedup": -0.117116
+    },
+    "depth5_p50_27.76": {
+      "cycles": 1822,
+      "wide": 582,
+      "ms": 40212.32,
+      "estimated_speedup": 0.039174
+    },
+    "oracle_launch_27.76": {
+      "cycles": 1677,
+      "wide": 489,
+      "ms": 36621.84,
+      "estimated_speedup": 0.141057
+    },
+    "oracle_node_27.76": {
+      "cycles": 1327,
+      "wide": 869,
+      "ms": 33008.64,
+      "estimated_speedup": 0.265959
+    },
+    "all_30.5": {
+      "cycles": 1705,
+      "wide": 1705,
+      "ms": 52002.5,
+      "estimated_speedup": -0.196431
+    },
+    "depth5_p50_30.5": {
+      "cycles": 1822,
+      "wide": 582,
+      "ms": 41807.0,
+      "estimated_speedup": -0.000464
+    },
+    "oracle_launch_30.5": {
+      "cycles": 1695,
+      "wide": 453,
+      "ms": 37911.3,
+      "estimated_speedup": 0.102247
+    },
+    "oracle_node_30.5": {
+      "cycles": 1386,
+      "wide": 751,
+      "ms": 35224.5,
+      "estimated_speedup": 0.186322
+    },
+    "first_8": {
+      "cycles": 1958,
+      "wide": 0,
+      "ms": 37985.2,
+      "estimated_speedup": 0.100102
+    },
+    "first_16": {
+      "cycles": 1400,
+      "wide": 1400,
+      "ms": 38864.0,
+      "estimated_speedup": 0.075226
+    }
+  }
+}
