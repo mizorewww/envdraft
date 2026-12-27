@@ -636,6 +636,7 @@ def file_patch(rel, changes):
             "8c024de72d9db88282f095129cf314e5c173eaf5f30e3b9bcb53138427411a8f",
         },
         "runtime/metal/MetalBackend.mm": {
+            "59fc5a15efadc427caf4cf89ce8931345b90c5d322ada55d3fcb3f186d2929ba",
             "f7cd50d9b09d8572604af96a285518112fcc05a4aee2856625ef98097966ab17",
             "b5af7eb0b84b321d745511efc28f00d245cfa9bc6443de372d52c9e688030114",
             "ed554012de4bb06552c4ed26fb984900d3cb2b76dfe32702f8bf890571f76753",
@@ -1911,7 +1912,7 @@ file_patch(
             "                    auto step = events.begin();",
             """                    static const auto sync = std::getenv("ENVDRAFT_SYNC");
                     static const auto independent = std::getenv("ENVDRAFT_INDEPENDENT");
-                    const bool waves = independent && (independent[0] >= '1' && independent[0] <= '3') && !independent[1] &&
+                    const bool waves = independent && (independent[0] >= '1' && independent[0] <= '4') && !independent[1] &&
                         events.empty() && dispatches.size() >= 256 &&
                         std::ranges::any_of(dispatches, [](const auto &d) {
                             return d.source->pipelineName == "decode_accept_tree";
@@ -1919,30 +1920,41 @@ file_patch(
                     const bool explicitSync = waves || (sync && sync[0] == '1' && !sync[1] &&
                                               dispatches.size() >= 256);
                     envdraft::Independent pending;
-                    const auto mustFence = [](envdraft::Independent &state, const PreparedDispatch &op) {
+                    const bool plain = waves && independent[0] == '4';
+                    const auto mustFence = [&](envdraft::Independent &state, const PreparedDispatch &op) {
                         const auto &d = *op.source;
                         const bool direct = !d.indirectThreadgroups.buffer && !d.addresses.buffers;
                         return state.fence(direct ? d.buffers.size() : 0, [&](size_t i) -> envdraft::Independent::View {
                             const auto &v = *d.buffers[i].buffer.impl_;
+                            // A direct binding may refer to addressable storage.
+                            // Do not cross an operation which follows any table
+                            // or uses external memory with unknown aliases.
                             if (v.allocation->owner || !v.allocation->reaches.empty() ||
-                                v.allocation->reach != BufferReach::Bound) return {};
+                                (!plain && v.allocation->reach != BufferReach::Bound)) return {};
                             const auto slot = d.buffers[i].index;
                             const bool read = slot < 32 && (op.readMask & (1u << slot));
                             return {v.allocation.get(), v.offsetBytes, v.lengthBytes, read};
                         });
                     };
                     std::vector<size_t> order;
-                    if (waves && independent[0] == '3') {
+                    if (waves && independent[0] >= '3') {
+                        size_t unknown = 0, pairs = 0, conflict = 0;
                         order = envdraft::Independent::qkvOrder(dispatches.size(),
                             [&](size_t i) -> std::string_view { return dispatches[i].source->pipelineName; },
                             [&](size_t a, size_t b) {
                                 envdraft::Independent test;
-                                return !mustFence(test, dispatches[a]) && !mustFence(test, dispatches[b]);
+                                ++pairs;
+                                if (mustFence(test, dispatches[a])) { ++unknown; return false; }
+                                if (!mustFence(test, dispatches[b])) return true;
+                                if (test.unknown) ++unknown;
+                                else ++conflict;
+                                return false;
                             });
                         if (std::getenv("ENVDRAFT_WAVE_STATS")) {
                             size_t advanced = 0;
                             for (size_t i = 0; i < order.size(); ++i) advanced += order[i] > i;
-                            std::fprintf(stderr, "envdraft qkv earlier %zu of %zu\\n", advanced, dispatches.size());
+                            std::fprintf(stderr, "envdraft qkv earlier %zu of %zu pairs %zu unknown %zu conflicts %zu\\n",
+                                         advanced, dispatches.size(), pairs, unknown, conflict);
                         }
                     }
 #ifdef SPLASH_BACKEND_INSTRUMENTATION
@@ -2021,7 +2033,7 @@ file_patch(
         desc.maxTotalThreadsPerThreadgroup = dense ? GGUF_REGISTER_THREADS : GGUF_STAGED_THREADS;
         result = [device newComputePipelineStateWithDescriptor:desc options:MTLPipelineOptionNone
                                                   reflection:nil error:&error];
-    } else if (readMask && waveMode && (waveMode[0] == '2' || waveMode[0] == '3') && !waveMode[1]) {
+    } else if (readMask && waveMode && waveMode[0] >= '2' && waveMode[0] <= '4' && !waveMode[1]) {
         MTLComputePipelineReflection *info = nil;
         result = [device newComputePipelineStateWithFunction:function options:MTLPipelineOptionBindingInfo
                                                   reflection:&info error:&error];
