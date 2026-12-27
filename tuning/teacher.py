@@ -44,7 +44,7 @@ def read_teacher(folder, row):
     return top[: len(ids) - 1]
 
 
-def capture(sources, dest, cap):
+def capture(sources, dest, cap, tasks_only=None):
     if (
         dest.suffix
         or not dest.resolve().is_relative_to(root.resolve())
@@ -75,7 +75,9 @@ def capture(sources, dest, cap):
             for line in source.with_suffix(".jsonl").read_text().splitlines():
                 m = json.loads(line)
                 split = m["split"]
-                if split not in ("train", "dev"):
+                if split not in ("train", "dev") or (
+                    tasks_only and m["task"] not in tasks_only
+                ):
                     continue
                 if tasks.setdefault(m["task"], split) != split or m["case"] in seen:
                     raise ValueError("overlapping source tasks or cases")
@@ -114,6 +116,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("dest", type=Path)
     p.add_argument("sources", type=Path, nargs="+")
-    p.add_argument("--cap", type=int, default=768)
+    p.add_argument("--cap", type=int, default=4096)
+    p.add_argument("--task", action="append", help="replay every turn of this task")
     a = p.parse_args()
-    capture(a.sources, a.dest, a.cap)
+    capture(a.sources, a.dest, a.cap, a.task)

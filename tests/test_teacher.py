@@ -1,11 +1,14 @@
 import hashlib
+import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 
 from tuning.teacher import TOP, read_teacher
+from tuning.teacher_union import union
 
 
 class TargetRows(unittest.TestCase):
@@ -57,3 +60,39 @@ class TargetRows(unittest.TestCase):
         self.row["top_sha256"] = "wrong"
         with self.assertRaises(ValueError):
             read_teacher(self.root, self.row)
+
+    def test_replace_whole_conversation(self):
+        self.read(self.top)
+        first = self.root / "first"
+        retry = self.root / "retry"
+        dest = self.root / "joined"
+        for folder in (first, retry):
+            folder.mkdir()
+        rows = []
+        for i in range(2):
+            meta = self.row | {
+                "tag": "example",
+                "task": "a",
+                "split": "train",
+                "case": f"a@{i}",
+                "turn": i,
+                "phase": "initial",
+                "prior_digest": "old",
+                "serial": i + 1,
+                "limit": 4 + i,
+            }
+            rows.append(meta)
+            for suffix in ["ids", "top"]:
+                raw = (self.root / f"1.{suffix}").read_bytes()
+                (retry / f"{i + 1}.{suffix}").write_bytes(raw)
+            for suffix in ("act", "bin", "kv"):
+                (retry / f"{i + 1}.{suffix}").write_bytes(b"retry")
+        first.with_suffix(".jsonl").write_text("\n".join(map(json.dumps, rows)))
+        new = [m | {"limit": 16} for m in rows]
+        with patch("tuning.teacher_union.root", self.root):
+            retry.with_suffix(".jsonl").write_text(json.dumps(new[0]))
+            with self.assertRaisesRegex(ValueError, "complete"):
+                union(first, retry, dest)
+            retry.with_suffix(".jsonl").write_text("\n".join(map(json.dumps, new)))
+            union(first, retry, dest)
+        self.assertEqual((dest / "2.act").read_bytes(), b"retry")
