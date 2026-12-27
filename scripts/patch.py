@@ -594,6 +594,8 @@ def file_patch(rel, changes):
             "8c024de72d9db88282f095129cf314e5c173eaf5f30e3b9bcb53138427411a8f",
         },
         "runtime/metal/MetalBackend.mm": {
+            "b5af7eb0b84b321d745511efc28f00d245cfa9bc6443de372d52c9e688030114",
+            "ed554012de4bb06552c4ed26fb984900d3cb2b76dfe32702f8bf890571f76753",
             "6b658795b2c6aad6bc638e72d3fc4344b158a19f4b675f150ec64668a6d18e3c",
             "bc0b8330ef5fa864a64bc7b89833f2bb455f9202374b88b00acd5be824fbd416",
             "11163d9d7ea1c32b95dc5a9959940111005b8c336f345c59406ea8742d2ee414",
@@ -1555,6 +1557,10 @@ file_patch(
     "runtime/metal/MetalBackend.mm",
     [
         (
+            "#include <unistd.h>",
+            "#include <unistd.h>\n\n" + (root / "native/StageTiming.inc").read_text(),
+        ),
+        (
             "[[maybe_unused]] bool stagedExpertTiles) {",
             "[[maybe_unused]] bool stagedExpertTiles, uint32_t *readMask = nullptr) {",
         ),
@@ -1612,6 +1618,9 @@ file_patch(
                     const bool explicitSync = waves || (sync && sync[0] == '1' && !sync[1] &&
                                               dispatches.size() >= 256);
                     envdraft::Independent pending;
+#ifdef SPLASH_BACKEND_INSTRUMENTATION
+                    envdraft::StageTiming clock(command, dispatches, !explicitSync && events.empty());
+#endif
                     size_t concurrent = 0;
                     auto step = events.begin();""",
         ),
@@ -1619,12 +1628,22 @@ file_patch(
             "                        const ComputeDispatch &dispatch = *item.source;\n                        if (!encoder) {",
             (
                 "                        const ComputeDispatch &dispatch = *item.source;\n"
+                "#ifdef SPLASH_BACKEND_INSTRUMENTATION\n"
+                "                        if (encoder && clock.boundary(index)) {\n"
+                "                            [encoder endEncoding];\n"
+                "                            encoder = nil;\n"
+                "                        }\n"
+                "#endif\n"
                 "                        const bool continuing = encoder != nil;\n                        if (!encoder) {"
             ),
         ),
         (
             "                            encoder = [command computeCommandEncoder];",
-            """                            encoder = explicitSync
+            """#ifdef SPLASH_BACKEND_INSTRUMENTATION
+                            if (clock.samples) encoder = clock.open(command);
+                            else
+#endif
+                            encoder = explicitSync
                                 ? [command computeCommandEncoderWithDispatchType:MTLDispatchTypeConcurrent]
                                 : [command computeCommandEncoder];""",
         ),
