@@ -1,0 +1,167 @@
+{
+  "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+  "samples": 16393,
+  "tokens": 10548,
+  "price": 3.1144,
+  "brier": {
+    "scores": 0.128552,
+    "hidden": 0.142225,
+    "shuffled": 0.130356
+  },
+  "walks": {
+    "confidence@0.5/verified_kv": {
+      "tokens": 10548,
+      "steps": 1851,
+      "wide": 488,
+      "ms": 40379.48,
+      "estimated_tps": 261.222
+    },
+    "confidence@0.5/perfect": {
+      "tokens": 10548,
+      "steps": 1744,
+      "wide": 468,
+      "ms": 38120.48,
+      "estimated_tps": 276.702
+    },
+    "narrow/verified_kv": {
+      "tokens": 10548,
+      "steps": 2154,
+      "wide": 0,
+      "ms": 41787.6,
+      "estimated_tps": 252.419
+    },
+    "narrow/perfect": {
+      "tokens": 10548,
+      "steps": 2154,
+      "wide": 0,
+      "ms": 41787.6,
+      "estimated_tps": 252.419
+    },
+    "scores/.70/verified_kv": {
+      "tokens": 10548,
+      "steps": 2154,
+      "wide": 0,
+      "ms": 41787.6,
+      "estimated_tps": 252.419
+    },
+    "scores/.70/perfect": {
+      "tokens": 10548,
+      "steps": 2154,
+      "wide": 0,
+      "ms": 41787.6,
+      "estimated_tps": 252.419
+    },
+    "scores/.85/verified_kv": {
+      "tokens": 10548,
+      "steps": 1934,
+      "wide": 302,
+      "ms": 40285.92,
+      "estimated_tps": 261.828
+    },
+    "scores/.85/perfect": {
+      "tokens": 10548,
+      "steps": 1854,
+      "wide": 292,
+      "ms": 38642.32,
+      "estimated_tps": 272.965
+    },
+    "scores/1/verified_kv": {
+      "tokens": 10548,
+      "steps": 1836,
+      "wide": 555,
+      "ms": 40702.2,
+      "estimated_tps": 259.151
+    },
+    "scores/1/perfect": {
+      "tokens": 10548,
+      "steps": 1733,
+      "wide": 527,
+      "ms": 38447.52,
+      "estimated_tps": 274.348
+    },
+    "hidden/.70/verified_kv": {
+      "tokens": 10548,
+      "steps": 2154,
+      "wide": 0,
+      "ms": 41787.6,
+      "estimated_tps": 252.419
+    },
+    "hidden/.70/perfect": {
+      "tokens": 10548,
+      "steps": 2154,
+      "wide": 0,
+      "ms": 41787.6,
+      "estimated_tps": 252.419
+    },
+    "hidden/.85/verified_kv": {
+      "tokens": 10548,
+      "steps": 1932,
+      "wide": 317,
+      "ms": 40384.52,
+      "estimated_tps": 261.189
+    },
+    "hidden/.85/perfect": {
+      "tokens": 10548,
+      "steps": 1856,
+      "wide": 308,
+      "ms": 38827.68,
+      "estimated_tps": 271.662
+    },
+    "hidden/1/verified_kv": {
+      "tokens": 10548,
+      "steps": 1816,
+      "wide": 647,
+      "ms": 41156.92,
+      "estimated_tps": 256.287
+    },
+    "hidden/1/perfect": {
+      "tokens": 10548,
+      "steps": 1702,
+      "wide": 623,
+      "ms": 38725.48,
+      "estimated_tps": 272.379
+    },
+    "shuffled/.70/verified_kv": {
+      "tokens": 10548,
+      "steps": 2154,
+      "wide": 1,
+      "ms": 41796.76,
+      "estimated_tps": 252.364
+    },
+    "shuffled/.70/perfect": {
+      "tokens": 10548,
+      "steps": 2153,
+      "wide": 1,
+      "ms": 41777.36,
+      "estimated_tps": 252.481
+    },
+    "shuffled/.85/verified_kv": {
+      "tokens": 10548,
+      "steps": 1958,
+      "wide": 281,
+      "ms": 40559.16,
+      "estimated_tps": 260.065
+    },
+    "shuffled/.85/perfect": {
+      "tokens": 10548,
+      "steps": 1891,
+      "wide": 274,
+      "ms": 39195.24,
+      "estimated_tps": 269.114
+    },
+    "shuffled/1/verified_kv": {
+      "tokens": 10548,
+      "steps": 1832,
+      "wide": 563,
+      "ms": 40697.88,
+      "estimated_tps": 259.178
+    },
+    "shuffled/1/perfect": {
+      "tokens": 10548,
+      "steps": 1718,
+      "wide": 548,
+      "ms": 38348.88,
+      "estimated_tps": 275.054
+    }
+  }
+}
