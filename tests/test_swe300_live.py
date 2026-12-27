@@ -10,6 +10,33 @@ from bench.swe300_live import TASKS, maintenance, report, schedule, summarize
 
 
 class LiveSweepTests(unittest.TestCase):
+    def test_live_experiments_are_explicit_and_nonconflicting(self):
+        from bench.swe300_live import experiment_options
+
+        self.assertEqual(experiment_options("toolwide", []), {})
+        self.assertEqual(
+            experiment_options("toolwide", ["direct16", "fixed-splits"], reach=60),
+            {
+                "ENVDRAFT_DIRECT16": "1",
+                "ENVDRAFT_FIXED_SPLITS": "1",
+                "ENVDRAFT_REACH": "60",
+            },
+        )
+        self.assertEqual(
+            experiment_options("toolwide", [], grow=True), {"ENVDRAFT_GROW": "1"}
+        )
+        for args in (
+            ("toolwide", ["gate", "separate"]),
+            ("stock", ["low"]),
+            ("toolwide", ["unknown"]),
+            ("toolwide", [], -1),
+            ("toolwide", [], 1001),
+            ("toolwide", [], 125, True),
+            ("budget", [], 125),
+        ):
+            with self.assertRaises(ValueError):
+                experiment_options(*args)
+
     def test_kernel_override_stays_in_the_run(self):
         import os
 

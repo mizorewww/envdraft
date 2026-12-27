@@ -148,10 +148,47 @@ def reaches_floor(scores, minimum):
     )
 
 
+KERNELS = ("direct16", "gate", "span", "fixed-splits", "hyper", "low", "separate")
+
+
+def experiment_options(mode, kernels, reach=None, grow=False):
+    names = set(kernels)
+    if names.difference(KERNELS):
+        raise ValueError("unknown kernel")
+    if names and mode not in {
+        "turbo",
+        "fusionfast",
+        "toolwide",
+        "budget",
+        "segments",
+        "ast",
+    }:
+        raise ValueError("this route does not use direct coefficients")
+    if {"gate", "separate"} <= names:
+        raise ValueError("gate requires chained passes")
+    if (reach is not None or grow) and mode != "toolwide":
+        raise ValueError("adaptive tree experiments require toolwide")
+    if reach is not None and not 0 <= reach <= 1000:
+        raise ValueError("reach must be in 0..1000")
+    if grow and reach:
+        raise ValueError("grow requires an unpruned tree")
+    flags = {
+        "ENVDRAFT_" + name.upper().replace("-", "_"): "1" for name in sorted(names)
+    }
+    if reach is not None:
+        flags["ENVDRAFT_REACH"] = str(reach)
+    if grow:
+        flags["ENVDRAFT_GROW"] = "1"
+    return flags
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--save", type=Path, required=True)
     parser.add_argument("--repo", action="store_true", help="run EnvDraft commit tasks")
+    parser.add_argument("--kernel", choices=KERNELS, action="append", default=[])
+    parser.add_argument("--reach", type=int, help="per-mille minimum estimated reach")
+    parser.add_argument("--grow", action="store_true", help="enable the learned tree")
     parser.add_argument(
         "--direct16",
         action="store_true",
@@ -170,15 +207,14 @@ def main():
         not math.isfinite(args.minimum) or args.minimum <= 0
     ):
         parser.error("--minimum must be finite and positive")
-    if args.direct16 and args.mode not in {
-        "turbo",
-        "fusionfast",
-        "toolwide",
-        "budget",
-        "segments",
-        "ast",
-    }:
-        parser.error("this route does not use direct coefficients")
+    if args.direct16:
+        args.kernel.append("direct16")
+    try:
+        flags = experiment_options(args.mode, args.kernel, args.reach, args.grow)
+    except ValueError as error:
+        parser.error(str(error))
+    if flags:
+        print("experiment", flags, flush=True)
     draft = args.draft.resolve()
     if not (draft / "model.safetensors").is_file():
         parser.error("missing draft weights")
@@ -197,8 +233,7 @@ def main():
                 state = Path(folder).resolve()
                 with isolated(state):
                     os.environ["ENVDRAFT_DRAFT"] = str(draft)
-                    if args.direct16:
-                        os.environ["ENVDRAFT_DIRECT16"] = "1"
+                    os.environ.update(flags)
                     with (
                         engine("all", state / "engine.log"),
                         gateway(state / "gateway.log"),
