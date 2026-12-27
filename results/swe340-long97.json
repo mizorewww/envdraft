@@ -1,0 +1,102 @@
+{
+  "recorded_tok_s": 303.246,
+  "widths": {
+    "24": {
+      "hypothetical_ms": {
+        "30": {
+          "estimated_tok_s": 313.685,
+          "saved_ms": 985.931,
+          "spans": 31
+        },
+        "34": {
+          "estimated_tok_s": 312.332,
+          "saved_ms": 861.931,
+          "spans": 31
+        },
+        "38": {
+          "estimated_tok_s": 310.992,
+          "saved_ms": 737.931,
+          "spans": 31
+        },
+        "42": {
+          "estimated_tok_s": 309.663,
+          "saved_ms": 613.931,
+          "spans": 31
+        }
+      },
+      "starts": {
+        "full": 229,
+        "long_enough": 354,
+        "mergeable": 31,
+        "unobserved_landing": 220,
+        "wide": 360
+      }
+    },
+    "32": {
+      "hypothetical_ms": {
+        "34": {
+          "estimated_tok_s": 345.17,
+          "saved_ms": 3598.434,
+          "spans": 129
+        },
+        "38": {
+          "estimated_tok_s": 338.461,
+          "saved_ms": 3082.434,
+          "spans": 129
+        },
+        "42": {
+          "estimated_tok_s": 332.006,
+          "saved_ms": 2566.434,
+          "spans": 129
+        },
+        "46": {
+          "estimated_tok_s": 325.794,
+          "saved_ms": 2050.434,
+          "spans": 129
+        },
+        "50": {
+          "estimated_tok_s": 319.81,
+          "saved_ms": 1534.434,
+          "spans": 129
+        }
+      },
+      "minimum_suffix": {
+        "0": {
+          "attempts": 218,
+          "merged": 129,
+          "ms_for_340": 33.733,
+          "replaced_ms": 10556.404,
+          "tok_s_at_38_ms": 328.438
+        },
+        "24": {
+          "attempts": 150,
+          "merged": 112,
+          "ms_for_340": 32.483,
+          "replaced_ms": 8075.108,
+          "tok_s_at_38_ms": 329.675
+        },
+        "32": {
+          "attempts": 130,
+          "merged": 98,
+          "ms_for_340": 29.604,
+          "replaced_ms": 7051.123,
+          "tok_s_at_38_ms": 326.512
+        },
+        "64": {
+          "attempts": 96,
+          "merged": 77,
+          "ms_for_340": 22.778,
+          "replaced_ms": 5389.27,
+          "tok_s_at_38_ms": 322.182
+        }
+      },
+      "starts": {
+        "full": 204,
+        "long_enough": 347,
+        "mergeable": 233,
+        "unobserved_landing": 13,
+        "wide": 360
+      }
+    }
+  }
+}
