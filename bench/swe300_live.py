@@ -160,6 +160,7 @@ KERNELS = (
     "mix",
     "long",
     "long-route",
+    "threads",
 )
 
 

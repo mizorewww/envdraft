@@ -859,6 +859,37 @@ file_patch(
 )
 
 
+# These two dispatches always use exactly the sizes given in Gguf.h.
+# No threadgroup size, resource lifetime or barrier changes at runtime.
+file_patch(
+    "runtime/metal/MetalBackend.mm",
+    [
+        (
+            "#include <cstring>",
+            '#include <cstring>\n#include <cstdlib>\n#include "metal/abi/Gguf.h"',
+        ),
+        (
+            """    id<MTLComputePipelineState> result =
+        [device newComputePipelineStateWithFunction:function error:&error];""",
+            """    const bool dense = name.starts_with("gguf_decode_sg_") &&
+        (name.ends_with("_l1") || name.ends_with("_l2"));
+    const bool expert = name == "moe_expert_gguf_m8_chained";
+    static const auto widths = std::getenv("ENVDRAFT_THREADS");
+    id<MTLComputePipelineState> result = nil;
+    if ((dense || expert) && widths && widths[0] == '1' && !widths[1]) {
+        MTLComputePipelineDescriptor *desc = [MTLComputePipelineDescriptor new];
+        desc.computeFunction = function;
+        desc.threadGroupSizeIsMultipleOfThreadExecutionWidth = YES;
+        desc.maxTotalThreadsPerThreadgroup = dense ? GGUF_REGISTER_THREADS : GGUF_STAGED_THREADS;
+        result = [device newComputePipelineStateWithDescriptor:desc options:MTLPipelineOptionNone
+                                                  reflection:nil error:&error];
+    } else {
+        result = [device newComputePipelineStateWithFunction:function error:&error];
+    }""",
+        ),
+    ],
+)
+
 # Deliberately extrapolate the causal 8-row draft with eight additional
 # masks. Do not edit its checkpoint or touch the target's verify width.
 file_patch(
