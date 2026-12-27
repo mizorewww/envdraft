@@ -125,5 +125,115 @@ int main(int argc, char **argv) {
       }
     }
     std::puts("64 normalization and Table16 pairs matched byte for byte");
+    auto specialized = [&](NSString *name) {
+      auto constants = [MTLFunctionConstantValues new];
+      for (uint32_t i = 0; i <= 5; i++) {
+        uint32_t v = i == 5 ? 1 : 0;
+        [constants setConstantValue:&v type:MTLDataTypeUInt atIndex:i];
+      }
+      NSError *error = nil;
+      auto f = [lib newFunctionWithName:name
+                         constantValues:constants
+                                  error:&error];
+      if (!f) {
+        NSLog(@"%@", error);
+        std::abort();
+      }
+      auto k = [device newComputePipelineStateWithFunction:f error:&error];
+      if (!k) {
+        NSLog(@"%@", error);
+        std::abort();
+      }
+      return k;
+    };
+    auto up = specialized(@"gguf_decode_sg_af4g64_l1");
+    auto combined = specialized(@"envdraft_up_mix");
+    auto plain = kernel(@"hyper_connection_mix"),
+         packed = kernel(@"hyper_connection_mix_table16");
+    auto alloc = [&](size_t size) {
+      auto buf = [device newBufferWithLength:size
+                                     options:MTLResourceStorageModeShared];
+      if (!buf)
+        std::abort();
+      return buf;
+    };
+    constexpr uint32_t rank = 256, hidden = 2048;
+    auto table = alloc(2 * rank * rows),
+         sums = alloc(4 * table16_sums_per_tile(rank));
+    auto w = alloc(width * rank / 2), meta = alloc(width * rank / 16),
+         gates = alloc(2 * values), norm = alloc(2 * values);
+    id<MTLBuffer> outputs[2][3];
+    for (auto &t : outputs) {
+      t[0] = alloc(2 * rows * hidden);
+      t[1] = alloc(2 * rows * hidden);
+      t[2] = alloc(4 * table16_sums_per_tile(hidden));
+    }
+    for (uint32_t pack : {0, 1})
+      for (unsigned trial = 0; trial < 32; trial++) {
+        for (auto b : {norm, table, meta})
+          for (size_t j = 0; j < b.length / 2; j++) {
+            float scale = (b == meta ? 0.00004f : 0.002f);
+            float f = float(int(rng() % 1025) - 512) * scale;
+            static_cast<uint16_t *>(b.contents)[j] =
+                uint16_t(std::bit_cast<uint32_t>(f) >> 16);
+          }
+        for (size_t j = 0; j < w.length / 4; j++)
+          static_cast<uint32_t *>(w.contents)[j] = rng();
+        for (size_t j = 0; j < sums.length / 4; j++)
+          static_cast<float *>(sums.contents)[j] =
+              float(int(rng() % 4096) - 2048) / 64;
+        for (int mode : {0, 1}) {
+          auto &dest = outputs[mode];
+          for (auto b : dest)
+            std::memset(b.contents, mode ? 0x33 : 0x66, b.length);
+          auto cmd = [queue commandBuffer];
+          auto enc = [cmd computeCommandEncoder];
+          auto bind = [&](std::initializer_list<id<MTLBuffer>> list) {
+            unsigned i = 0;
+            for (auto buf : list)
+              [enc setBuffer:buf offset:0 atIndex:i++];
+          };
+          if (mode) {
+            [enc setComputePipelineState:combined];
+            bind({table, sums, w, meta, norm, dest[0], dest[1], dest[2]});
+            const HyperConnectionParams layout{rows, hidden, 4, rank, pack};
+            [enc setBytes:&layout length:sizeof(layout) atIndex:8];
+            [enc dispatchThreadgroups:MTLSizeMake(64, 1, 1)
+                threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+          } else {
+            [enc setComputePipelineState:up];
+            bind({table, sums, w, w, meta, gates, gates, gates, gates});
+            GgufDecodeParams upParams{rank, 1, width, 0};
+            [enc setBytes:&upParams length:sizeof(upParams) atIndex:9];
+            [enc dispatchThreadgroups:MTLSizeMake(128, 1, 1)
+                threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+            [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
+            [enc setComputePipelineState:(pack ? packed : plain)];
+            bind({norm, gates, dest[0], dest[1], dest[2]});
+            HyperConnectionParams mixParams{rows, hidden, 4, rank, 0};
+            [enc setBytes:&mixParams
+                   length:sizeof(mixParams)
+                  atIndex:(pack ? 5 : 3)];
+            [enc dispatchThreadgroups:MTLSizeMake(rows, 8, 1)
+                threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+          }
+          [enc endEncoding];
+          [cmd commit];
+          [cmd waitUntilCompleted];
+          if (cmd.error) {
+            NSLog(@"%@", cmd.error);
+            return 1;
+          }
+        }
+        for (int index = 0; index < (pack ? 3 : 1); index++) {
+          auto a = outputs[0][index], b = outputs[1][index];
+          if (std::memcmp(a.contents, b.contents, a.length)) {
+            std::fprintf(stderr, "up mix pack=%u trial=%u buffer=%d differs\n",
+                         pack, trial, index);
+            return 1;
+          }
+        }
+      }
+    std::puts("64 up projection, mix and Table16 pairs matched byte for byte");
   }
 }

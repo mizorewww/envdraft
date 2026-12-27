@@ -157,6 +157,8 @@ KERNELS = (
     "low",
     "separate",
     "column",
+    "mix",
+    "long",
 )
 
 

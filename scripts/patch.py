@@ -359,6 +359,8 @@ def file_patch(rel, changes):
     # unrelated local edit in a shared Splash checkout.
     previous = {
         "runtime/model/Qwen4ExpTarget.cpp": {
+            "6c946eb103ccefac3e6759e9b59e93f09ab04c9700233244af8362d052efc777",
+            "8b5138d63d2853f20e3d57104531383ca77d17a11bc9feb9062795be19f826c9",
             "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
         },
         "runtime/ops/MoE.cpp": {
@@ -376,6 +378,8 @@ def file_patch(rel, changes):
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "c56b8c1de338f3aafcf7989af55591d7f6a4d18f69e59a80a1e215d55ad496eb",
+            "14bc80cfffab51ccbd718e49a5fa7419462512652019458a42bd2a941c7daaa3",
             "dd7198dce3b8322b96c1f7f9f485a986b2c3bc8938ea950d5e3a4e644041a6cf",
             "e76ca936b4f228cf883ad09e0aa0c02ff59dc49d93f5253b57712ca44a5c7dea",
             "4a2838c0434fd40ed30bac601d353ddf5cd4d5de2448d36711070aba248796b6",
@@ -586,6 +590,37 @@ constant uint kEnvLow [[function_constant(7)]];
 constant bool kEnvRead = is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u;""",
         ),
         (
+            "template <class F, uint L>\ninline void decode",
+            "template <class F, uint L, bool Mix = false>\ninline void decode",
+        ),
+        (
+            "                   threadgroup uint *arrival) {",
+            "                   threadgroup uint *arrival, threadgroup bfloat *park = nullptr) {",
+        ),
+        (
+            "  const uint base = tg.x * GGUF_TILE_COLUMNS + sg * GGUF_REGISTER_COLUMNS,",
+            """  const uint base = Mix ? sg * 2048 + tg.x * GGUF_REGISTER_COLUMNS
+                        : tg.x * GGUF_TILE_COLUMNS + sg * GGUF_REGISTER_COLUMNS,""",
+        ),
+        (
+            "  if (splits == 1) {\n    each(store);",
+            """  if constexpr (Mix) {
+    each([&](uint row, uint column, float v) {
+      park[(sg * 8 + row) * 32 + column % 16] = bfloat(v);
+    });
+    return;
+  }
+  if (splits == 1) {
+    each(store);""",
+        ),
+        (
+            "} // namespace gguf_sg",
+            "} // namespace gguf_sg\n\n"
+            + (root / "native/HyperTable.inc").read_text()
+            + "\n"
+            + (root / "native/HyperMix.inc").read_text(),
+        ),
+        (
             "  split_add<GGUF_TILE_COLUMNS, L * 8, GGUF_REGISTER_THREADS>(",
             (root / "native/HyperLow.inc").read_text()
             + "  split_add<GGUF_TILE_COLUMNS, L * 8, GGUF_REGISTER_THREADS>(",
@@ -752,7 +787,7 @@ file_patch(
     [
         (
             '#include "model/Qwen4ExpTarget.hpp"',
-            '#include "model/Qwen4ExpTarget.hpp"\n#include "model/Expert.hpp"',
+            '#include "model/Qwen4ExpTarget.hpp"\n#include "model/Expert.hpp"\n#include "ops/BufferExtent.hpp"',
         ),
         (
             "  ops::HyperConnection::addNorm(step.graph, h.streams, hyper.norm,",
@@ -781,7 +816,9 @@ file_patch(
         (
             "  linear.add(step.graph, {.input = h.normalized, .output = h.low,",
             """  static const auto low = std::getenv("ENVDRAFT_LOW");
-  const bool lowTable = envdraft::expert.turbo && low && low[0] == '1' && !low[1] &&
+  static const auto mix = std::getenv("ENVDRAFT_MIX");
+  const bool join = mix && mix[0] == '1' && !mix[1];
+  const bool lowTable = envdraft::expert.turbo && (join || (low && low[0] == '1' && !low[1])) &&
                         step.decode && rows == 8 && hs.hidden == 2048 && hs.rank == 256 && hs.streams == 4 &&
                         downPlan.input() == ops::LinearInput::Table16 && upPlan.input() == downPlan.input() &&
                         downPlan.configuration().splits > 1 && !hyper.down.lora && !hyper.up.lora &&
@@ -794,6 +831,22 @@ file_patch(
     auto upScratch = scratch;
     upScratch.input = h.low;
     upScratch.sums = h.low.from(ops::tableBytes(hs.rank, rows));
+    if (join && hyper.up.blocks().segments.size() == 1 && upPlan.configuration().splits == 1 &&
+        (next == ops::LinearInput::Plain || next == ops::LinearInput::Table16)) {
+      const auto &u = hyper.up.blocks().segments.front();
+      if (u.formatId == quant_affine_format_of(4, 64) && !u.columnOffset && u.inputSize == 256 && u.outputSize == 8192) {
+        const bool table = next == ops::LinearInput::Table16;
+        if (table) ops::requireTableScratch(scratch, next, hs.hidden, rows);
+        ops::requireTableScratch(upScratch, upPlan.input(), hs.rank, rows);
+        ops::requireBytes(output, ops::tableBytes(hs.hidden, rows), "fused hyper mix");
+        step.graph.add("envdraft_up_mix", {h.low, upScratch.sums, u.plane0, u.meta, h.normalized,
+                                           output, scratch.input, scratch.sums},
+                       HyperConnectionParams{rows, hs.hidden, hs.streams, hs.rank, uint32_t(table)},
+                       {64, 1, 1}, {128, 1, 1});
+        step.graph.specialize({{5, 1u}});
+        return table ? ops::PreparedInput{output, next} : ops::PreparedInput{};
+      }
+    }
     linear.add(step.graph, {.input = h.low, .output = h.gate, .scratch = upScratch,
                             .prepared = {h.low, upPlan.input()}}, hyper.up, upPlan);
     return ops::HyperConnection::addMix(step.graph, h.normalized, h.gate, std::move(output), hs, rows, scratch, next);
