@@ -185,6 +185,8 @@ KERNELS = (
     "confirmed",
     "direct32",
     "pair32",
+    "prefetch-meta",
+    "prefetch-meta16",
     "history",
     "history-drop",
     "heavy16",
@@ -256,6 +258,10 @@ def experiment_options(
         raise ValueError("archive32 needs history and --chain32")
     if "pair32" in names and "direct32" not in names:
         raise ValueError("pair32 requires direct32")
+    if names.intersection({"prefetch-meta", "prefetch-meta16"}) and chain32 is None:
+        raise ValueError("metadata prefetch requires the separate --chain32 build")
+    if "prefetch-meta16" in names and "direct16" not in names:
+        raise ValueError("prefetch-meta16 needs direct16")
     if "ahead32" in names and "archive32" not in names:
         raise ValueError("ahead32 needs archive32")
     if chain32 is not None and (
@@ -328,6 +334,10 @@ def experiment_options(
         raise ValueError("inline input staging needs the original unprepared input")
     if len(names.intersection(layouts)) > 1:
         raise ValueError("choose one 8-row coefficient layout")
+    if "prefetch-meta" in names and names.intersection(
+        layouts | {"local-eight", "narrow-sum"}
+    ):
+        raise ValueError("prefetch-meta needs the standard 8-row coefficient layout")
     if names.intersection({"local-eight", "narrow-sum"}) and names.intersection(
         layouts - {"local-sum"}
     ):
@@ -348,7 +358,7 @@ def experiment_options(
         raise ValueError("live-width requires the unpruned long toolwide draft")
     if "tile16" in names and "reuse16" in names:
         raise ValueError("choose a single expert tile for 16-row steps")
-    row_modes = names.intersection({"pair16", "team16"})
+    row_modes = names.intersection({"pair16", "team16", "prefetch-meta16"})
     wide_inputs = names.intersection({"register16", "stage16"})
     if len(wide_inputs) > 1 or (
         wide_inputs and ("direct16" not in names or row_modes or "pack" in names)

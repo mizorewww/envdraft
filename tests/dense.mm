@@ -91,10 +91,11 @@ int main(int argc, char **argv) {
     struct Case {
       uint32_t lanes, variant, fixed;
     };
-    for (const auto [lanes, variant, fixed] :
+    for (const auto [lanes, specialization, fixed] :
          {
 #ifdef TEST_CHAIN32
           Case{4, 1, 0}, Case{4, 3, 0},
+          Case{1, 14, 0}, Case{2, 14, 0},
 #endif
           Case{2, 12, 0}, Case{2, 12, 16}, Case{2, 13, 0}, Case{2, 13, 16},
           Case{1, 13, 0}, Case{1, 13, 16},
@@ -107,6 +108,7 @@ int main(int argc, char **argv) {
           Case{2, 3, 4}, Case{2, 4, 0}, Case{2, 4, 4}, Case{1, 5, 0},
           Case{1, 5, 4}, Case{1, 6, 0}, Case{1, 7, 0}, Case{1, 8, 0}, Case{2, 8, 0}})
       for (uint32_t kind = 0; kind <= 6; ++kind) {
+        const uint32_t variant = specialization == 14 ? 1u : specialization;
         const bool pack = kind == 6;
         if ((pack && (lanes != 1 || fixed == 1)) || (kind == 5 && variant == 4))
           continue;
@@ -137,7 +139,7 @@ int main(int argc, char **argv) {
             set(7, 1);
           }
           if (direct)
-            set(5, variant);
+            set(5, specialization);
           if (direct && fixed)
             set(6, fixed);
           auto name =
@@ -267,7 +269,7 @@ int main(int argc, char **argv) {
               }
               if (std::memcmp(out[0].contents, out[1].contents, bytes)) {
                 std::fprintf(stderr, "mismatch variant=%u kind=%u k=%u splits=%u pattern=%d\n",
-                             variant, kind, k, splits, mode);
+                             specialization, kind, k, splits, mode);
                 return 1;
               }
               ++tests;

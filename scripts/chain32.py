@@ -384,6 +384,17 @@ def gate_inputs(s):
 
 
 def linear_host(s):
+    s = one(
+        s,
+        "    if (eight && envdraft::expert.turbo",
+        """    static const bool prefetch = enabled("ENVDRAFT_PREFETCH_META");
+    static const bool prefetch16 = enabled("ENVDRAFT_PREFETCH_META16");
+    if (envdraft::expert.turbo && ((prefetch && lanes == 1) || (prefetch16 && lanes == 2)) &&
+        std::any_of(tensors.begin(), tensors.end(), [](const QuantizedSegment &s) {
+          return s.formatId == quant_affine_format_of(4, 64);
+        })) return 14u;
+    if (eight && envdraft::expert.turbo""",
+    )
     # Layout 3 assigns half of the rows to each of two y groups. The final
     # group to arrive still reduces all rows in the original split order.
     s = one(
@@ -404,6 +415,60 @@ def linear_host(s):
 
 
 def linear_kernel(s):
+    s = one(
+        s,
+        "constant bool kEnvRead = kEnvStage",
+        """constant bool kEnvPrefetch = is_function_constant_defined(kEnvDirect) && kEnvDirect == 14u;
+constant bool kEnvRead = kEnvPrefetch || kEnvStage""",
+    )
+    s = one(
+        s,
+        "  load(cur);\n  for (uint u = u0;",
+        """  load(cur);
+  // Each of our two output fragments shares a scale/bias word across
+  // both 32-input products. Prime at this split's first 64-input span.
+  uint2 pendingMeta = {};
+  const auto fetchMeta = [&](uint unit, uint j) {
+    uint2 result = {};
+    if constexpr (is_same_v<F, FmtAF4G64>) {
+      static_assert(S::CPG == 2 && S::CG == 1 && S::UnitSpans == 4);
+      result.x = coefficient_source<F>(w0,w1,meta,plane_tile,groups,plane_row+fm,unit,j).meta;
+      result.y = coefficient_source<F>(w0,w1,meta,plane_tile,groups,plane_row+fm+8,unit,j).meta;
+    }
+    return result;
+  };
+  if (kEnvPrefetch && u0 < u1) pendingMeta = fetchMeta(u0, 0);
+  for (uint u = u0;""",
+    )
+    s = one(
+        s,
+        "      if (more) load(nxt);",
+        """      if (more) load(nxt);
+      float2 sharedCoef[2] = {};
+      if constexpr (affine64) {
+        if (kEnvPrefetch) {
+          const uint2 current = pendingMeta;
+          if (more) {
+            const uint j = us + 1;
+            pendingMeta = fetchMeta(u + (j == S::UnitSpans ? 1u : 0u), j % S::UnitSpans);
+          }
+#pragma unroll
+          for (uint nf = 0; nf < 2; ++nf) {
+            CoefSource<F> src;
+            src.meta = current[nf];
+            sharedCoef[nf] = coefficient<F>(src, u, us);
+          }
+        }
+      }""",
+    )
+    s = one(
+        s,
+        "\n            if (kEnvShuffle && affine64) {",
+        """
+            if (kEnvPrefetch && affine64) {
+              if constexpr (affine64) cs[h][nf] = sharedCoef[nf];
+            } else if (kEnvShuffle && affine64) {""",
+    )
     s = one(
         s,
         "is_same_v<F, FmtAF4G64> && (L == 1 || L == 2);",
