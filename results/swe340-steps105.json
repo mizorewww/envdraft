@@ -1,0 +1,95 @@
+{
+  "after_lookahead": {
+    "end": 21,
+    "lookup_full": 55,
+    "lookup_partial": 68,
+    "neural_empty": 649,
+    "neural_lookup": 252,
+    "other": 5
+  },
+  "by_cycle": {
+    "chain32_full": {
+      "cycles": 122,
+      "decoded": 3904,
+      "draft_ms": 9.791,
+      "gpu_ms": 5830.612,
+      "rows": 3904,
+      "tail_ms": 0.0,
+      "target_ms": 5729.394,
+      "wall_ms": 5948.037
+    },
+    "chain32_partial": {
+      "cycles": 19,
+      "decoded": 275,
+      "draft_ms": 1.404,
+      "gpu_ms": 889.525,
+      "rows": 608,
+      "tail_ms": 0.0,
+      "target_ms": 869.22,
+      "wall_ms": 904.808
+    },
+    "lookup_full": {
+      "cycles": 173,
+      "decoded": 2768,
+      "draft_ms": 3.357,
+      "gpu_ms": 4994.834,
+      "rows": 2768,
+      "tail_ms": 66.918,
+      "target_ms": 4799.532,
+      "wall_ms": 5086.069
+    },
+    "lookup_partial": {
+      "cycles": 133,
+      "decoded": 831,
+      "draft_ms": 2.686,
+      "gpu_ms": 3728.34,
+      "rows": 2128,
+      "tail_ms": 84.342,
+      "target_ms": 3565.685,
+      "wall_ms": 3769.356
+    },
+    "neural_empty": {
+      "cycles": 718,
+      "decoded": 3067,
+      "draft_ms": 430.8,
+      "gpu_ms": 13626.259,
+      "rows": 5744,
+      "tail_ms": 770.674,
+      "target_ms": 12316.289,
+      "wall_ms": 13672.287
+    },
+    "neural_lookup": {
+      "cycles": 315,
+      "decoded": 1840,
+      "draft_ms": 229.882,
+      "gpu_ms": 6279.06,
+      "rows": 2520,
+      "tail_ms": 302.314,
+      "target_ms": 5612.606,
+      "wall_ms": 6318.522
+    },
+    "other": {
+      "cycles": 17,
+      "decoded": 121,
+      "draft_ms": 0.404,
+      "gpu_ms": 396.934,
+      "rows": 132,
+      "tail_ms": 6.621,
+      "target_ms": 383.252,
+      "wall_ms": 408.42
+    }
+  },
+  "decode_ms": 36465.878,
+  "requests": 40,
+  "tok_s": 351.178,
+  "total": {
+    "cycles": 1497,
+    "decoded": 12806,
+    "draft_ms": 678.323,
+    "gpu_ms": 35745.565,
+    "rows": 17804,
+    "tail_ms": 1230.868,
+    "target_ms": 33275.98,
+    "wall_ms": 36107.498
+  }
+}
