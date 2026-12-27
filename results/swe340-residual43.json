@@ -1,0 +1,1272 @@
+{
+  "training": {
+    "parent": {
+      "tree": 800,
+      "greedy": 742,
+      "novel": 0,
+      "hits": 0
+    },
+    "causal": {
+      "history": [
+        {
+          "step": 353,
+          "tree": 801,
+          "greedy": 754,
+          "novel": 69,
+          "hits": 0
+        },
+        {
+          "step": 707,
+          "tree": 803,
+          "greedy": 760,
+          "novel": 99,
+          "hits": 0
+        }
+      ],
+      "best": {
+        "step": 707,
+        "tree": 803,
+        "greedy": 760,
+        "novel": 99,
+        "hits": 0
+      },
+      "config": {
+        "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+        "seed": 318,
+        "grid": "4dffc55c4af665fc80735ec0120048b4195f2067e39a3abfdc9d34377b318568",
+        "rank": 64,
+        "pairs": [
+          15575,
+          14338,
+          13224,
+          12230,
+          11352,
+          10555
+        ],
+        "coverage": 0.5679819128718879,
+        "scale": 0.14264369010925293,
+        "basis": "f7e98aad691009573b5aabe2d16231103ad959436ebf4c3bdcdf6f5f09641260",
+        "lr": 0.0008,
+        "batch": 24,
+        "steps": 707,
+        "blind": false,
+        "training": 16959,
+        "dev": 158,
+        "parameters": 946176
+      }
+    },
+    "blind": {
+      "history": [
+        {
+          "step": 353,
+          "tree": 806,
+          "greedy": 747,
+          "novel": 1,
+          "hits": 0
+        },
+        {
+          "step": 707,
+          "tree": 801,
+          "greedy": 750,
+          "novel": 0,
+          "hits": 0
+        }
+      ],
+      "best": {
+        "step": 353,
+        "tree": 806,
+        "greedy": 747,
+        "novel": 1,
+        "hits": 0
+      },
+      "config": {
+        "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+        "seed": 318,
+        "grid": "4dffc55c4af665fc80735ec0120048b4195f2067e39a3abfdc9d34377b318568",
+        "rank": 64,
+        "pairs": [
+          15575,
+          14338,
+          13224,
+          12230,
+          11352,
+          10555
+        ],
+        "coverage": 0.5679819128718879,
+        "scale": 0.14264369010925293,
+        "basis": "f7e98aad691009573b5aabe2d16231103ad959436ebf4c3bdcdf6f5f09641260",
+        "lr": 0.0008,
+        "batch": 24,
+        "steps": 707,
+        "blind": true,
+        "training": 16959,
+        "dev": 158,
+        "parameters": 946176
+      }
+    }
+  },
+  "tokens": 10548,
+  "omitted": 109,
+  "total": {
+    "parent": {
+      "cycles": 2154,
+      "spine_cycles": 2301,
+      "dense": 57308,
+      "novel": 0,
+      "new_labels": 0,
+      "new_labels_on_path": 0,
+      "wins": 0,
+      "losses": 0
+    },
+    "causal": {
+      "cycles": 2180,
+      "spine_cycles": 2310,
+      "dense": 56682,
+      "novel": 10020,
+      "new_labels": 15,
+      "new_labels_on_path": 3,
+      "wins": 573,
+      "losses": 1199
+    },
+    "blind": {
+      "cycles": 2175,
+      "spine_cycles": 2301,
+      "dense": 57064,
+      "novel": 16,
+      "new_labels": 0,
+      "new_labels_on_path": 0,
+      "wins": 291,
+      "losses": 535
+    },
+    "ablated": {
+      "cycles": 2180,
+      "spine_cycles": 2307,
+      "dense": 56644,
+      "novel": 1721,
+      "new_labels": 3,
+      "new_labels_on_path": 1,
+      "wins": 474,
+      "losses": 1138
+    }
+  },
+  "intervals": [
+    {
+      "tokens": 27,
+      "parent": {
+        "cycles": 4,
+        "spine_cycles": 4,
+        "dense": 188,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 4,
+        "spine_cycles": 4,
+        "dense": 188,
+        "novel": 9,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "blind": {
+        "cycles": 4,
+        "spine_cycles": 4,
+        "dense": 188,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "ablated": {
+        "cycles": 4,
+        "spine_cycles": 4,
+        "dense": 188,
+        "novel": 4,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      }
+    },
+    {
+      "tokens": 599,
+      "parent": {
+        "cycles": 109,
+        "spine_cycles": 116,
+        "dense": 3403,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 108,
+        "spine_cycles": 112,
+        "dense": 3338,
+        "novel": 412,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 33,
+        "losses": 98
+      },
+      "blind": {
+        "cycles": 109,
+        "spine_cycles": 118,
+        "dense": 3366,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 12,
+        "losses": 49
+      },
+      "ablated": {
+        "cycles": 110,
+        "spine_cycles": 117,
+        "dense": 3325,
+        "novel": 90,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 21,
+        "losses": 99
+      }
+    },
+    {
+      "tokens": 681,
+      "parent": {
+        "cycles": 141,
+        "spine_cycles": 158,
+        "dense": 3563,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 141,
+        "spine_cycles": 155,
+        "dense": 3580,
+        "novel": 763,
+        "new_labels": 1,
+        "new_labels_on_path": 0,
+        "wins": 55,
+        "losses": 38
+      },
+      "blind": {
+        "cycles": 142,
+        "spine_cycles": 156,
+        "dense": 3556,
+        "novel": 5,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 24,
+        "losses": 31
+      },
+      "ablated": {
+        "cycles": 141,
+        "spine_cycles": 157,
+        "dense": 3568,
+        "novel": 178,
+        "new_labels": 2,
+        "new_labels_on_path": 0,
+        "wins": 43,
+        "losses": 38
+      }
+    },
+    {
+      "tokens": 41,
+      "parent": {
+        "cycles": 6,
+        "spine_cycles": 6,
+        "dense": 291,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 6,
+        "spine_cycles": 6,
+        "dense": 295,
+        "novel": 11,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 5,
+        "losses": 1
+      },
+      "blind": {
+        "cycles": 6,
+        "spine_cycles": 6,
+        "dense": 291,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 1,
+        "losses": 1
+      },
+      "ablated": {
+        "cycles": 6,
+        "spine_cycles": 6,
+        "dense": 291,
+        "novel": 2,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 3,
+        "losses": 3
+      }
+    },
+    {
+      "tokens": 67,
+      "parent": {
+        "cycles": 14,
+        "spine_cycles": 14,
+        "dense": 331,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 14,
+        "spine_cycles": 14,
+        "dense": 332,
+        "novel": 106,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 3,
+        "losses": 2
+      },
+      "blind": {
+        "cycles": 14,
+        "spine_cycles": 14,
+        "dense": 334,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 3,
+        "losses": 0
+      },
+      "ablated": {
+        "cycles": 14,
+        "spine_cycles": 14,
+        "dense": 333,
+        "novel": 5,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 5,
+        "losses": 3
+      }
+    },
+    {
+      "tokens": 409,
+      "parent": {
+        "cycles": 107,
+        "spine_cycles": 124,
+        "dense": 1575,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 111,
+        "spine_cycles": 124,
+        "dense": 1561,
+        "novel": 683,
+        "new_labels": 1,
+        "new_labels_on_path": 0,
+        "wins": 29,
+        "losses": 43
+      },
+      "blind": {
+        "cycles": 105,
+        "spine_cycles": 125,
+        "dense": 1580,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 16,
+        "losses": 11
+      },
+      "ablated": {
+        "cycles": 110,
+        "spine_cycles": 120,
+        "dense": 1559,
+        "novel": 22,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 28,
+        "losses": 44
+      }
+    },
+    {
+      "tokens": 125,
+      "parent": {
+        "cycles": 23,
+        "spine_cycles": 24,
+        "dense": 695,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 26,
+        "spine_cycles": 27,
+        "dense": 683,
+        "novel": 40,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 14,
+        "losses": 26
+      },
+      "blind": {
+        "cycles": 25,
+        "spine_cycles": 22,
+        "dense": 684,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 1,
+        "losses": 12
+      },
+      "ablated": {
+        "cycles": 25,
+        "spine_cycles": 25,
+        "dense": 681,
+        "novel": 2,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 8,
+        "losses": 22
+      }
+    },
+    {
+      "tokens": 21,
+      "parent": {
+        "cycles": 3,
+        "spine_cycles": 3,
+        "dense": 132,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 3,
+        "spine_cycles": 3,
+        "dense": 132,
+        "novel": 6,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "blind": {
+        "cycles": 3,
+        "spine_cycles": 3,
+        "dense": 132,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "ablated": {
+        "cycles": 3,
+        "spine_cycles": 3,
+        "dense": 131,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 1
+      }
+    },
+    {
+      "tokens": 893,
+      "parent": {
+        "cycles": 208,
+        "spine_cycles": 221,
+        "dense": 4393,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 207,
+        "spine_cycles": 220,
+        "dense": 4249,
+        "novel": 757,
+        "new_labels": 1,
+        "new_labels_on_path": 1,
+        "wins": 35,
+        "losses": 179
+      },
+      "blind": {
+        "cycles": 207,
+        "spine_cycles": 219,
+        "dense": 4356,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 18,
+        "losses": 55
+      },
+      "ablated": {
+        "cycles": 208,
+        "spine_cycles": 221,
+        "dense": 4263,
+        "novel": 69,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 29,
+        "losses": 159
+      }
+    },
+    {
+      "tokens": 143,
+      "parent": {
+        "cycles": 26,
+        "spine_cycles": 27,
+        "dense": 811,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 27,
+        "spine_cycles": 27,
+        "dense": 819,
+        "novel": 149,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 17,
+        "losses": 9
+      },
+      "blind": {
+        "cycles": 28,
+        "spine_cycles": 27,
+        "dense": 801,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 1,
+        "losses": 11
+      },
+      "ablated": {
+        "cycles": 27,
+        "spine_cycles": 27,
+        "dense": 807,
+        "novel": 4,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 5,
+        "losses": 9
+      }
+    },
+    {
+      "tokens": 2849,
+      "parent": {
+        "cycles": 550,
+        "spine_cycles": 590,
+        "dense": 16787,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 552,
+        "spine_cycles": 587,
+        "dense": 16758,
+        "novel": 2872,
+        "new_labels": 5,
+        "new_labels_on_path": 1,
+        "wins": 138,
+        "losses": 167
+      },
+      "blind": {
+        "cycles": 550,
+        "spine_cycles": 592,
+        "dense": 16799,
+        "novel": 8,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 88,
+        "losses": 76
+      },
+      "ablated": {
+        "cycles": 551,
+        "spine_cycles": 584,
+        "dense": 16766,
+        "novel": 809,
+        "new_labels": 1,
+        "new_labels_on_path": 1,
+        "wins": 128,
+        "losses": 149
+      }
+    },
+    {
+      "tokens": 45,
+      "parent": {
+        "cycles": 8,
+        "spine_cycles": 8,
+        "dense": 268,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 8,
+        "spine_cycles": 8,
+        "dense": 268,
+        "novel": 11,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 1,
+        "losses": 1
+      },
+      "blind": {
+        "cycles": 8,
+        "spine_cycles": 8,
+        "dense": 268,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 1,
+        "losses": 1
+      },
+      "ablated": {
+        "cycles": 8,
+        "spine_cycles": 8,
+        "dense": 268,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 1,
+        "losses": 1
+      }
+    },
+    {
+      "tokens": 67,
+      "parent": {
+        "cycles": 16,
+        "spine_cycles": 19,
+        "dense": 370,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 16,
+        "spine_cycles": 20,
+        "dense": 367,
+        "novel": 33,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 2,
+        "losses": 5
+      },
+      "blind": {
+        "cycles": 16,
+        "spine_cycles": 19,
+        "dense": 372,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 2,
+        "losses": 0
+      },
+      "ablated": {
+        "cycles": 16,
+        "spine_cycles": 19,
+        "dense": 367,
+        "novel": 3,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 2,
+        "losses": 5
+      }
+    },
+    {
+      "tokens": 277,
+      "parent": {
+        "cycles": 64,
+        "spine_cycles": 70,
+        "dense": 1257,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 66,
+        "spine_cycles": 69,
+        "dense": 1249,
+        "novel": 355,
+        "new_labels": 1,
+        "new_labels_on_path": 0,
+        "wins": 16,
+        "losses": 24
+      },
+      "blind": {
+        "cycles": 65,
+        "spine_cycles": 70,
+        "dense": 1256,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 7,
+        "losses": 8
+      },
+      "ablated": {
+        "cycles": 65,
+        "spine_cycles": 68,
+        "dense": 1253,
+        "novel": 12,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 16,
+        "losses": 20
+      }
+    },
+    {
+      "tokens": 2093,
+      "parent": {
+        "cycles": 355,
+        "spine_cycles": 362,
+        "dense": 12856,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 366,
+        "spine_cycles": 381,
+        "dense": 12557,
+        "novel": 1208,
+        "new_labels": 1,
+        "new_labels_on_path": 0,
+        "wins": 94,
+        "losses": 393
+      },
+      "blind": {
+        "cycles": 363,
+        "spine_cycles": 367,
+        "dense": 12734,
+        "novel": 1,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 49,
+        "losses": 171
+      },
+      "ablated": {
+        "cycles": 366,
+        "spine_cycles": 376,
+        "dense": 12539,
+        "novel": 225,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 75,
+        "losses": 392
+      }
+    },
+    {
+      "tokens": 44,
+      "parent": {
+        "cycles": 8,
+        "spine_cycles": 8,
+        "dense": 250,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 8,
+        "spine_cycles": 8,
+        "dense": 254,
+        "novel": 16,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 4,
+        "losses": 0
+      },
+      "blind": {
+        "cycles": 8,
+        "spine_cycles": 8,
+        "dense": 249,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 1,
+        "losses": 2
+      },
+      "ablated": {
+        "cycles": 8,
+        "spine_cycles": 8,
+        "dense": 250,
+        "novel": 1,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 4,
+        "losses": 4
+      }
+    },
+    {
+      "tokens": 166,
+      "parent": {
+        "cycles": 34,
+        "spine_cycles": 38,
+        "dense": 832,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 34,
+        "spine_cycles": 37,
+        "dense": 831,
+        "novel": 221,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 6,
+        "losses": 7
+      },
+      "blind": {
+        "cycles": 35,
+        "spine_cycles": 38,
+        "dense": 826,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 2,
+        "losses": 8
+      },
+      "ablated": {
+        "cycles": 34,
+        "spine_cycles": 37,
+        "dense": 829,
+        "novel": 20,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 6,
+        "losses": 9
+      }
+    },
+    {
+      "tokens": 634,
+      "parent": {
+        "cycles": 138,
+        "spine_cycles": 144,
+        "dense": 3220,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 141,
+        "spine_cycles": 142,
+        "dense": 3138,
+        "novel": 666,
+        "new_labels": 1,
+        "new_labels_on_path": 0,
+        "wins": 25,
+        "losses": 107
+      },
+      "blind": {
+        "cycles": 140,
+        "spine_cycles": 144,
+        "dense": 3188,
+        "novel": 1,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 14,
+        "losses": 46
+      },
+      "ablated": {
+        "cycles": 139,
+        "spine_cycles": 144,
+        "dense": 3149,
+        "novel": 104,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 20,
+        "losses": 91
+      }
+    },
+    {
+      "tokens": 43,
+      "parent": {
+        "cycles": 7,
+        "spine_cycles": 7,
+        "dense": 280,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 7,
+        "spine_cycles": 7,
+        "dense": 284,
+        "novel": 6,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 4,
+        "losses": 0
+      },
+      "blind": {
+        "cycles": 7,
+        "spine_cycles": 7,
+        "dense": 275,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 5
+      },
+      "ablated": {
+        "cycles": 7,
+        "spine_cycles": 7,
+        "dense": 287,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 7,
+        "losses": 0
+      }
+    },
+    {
+      "tokens": 347,
+      "parent": {
+        "cycles": 78,
+        "spine_cycles": 83,
+        "dense": 1705,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 76,
+        "spine_cycles": 85,
+        "dense": 1696,
+        "novel": 435,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 21,
+        "losses": 30
+      },
+      "blind": {
+        "cycles": 79,
+        "spine_cycles": 83,
+        "dense": 1702,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 10,
+        "losses": 13
+      },
+      "ablated": {
+        "cycles": 78,
+        "spine_cycles": 85,
+        "dense": 1699,
+        "novel": 107,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 17,
+        "losses": 23
+      }
+    },
+    {
+      "tokens": 98,
+      "parent": {
+        "cycles": 22,
+        "spine_cycles": 22,
+        "dense": 495,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 21,
+        "spine_cycles": 22,
+        "dense": 505,
+        "novel": 146,
+        "new_labels": 1,
+        "new_labels_on_path": 0,
+        "wins": 11,
+        "losses": 1
+      },
+      "blind": {
+        "cycles": 22,
+        "spine_cycles": 22,
+        "dense": 493,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 3,
+        "losses": 5
+      },
+      "ablated": {
+        "cycles": 22,
+        "spine_cycles": 22,
+        "dense": 497,
+        "novel": 24,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 5,
+        "losses": 3
+      }
+    },
+    {
+      "tokens": 60,
+      "parent": {
+        "cycles": 16,
+        "spine_cycles": 16,
+        "dense": 266,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 16,
+        "spine_cycles": 15,
+        "dense": 278,
+        "novel": 55,
+        "new_labels": 1,
+        "new_labels_on_path": 0,
+        "wins": 13,
+        "losses": 1
+      },
+      "blind": {
+        "cycles": 16,
+        "spine_cycles": 16,
+        "dense": 269,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 4,
+        "losses": 1
+      },
+      "ablated": {
+        "cycles": 16,
+        "spine_cycles": 16,
+        "dense": 274,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 9,
+        "losses": 1
+      }
+    },
+    {
+      "tokens": 52,
+      "parent": {
+        "cycles": 13,
+        "spine_cycles": 13,
+        "dense": 203,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 14,
+        "spine_cycles": 13,
+        "dense": 204,
+        "novel": 40,
+        "new_labels": 2,
+        "new_labels_on_path": 1,
+        "wins": 4,
+        "losses": 3
+      },
+      "blind": {
+        "cycles": 14,
+        "spine_cycles": 13,
+        "dense": 199,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 4
+      },
+      "ablated": {
+        "cycles": 13,
+        "spine_cycles": 13,
+        "dense": 203,
+        "novel": 1,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 1,
+        "losses": 1
+      }
+    },
+    {
+      "tokens": 154,
+      "parent": {
+        "cycles": 36,
+        "spine_cycles": 37,
+        "dense": 671,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 37,
+        "spine_cycles": 40,
+        "dense": 663,
+        "novel": 274,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 11,
+        "losses": 19
+      },
+      "blind": {
+        "cycles": 38,
+        "spine_cycles": 37,
+        "dense": 669,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 6,
+        "losses": 8
+      },
+      "ablated": {
+        "cycles": 37,
+        "spine_cycles": 40,
+        "dense": 662,
+        "novel": 2,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 6,
+        "losses": 15
+      }
+    },
+    {
+      "tokens": 40,
+      "parent": {
+        "cycles": 6,
+        "spine_cycles": 6,
+        "dense": 257,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 7,
+        "spine_cycles": 7,
+        "dense": 254,
+        "novel": 14,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 2,
+        "losses": 5
+      },
+      "blind": {
+        "cycles": 6,
+        "spine_cycles": 6,
+        "dense": 257,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 1,
+        "losses": 1
+      },
+      "ablated": {
+        "cycles": 7,
+        "spine_cycles": 7,
+        "dense": 251,
+        "novel": 2,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 1,
+        "losses": 7
+      }
+    },
+    {
+      "tokens": 573,
+      "parent": {
+        "cycles": 162,
+        "spine_cycles": 181,
+        "dense": 2209,
+        "novel": 0,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 164,
+        "spine_cycles": 177,
+        "dense": 2199,
+        "novel": 732,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 30,
+        "losses": 40
+      },
+      "blind": {
+        "cycles": 165,
+        "spine_cycles": 177,
+        "dense": 2220,
+        "novel": 1,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 27,
+        "losses": 16
+      },
+      "ablated": {
+        "cycles": 165,
+        "spine_cycles": 179,
+        "dense": 2204,
+        "novel": 35,
+        "new_labels": 0,
+        "new_labels_on_path": 0,
+        "wins": 34,
+        "losses": 39
+      }
+    }
+  ]
+}
