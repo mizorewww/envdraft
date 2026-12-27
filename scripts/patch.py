@@ -686,6 +686,7 @@ def file_patch(rel, changes):
             "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "6ae601837ab25f5f672a7f92e3f81a645a667896477c9048cae68ff5246dc19a",
             "de21b01a5c0e560504e9729b0dd31265c42a3f6aa0de7de1324ad812ff435806",
             "75e5409dae71c2f27071cb4054a293fe6d606fbb0209443981c0b734b4bd2946",
             "6f069dc1e2f7f02f44eea1e8ac42b21b19f1f10b9674857ca1fbd813fee480c2",
@@ -698,6 +699,8 @@ def file_patch(rel, changes):
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "08a893365bfc3b0f3fa40085ad0c16e1bf8ba5037aad4a8457803665e2729d14",
+            "a969cab4e93753dfe49e1526f181cc351370d7af3fef3e2abab79e872e9a3e69",
             "405f9ec8e2eade17a108fafd402320ad4f228c8b35603b38ac73b4ffa385cc7f",
             "82e4a17c29ccb285370bd52b6133b83082a59c2b679f1c2959e3eab3ea2248ac",
             "c7063c3208601c0a6ceb9dbb3021247be9f5790a3114da14e2084d22740703bc",
@@ -1049,11 +1052,15 @@ file_patch(
     };
     static const auto mode = enabled("ENVDRAFT_TEAM16") ? 4u : enabled("ENVDRAFT_PAIR16") ? 3u : 0u;
     static const auto thin = enabled("ENVDRAFT_GRID16") ? 7u : enabled("ENVDRAFT_GRID32") ? 6u : 0u;
+    static const auto eight = enabled("ENVDRAFT_LOCAL_EIGHT");
     if (envdraft::expert.turbo && (lanes == 1 || lanes == 2) &&
         std::any_of(tensors.begin(), tensors.end(), [](const auto &s) { return bool(s.sg16); }) &&
         std::all_of(tensors.begin(), tensors.end(), [](const auto &s) {
           return s.formatId != quant_affine_format_of(4, 64) || s.sg16;
         })) return 8u;
+    if (eight && envdraft::expert.turbo && lanes == 1 && !b.lowTable && config.splits == 8 &&
+        tensors.size() == 1 && tensors.front().formatId == quant_affine_format_of(4, 64))
+      return 10u;
     if (thin && envdraft::expert.turbo && lanes == 1 && !b.lowTable && tensors.size() == 1 &&
         tensors.front().outputSize <= 2048 && tensors.front().formatId == quant_affine_format_of(4, 64))
       return thin;
@@ -1098,8 +1105,8 @@ file_patch(
         ),
         (
             "              {s.outputSize / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});\n    specializeEpilogue(graph, epilogue, plan.destination());",
-            """              {s.outputSize / GGUF_TILE_COLUMNS * grids, config.splits * (layout == 3 ? 2u : 1u), 1},
-              {GGUF_REGISTER_THREADS * (layout == 4 ? 2u : 1u) / grids, 1, 1});
+            """              {s.outputSize / GGUF_TILE_COLUMNS * grids, layout == 10 ? 4u : config.splits * (layout == 3 ? 2u : 1u), 1},
+              {GGUF_REGISTER_THREADS * (layout == 4 || layout == 10 ? 2u : 1u) / grids, 1, 1});
     specializeEpilogue(graph, epilogue, plan.destination());
     direct({&s, 1});
     if (b.lowTable) {
@@ -1147,7 +1154,8 @@ constant uint kEnvGrids = !is_function_constant_defined(kEnvDirect) ? 1u :
                           kEnvDirect == 6u ? 2u : kEnvDirect == 7u ? 4u : 1u;
 constant bool kEnvPacked = is_function_constant_defined(kEnvDirect) && kEnvDirect == 8u;
 constant bool kEnvLocal = is_function_constant_defined(kEnvDirect) && kEnvDirect == 9u;
-constant bool kEnvRead = kEnvLocal || kEnvPair || kEnvTeam || kEnvShuffle || kEnvPacked || kEnvGrids != 1u ||
+constant bool kEnvEight = is_function_constant_defined(kEnvDirect) && kEnvDirect == 10u;
+constant bool kEnvRead = kEnvEight || kEnvLocal || kEnvPair || kEnvTeam || kEnvShuffle || kEnvPacked || kEnvGrids != 1u ||
                          (is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u);""",
         ),
         (
@@ -1165,6 +1173,14 @@ constant bool kEnvRead = kEnvLocal || kEnvPair || kEnvTeam || kEnvShuffle || kEn
     }""",
         ),
         (
+            "threadgroup gguf_sg::Coef<F> coefs[gguf_sg::kCoefs<F>];",
+            "threadgroup gguf_sg::Coef<F> coefs[gguf_sg::kCoefs<F>]; threadgroup float2 localTile[512];",
+        ),
+        (
+            "lane, lut, coefs, &arrival);",
+            "lane, lut, gguf_sg::kEnvEight ? reinterpret_cast<threadgroup gguf_sg::Coef<F> *>(localTile) : coefs, &arrival);",
+        ),
+        (
             "  const uint units = spans / S::UnitSpans;",
             """  // Both K partitions of 32 columns run together. Grid Y now
   // selects the half tile, while each pair of SIMD groups owns one split.
@@ -1174,6 +1190,13 @@ constant bool kEnvRead = kEnvLocal || kEnvPair || kEnvTeam || kEnvShuffle || kEn
     const uint halfTile = tg.y;
     tg.y = sg >> 1;
     sg = halfTile * 2u + (sg & 1u);
+  }
+  // Direct, single-segment AF4 only. One 16-column fragment per
+  // threadgroup and one original K partition per SIMD group.
+  if (kEnvEight) {
+    const uint tileIndex = tg.y;
+    tg.y = sg;
+    sg = tileIndex;
   }
   // Each smaller group owns a distinct set of 16-column fragments.
   // Keep the original partial layout, split count, and one counter per 64 columns.
@@ -1206,7 +1229,22 @@ constant bool kEnvRead = kEnvLocal || kEnvPair || kEnvTeam || kEnvShuffle || kEn
         ),
         (
             "  if (splits == 1) {",
-            """  if (localSum) {
+            """  if (kEnvEight) {
+    static_assert(512 * sizeof(Coef<FmtAF4G64>) >= 1024 * sizeof(float));
+    threadgroup float *tile = reinterpret_cast<threadgroup float *>(coefs);
+    each([&](uint row, uint column, float v) {
+      tile[tg.y * 128 + row * 16 + (column & 15u)] = v;
+    });
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid < 128) {
+      float value = 0.0f;
+#pragma unroll
+      for (uint i = 0; i < 8; ++i) value = value + tile[i * 128 + tid];
+      store(tid / 16, sg * 16 + (tid & 15u), value);
+    }
+    return;
+  }
+  if (localSum) {
     // Direct AF4 reads leave the entire coefficient array unused. Only the
     // high partition spills. Keep split_sums' FP32 order, including +0.
     static_assert(kCoefs<FmtAF4G64> * sizeof(Coef<FmtAF4G64>) >= 256 * sizeof(float));

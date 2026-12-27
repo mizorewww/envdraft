@@ -54,7 +54,8 @@ int main(int argc, char **argv) {
       uint32_t lanes, variant, fixed;
     };
     for (const auto [lanes, variant, fixed] :
-         {Case{1, 9, 0}, Case{1, 9, 2}, Case{1, 1, 0}, Case{2, 1, 0}, Case{1, 2, 0}, Case{1, 1, 1},
+         {Case{1, 10, 8}, Case{1, 9, 0}, Case{1, 9, 2}, Case{1, 1, 0},
+          Case{2, 1, 0}, Case{1, 2, 0}, Case{1, 1, 1},
           Case{1, 1, 2}, Case{1, 1, 4}, Case{1, 1, 8}, Case{2, 1, 1},
           Case{2, 1, 2}, Case{2, 1, 4}, Case{2, 1, 8}, Case{2, 3, 0},
           Case{2, 3, 4}, Case{2, 4, 0}, Case{2, 4, 4}, Case{1, 5, 0},
@@ -64,7 +65,7 @@ int main(int argc, char **argv) {
         if ((pack && (lanes != 1 || fixed == 1)) || (kind == 5 && variant == 4))
           continue;
         const bool fused = kind == 4 || kind == 5;
-        if ((variant == 6 || variant == 7) && (pack || fused))
+        if ((variant == 6 || variant == 7 || variant == 10) && (pack || fused))
           continue;
         const bool mixed = kind == 5;
         const uint32_t first = mixed ? quant_affine_format_of(4, 32) : fmt;
@@ -175,9 +176,9 @@ int main(int argc, char **argv) {
                   GgufDecodeParams p{k, splits, cols, 0};
                   [enc setBytes:&p length:sizeof(p) atIndex:index];
                 }
-                const auto groups = splits * (direct && variant == 3 ? 2 : 1);
+                const auto groups = direct && variant == 10 ? 4u : splits * (direct && variant == 3 ? 2 : 1);
                 const auto grids = !direct ? 1 : variant == 6 ? 2 : variant == 7 ? 4 : 1;
-                const auto threads = GGUF_REGISTER_THREADS * (direct && variant == 4 ? 2 : 1) / grids;
+                const auto threads = GGUF_REGISTER_THREADS * (direct && (variant == 4 || variant == 10) ? 2 : 1) / grids;
                 [enc dispatchThreadgroups:MTLSizeMake(cols / 64 * grids, groups, 1)
                     threadsPerThreadgroup:MTLSizeMake(threads, 1, 1)];
                 if (pack && !direct) {

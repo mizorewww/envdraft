@@ -192,6 +192,7 @@ KERNELS = (
     "pointer",
     "fixed-splits",
     "local-sum",
+    "local-eight",
     "hyper",
     "low",
     "separate",
@@ -252,6 +253,8 @@ def experiment_options(
     layouts = {"span", "shuffle", "grid16", "grid32", "pack", "local-sum"}
     if len(names.intersection(layouts)) > 1:
         raise ValueError("choose one 8-row coefficient layout")
+    if "local-eight" in names and names.intersection(layouts - {"local-sum"}):
+        raise ValueError("incompatible eight-split coefficient layout")
     if "long-route" in names and ("long" not in names or mode != "toolwide"):
         raise ValueError("long-route needs toolwide with long drafts")
     if "wait-only" in names and "live-width" not in names:

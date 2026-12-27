@@ -73,6 +73,10 @@ class LiveSweepTests(unittest.TestCase):
         self.assertEqual(
             experiment_options("toolwide", ["local-sum"]), {"ENVDRAFT_LOCAL_SUM": "1"}
         )
+        self.assertEqual(
+            experiment_options("toolwide", ["local-sum", "local-eight"]),
+            {"ENVDRAFT_LOCAL_SUM": "1", "ENVDRAFT_LOCAL_EIGHT": "1"},
+        )
         for options in ({"grow": True}, {"reach": 125}, {}):
             with self.assertRaises(ValueError):
                 experiment_options("toolwide", [], ancestors=Path("missing"), **options)
@@ -102,6 +106,7 @@ class LiveSweepTests(unittest.TestCase):
             ("toolwide", ["live-width"]),
             ("toolwide", ["span", "shuffle"]),
             ("toolwide", ["local-sum", "grid16"]),
+            ("toolwide", ["local-eight", "pack"]),
             ("toolwide", ["grid16", "grid32"]),
             ("toolwide", ["grid16", "pack"]),
             ("toolwide", ["direct16", "team16", "pack"]),
