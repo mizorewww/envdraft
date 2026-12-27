@@ -1,0 +1,80 @@
+{
+  "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+  "checkpoint": "6fff398482b74888abcb63cb94c268be147fc226f6ca58e964fff387c4bf3d97",
+  "epoch": 2,
+  "tokens": 10548,
+  "totals": {
+    "original": {
+      "steps": 2154,
+      "dense": 57308,
+      "wins": 0,
+      "losses": 0,
+      "faster_intervals": 0,
+      "slower_intervals": 0,
+      "break_even_us": 0.0
+    },
+    "full": {
+      "steps": 2215,
+      "dense": 56498,
+      "wins": 596,
+      "losses": 1080,
+      "faster_intervals": 3,
+      "slower_intervals": 14,
+      "break_even_us": -534.266
+    },
+    "half": {
+      "steps": 2167,
+      "dense": 57222,
+      "wins": 463,
+      "losses": 509,
+      "faster_intervals": 5,
+      "slower_intervals": 9,
+      "break_even_us": -116.382
+    },
+    "no_memory": {
+      "steps": 2154,
+      "dense": 57308,
+      "wins": 0,
+      "losses": 0,
+      "faster_intervals": 0,
+      "slower_intervals": 0,
+      "break_even_us": 0.0
+    },
+    "no_parent": {
+      "steps": 2214,
+      "dense": 56431,
+      "wins": 571,
+      "losses": 1063,
+      "faster_intervals": 2,
+      "slower_intervals": 13,
+      "break_even_us": -525.745
+    },
+    "oracle1": {
+      "steps": 2033,
+      "dense": 59469,
+      "wins": 1046,
+      "losses": 0,
+      "faster_intervals": 16,
+      "slower_intervals": 0,
+      "break_even_us": 1154.648
+    },
+    "oracle2": {
+      "steps": 1924,
+      "dense": 61738,
+      "wins": 2019,
+      "losses": 0,
+      "faster_intervals": 21,
+      "slower_intervals": 0,
+      "break_even_us": 2319.127
+    },
+    "oracle3": {
+      "steps": 1840,
+      "dense": 63983,
+      "wins": 2883,
+      "losses": 0,
+      "faster_intervals": 23,
+      "slower_intervals": 0,
+      "break_even_us": 3310.652
+    }
+  }
+}
