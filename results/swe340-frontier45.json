@@ -1,0 +1,22 @@
+{
+  "collected": {
+    "write": {
+      "requests": 85,
+      "tokens": 53791,
+      "draft_steps": 14055,
+      "limited": 60,
+      "tool_start": 13,
+      "tool_any": 34
+    },
+    "plain": {
+      "requests": 43,
+      "tokens": 32864,
+      "draft_steps": 7422,
+      "limited": 40,
+      "tool_start": 0,
+      "tool_any": 0
+    }
+  },
+  "kept": 128,
+  "omitted": {}
+}
