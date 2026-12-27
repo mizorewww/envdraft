@@ -108,6 +108,41 @@ def priced(pool, prob, gold):
     return large, small, np.where(wide, large, small), wide
 
 
+REASONS = ("full", "tail", "budget", "edge", "rank64", "rank256", "lower")
+
+
+def stopped(pool, gold, retained, top4, top16, logits):
+    """Explain the first unavailable edge of each tree after scoring it."""
+    rows = np.arange(len(retained))
+    depth = np.minimum(retained - 1, gold.shape[1] - 1)
+    target = gold[rows, depth]
+    if (retained > top4).any() or (top4 > top16).any():
+        raise ValueError("tree exceeded conditional coverage")
+    selected = (pool[rows, depth] == target[:, None]).any(-1)
+    miss = (retained <= gold.shape[1]) & (target >= 0)
+    if ((selected != (top16 > retained)) & miss).any():
+        raise ValueError("conditional chain inconsistent with shortlist")
+    # Rank only the first miss, after selecting the tree. On a logit tie the
+    # actual shortlist determines membership, then strict outrankers give rank.
+    scores = logits[mx.arange(len(retained)), mx.array(depth.astype(np.int32))]
+    value = scores[
+        mx.arange(len(retained)), mx.array(np.maximum(target, 0).astype(np.int32))
+    ]
+    rank = 1 + np.asarray(mx.sum(scores > value[:, None], axis=1))
+    return np.select(
+        [
+            retained > gold.shape[1],
+            target < 0,
+            top4 > retained,
+            selected,
+            rank <= 64,
+            rank <= 256,
+        ],
+        REASONS[:-1],
+        default=REASONS[-1],
+    )
+
+
 def infer(net, weights, ids, first, tape, captures, batch, width=8):
     # All models, including at old anchors, run the same MLX approximation.
     # Never feed the native future tree, logits or saved last-layer activations.
@@ -140,7 +175,8 @@ def infer(net, weights, ids, first, tape, captures, batch, width=8):
         for name, w in weights.items():
             h = net.forward(sample, w)
             z = normalize(h[:, 1:], w["norm.weight"])
-            pool, prob = distribution(z, anchors[ix], net)
+            logits = (z @ net.head.T).astype(mx.float32)
+            pool, prob = distribution(z, anchors[ix], net, logits=logits)
             gold = future[start:end]
             alternatives = frontiers(pool, prob, np.asarray(anchors[ix]), gold)
             if width == 16:
@@ -148,8 +184,14 @@ def infer(net, weights, ids, first, tape, captures, batch, width=8):
                 alternatives.update(short=short, mixed=mixed, wide=wide)
             else:
                 retained = keep(pool, prob, gold)
-            if (retained > alternatives["top4"]).any():
-                raise ValueError("tree exceeded per-parent top-four coverage")
+            alternatives["reason"] = stopped(
+                pool,
+                gold,
+                retained,
+                alternatives["top4"],
+                alternatives["top16"],
+                logits,
+            )
             for k, counts in {"stock_tree": retained, **alternatives}.items():
                 result[name].setdefault(k, []).extend(counts)
     return {
@@ -204,11 +246,14 @@ def evaluate(source, external, adapters, batch, width=8):
         trace = {}
         for name, r in values.items():
             mask = paths[name].pop("wide", None)
+            reason = paths[name].pop("reason")
             if (r > (len(ids) - np.arange(len(ids)))).any():
                 raise ValueError("walk used a token beyond recorded coverage")
             trace[name], oracle = walk(r, width)
+            reached = reason[trace[name]]
             row[name] = {
                 "cycles": len(trace[name]),
+                **{f"stop_{k}": int((reached == k).sum()) for k in REASONS},
                 "shorten_oracle": oracle,
                 "dense_kept": int(r.sum()),
                 "original_kept": int(r[original].sum()),

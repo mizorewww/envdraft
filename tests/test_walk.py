@@ -1,11 +1,25 @@
 import unittest
 
+import mlx.core as mx
 import numpy as np
 
-from tuning.walk import frontiers, priced, walk
+from tuning.walk import REASONS, frontiers, priced, stopped, walk
 
 
 class WalkTest(unittest.TestCase):
+    def test_first_missing_edge_excludes_unavailable_continuations(self):
+        pool = np.broadcast_to(np.arange(16), (7, 7, 16))
+        logits = mx.broadcast_to(-mx.arange(300).astype(mx.float32), (7, 7, 300))
+        gold = np.zeros((7, 7), dtype=int)
+        gold[:, 1] = [0, -1, 2, 5, 63, 255, 256]
+        r = np.array([8] + [2] * 6)
+        k4 = np.array([8, 2, 8, 2, 2, 2, 2])
+        k16 = np.array([8, 2, 8, 8, 2, 2, 2])
+        np.testing.assert_array_equal(stopped(pool, gold, r, k4, k16, logits), REASONS)
+        k16[4] = 8
+        with self.assertRaises(ValueError):
+            stopped(pool, gold, r, k4, k16, logits)
+
     def test_late_paths_and_causal_price(self):
         pool = np.broadcast_to(np.arange(16), (2, 15, 16))
         prob = np.full((2, 15, 16, 16), 1 / 16, dtype=np.float32)

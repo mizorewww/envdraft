@@ -66,7 +66,10 @@ def keep(ids, prob, gold, *, slots=7, trace=None):
 
 
 def predicted(z, model):
-    logits = (z @ model.head.T).astype(mx.float32)
+    return shortlist((z @ model.head.T).astype(mx.float32))
+
+
+def shortlist(logits):
     ids = mx.argpartition(-logits, 15, axis=-1)[..., :16]
     unary = mx.take_along_axis(logits, ids, axis=-1)
     order = mx.argsort(-unary, axis=-1)
@@ -85,8 +88,8 @@ def replay_hidden(z, anchor, gold, model):
     return keep(ids, probs, gold)
 
 
-def distribution(z, anchor, model):
-    ids, unary = predicted(z, model)
+def distribution(z, anchor, model, *, logits=None):
+    ids, unary = predicted(z, model) if logits is None else shortlist(logits)
     pred = mx.concatenate(
         [mx.broadcast_to(anchor[:, None, None], (len(ids), 1, 16)), ids[:, :-1]], axis=1
     )
