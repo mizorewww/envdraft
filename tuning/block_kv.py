@@ -49,7 +49,7 @@ def selection(valid, scores, pos, count, random):
     return result
 
 
-def sequences(folder, split, denied, rng):
+def sequences(folder, split, denied, rng, *, views=None):
     prev = None
     for m, stream in records(folder):
         if m["digest"] != m["prior_digest"] or m["split"] != split:
@@ -92,9 +92,14 @@ def sequences(folder, split, denied, rng):
                 raise ValueError("context differs")
             idx = {"recent": np.arange(end - 2047, end)}
             random = rng.random(len(scores))
-            for count in [16, 64, 128]:
-                for name, key in [("qsa", None), ("random", random)]:
-                    idx[f"{name}{count}"] = selection(valid, scores, end, count, key)
+            if views is not None:
+                idx.update(views(valid[:end], scores, end, random))
+            else:
+                for count in [16, 64, 128]:
+                    for name, key in [("qsa", None), ("random", random)]:
+                        idx[f"{name}{count}"] = selection(
+                            valid, scores, end, count, key
+                        )
             rows.append((s, x, end, idx))
         prev = (m["task"], tokens, cache, valid)
         if rows:
