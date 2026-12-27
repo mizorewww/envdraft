@@ -33,14 +33,16 @@ class Stack(Model):
         raw = mx.load(str(DRAFT / "model.safetensors"))
         self.w = {
             k: quantize(v)
-            if k.endswith("_proj.weight") or k.endswith("kernel_projection.weight")
+            if k.endswith(("_proj.weight", "kernel_projection.weight"))
             else v
             for k, v in raw.items()
             if k.startswith("layers.") or k == "norm.weight"
         }
         mx.eval(self.w)
 
-    def forward(self, inputs, weights=None):
+    def forward(self, inputs, weights=None, *, start=0, stop=5):
+        if not 0 <= start < stop <= 5:
+            raise ValueError("invalid draft layer range")
         x, kv, pos = inputs
         w = self.w if weights is None else weights
         b = len(x)
@@ -58,10 +60,10 @@ class Stack(Model):
             * mx.exp(-np.log(1e7) * mx.arange(64, dtype=mx.float32) / 64)[None, None, :]
         )
         cos, sin = mx.cos(angles)[:, None], mx.sin(angles)[:, None]
-        for i in range(5):
+        for i in range(start, stop):
             prefix = f"layers.{i}."
 
-            def get(key):
+            def get(key, prefix=prefix):
                 return w[prefix + key]
 
             def linear(x, key):
