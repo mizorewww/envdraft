@@ -1,0 +1,211 @@
+{
+  "config": {
+    "source": "1bdf91427fc081494781bd86a205c60256d71d88e104bbbf9b3d8d74357bdeab",
+    "rank": 192,
+    "seed": 318,
+    "children": [
+      "d27e8186776e7f1321db6ed808d6affe2f611d18eed8616487c8985504be7274",
+      "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f"
+    ],
+    "initial_sha256": "fc84cb7b7ed574ee49744045d492314971661644e44d1c44c702c9a9be2c069c",
+    "base_sha256": "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1",
+    "train_dev_only": true,
+    "fractions": [
+      0.75,
+      0.25,
+      0.0
+    ]
+  },
+  "history": [
+    {
+      "fractions": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 654,
+      "different": 41
+    },
+    {
+      "fractions": [
+        0.75,
+        0.25,
+        0.0
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 654,
+      "different": 44
+    },
+    {
+      "fractions": [
+        0.75,
+        0.0,
+        0.25
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 654,
+      "different": 43
+    },
+    {
+      "fractions": [
+        0.5,
+        0.5,
+        0.0
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 649,
+      "different": 44
+    },
+    {
+      "fractions": [
+        0.5,
+        0.25,
+        0.25
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 650,
+      "different": 44
+    },
+    {
+      "fractions": [
+        0.5,
+        0.0,
+        0.5
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 645,
+      "different": 41
+    },
+    {
+      "fractions": [
+        0.25,
+        0.75,
+        0.0
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 644,
+      "different": 45
+    },
+    {
+      "fractions": [
+        0.25,
+        0.5,
+        0.25
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 644,
+      "different": 45
+    },
+    {
+      "fractions": [
+        0.25,
+        0.25,
+        0.5
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 644,
+      "different": 46
+    },
+    {
+      "fractions": [
+        0.25,
+        0.0,
+        0.75
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 644,
+      "different": 44
+    },
+    {
+      "fractions": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 643,
+      "different": 46
+    },
+    {
+      "fractions": [
+        0.0,
+        0.75,
+        0.25
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 640,
+      "different": 45
+    },
+    {
+      "fractions": [
+        0.0,
+        0.5,
+        0.5
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 634,
+      "different": 49
+    },
+    {
+      "fractions": [
+        0.0,
+        0.25,
+        0.75
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 630,
+      "different": 49
+    },
+    {
+      "fractions": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "n": 134,
+      "native": 618,
+      "kept": 632,
+      "different": 49
+    }
+  ],
+  "external": {
+    "all": {
+      "positions": 1233,
+      "baseline": 4932,
+      "kept": 4970,
+      "gained": 69,
+      "lost": 31
+    },
+    "initial": {
+      "positions": 19,
+      "baseline": 96,
+      "kept": 93,
+      "gained": 0,
+      "lost": 3
+    },
+    "post_tool": {
+      "positions": 1214,
+      "baseline": 4836,
+      "kept": 4877,
+      "gained": 69,
+      "lost": 28
+    }
+  },
+  "draft_sha256": "318c9385983f1eb7bd3f92c408120f0f978a213341d1abc05eafd09c87f20274",
+  "adapter_sha256": "e804e07ef6e1e38010bc85e8d0d7c2878ef748be815cd95456aa37e38d6700fc"
+}
