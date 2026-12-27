@@ -1,0 +1,120 @@
+{
+  "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+  "training": {
+    "recent": {
+      "n": 2452,
+      "kept": 11020,
+      "replaced_slots": 0,
+      "changed_windows": 0,
+      "gain": 0,
+      "loss": 0
+    },
+    "qsa16": {
+      "n": 2452,
+      "kept": 10846,
+      "replaced_slots": 156928,
+      "changed_windows": 2452,
+      "gain": 298,
+      "loss": 472
+    },
+    "random16": {
+      "n": 2452,
+      "kept": 10584,
+      "replaced_slots": 156928,
+      "changed_windows": 2452,
+      "gain": 231,
+      "loss": 667
+    },
+    "qsa64": {
+      "n": 2452,
+      "kept": 10313,
+      "replaced_slots": 627712,
+      "changed_windows": 2452,
+      "gain": 374,
+      "loss": 1081
+    },
+    "random64": {
+      "n": 2452,
+      "kept": 10017,
+      "replaced_slots": 627712,
+      "changed_windows": 2452,
+      "gain": 301,
+      "loss": 1304
+    },
+    "qsa128": {
+      "n": 2452,
+      "kept": 9734,
+      "replaced_slots": 1255424,
+      "changed_windows": 2452,
+      "gain": 352,
+      "loss": 1638
+    },
+    "random128": {
+      "n": 2452,
+      "kept": 9506,
+      "replaced_slots": 1255424,
+      "changed_windows": 2452,
+      "gain": 279,
+      "loss": 1793
+    }
+  },
+  "choice": "qsa16",
+  "held": {
+    "recent": {
+      "n": 1198,
+      "kept": 4892,
+      "replaced_slots": 0,
+      "changed_windows": 0,
+      "gain": 0,
+      "loss": 0
+    },
+    "qsa16": {
+      "n": 1198,
+      "kept": 4912,
+      "replaced_slots": 76672,
+      "changed_windows": 1198,
+      "gain": 153,
+      "loss": 133
+    },
+    "random16": {
+      "n": 1198,
+      "kept": 4775,
+      "replaced_slots": 76672,
+      "changed_windows": 1198,
+      "gain": 84,
+      "loss": 201
+    },
+    "qsa64": {
+      "n": 1198,
+      "kept": 4745,
+      "replaced_slots": 306688,
+      "changed_windows": 1198,
+      "gain": 227,
+      "loss": 374
+    },
+    "random64": {
+      "n": 1198,
+      "kept": 4608,
+      "replaced_slots": 306688,
+      "changed_windows": 1198,
+      "gain": 140,
+      "loss": 424
+    },
+    "qsa128": {
+      "n": 1198,
+      "kept": 4555,
+      "replaced_slots": 613376,
+      "changed_windows": 1198,
+      "gain": 219,
+      "loss": 556
+    },
+    "random128": {
+      "n": 1198,
+      "kept": 4423,
+      "replaced_slots": 613376,
+      "changed_windows": 1198,
+      "gain": 149,
+      "loss": 618
+    }
+  }
+}
