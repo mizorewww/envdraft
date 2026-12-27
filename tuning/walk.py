@@ -51,10 +51,12 @@ def walk(lengths, width=8):
     return trace, int(best[0])
 
 
-def trajectories(folder, seen):
+def trajectories(folder, seen, *, split="dev"):
     """Emit dense intervals ending at the last available, uncommitted anchor."""
+    if split not in {"dev", "train"}:
+        raise ValueError("unexpected split")
     for meta, stream in records(folder):
-        if meta["split"] != "dev" or meta["digest"] in seen:
+        if meta["split"] != split or meta["digest"] in seen:
             continue
         if not meta.get("n") or meta.get("draft") == 0:
             raise ValueError("request has no KV tape")
