@@ -1,0 +1,33 @@
+{
+  "cost": 3.06,
+  "base": {
+    "requests": 7,
+    "states": 168,
+    "retained": 754,
+    "offered": 8,
+    "offers": 13,
+    "narrow_gain": 0,
+    "wide_net": 0,
+    "wins": 0,
+    "wide_wins": 0,
+    "either_net": 0,
+    "gated": 4,
+    "gate_gain": -12,
+    "gate_net": -24.24
+  },
+  "other": {
+    "requests": 26,
+    "states": 2329,
+    "retained": 10631,
+    "offered": 143,
+    "offers": 244,
+    "narrow_gain": 194,
+    "wide_net": 391.94,
+    "wins": 50,
+    "wide_wins": 51,
+    "either_net": 420.24,
+    "gated": 79,
+    "gate_gain": 7,
+    "gate_net": 70.26
+  }
+}
