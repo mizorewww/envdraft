@@ -12,6 +12,14 @@
 
 ## 本机直接使用
 
+本机已准备好 v131 的独立 Splash 构建和 v19 草稿。进入需要操作的仓库后运行下面一行即可。这个模式沿用原生 Pi 和默认工具，设置只影响本次进程。
+
+```bash
+ENVDRAFT_MODE=swe340 ~/Developer/envdraft/pi-local
+```
+
+`swe340` 从本仓库的 `.local/stack-v19/draft` 读取草稿。独立运行时默认使用 `/tmp/research/swe340/repos/chain32`，系统可能清理临时目录。若另行构建，用 `ENVDRAFT_SPLASH32` 指定已按 [SWE340.md](SWE340.md) 构建的目录。入口会检查独立构建，缺失时退出。默认 stock 模式不变。
+
 已安装下面的依赖和模型后，可以从任意工作目录启动本机的 Pi。当前工作目录是工具操作的位置，按实际需要选择。默认走 stock，输出贪心，关闭 thinking。交互式调用启用原版工具，调试时可以传 `--no-tools`。可通过 `ENVDRAFT_MODE` 切换策略，`ENVDRAFT_SEED=42` 启用采样。临时配置与本地模型进程随 Pi 退出回收，不改变已有 Pi 配置。单机独占端口 18381 和 18382。此入口不开启基准的原始请求录制。
 
 ```bash

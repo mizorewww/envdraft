@@ -20,6 +20,55 @@ def ensure_free(port):
             raise SystemExit(f"端口 {port} 已使用。此入口需要单独运行。")
 
 
+def swe340(env):
+    """Select the measured, already built single-request runtime in this process."""
+    splash = Path(
+        env.get("ENVDRAFT_SPLASH32", "/tmp/research/swe340/repos/chain32")
+    ).resolve()
+    draft = Path(".local/stack-v19/draft").resolve()
+    if not all(
+        (draft / name).is_file() for name in ("config.json", "model.safetensors")
+    ):
+        raise SystemExit(
+            "缺少 v19 草稿权重，请按 SWE340.md 准备 .local/stack-v19/draft。"
+        )
+    manifest = splash / "build/chain32.json"
+    if (
+        not os.access(splash / "build/splash", os.X_OK)
+        or not (splash / "build/splash.metallib").is_file()
+        or not manifest.is_file()
+        or "metal/kernels/common/gguf_staged_tile.h"
+        not in json.loads(manifest.read_text())
+    ):
+        raise SystemExit(
+            "请按 SWE340.md 构建独立的 v131 运行时，并用 ENVDRAFT_SPLASH32 指向它。"
+        )
+    # An inherited experiment flag (even one set to "0") can select a
+    # different Metal specialization. Only clear the child process settings.
+    for key in list(env):
+        if key.startswith("ENVDRAFT_") and key not in {
+            "ENVDRAFT_MODE",
+            "ENVDRAFT_WORKDIR",
+            "ENVDRAFT_SEED",
+            "ENVDRAFT_SPLASH32",
+        }:
+            del env[key]
+    env.update(
+        SPLASH=str(splash),
+        ENVDRAFT_DRAFT=str(draft),
+        ENVDRAFT_REGISTER_INPUT="1",
+        ENVDRAFT_ROUTE_SCORES="1",
+        ENVDRAFT_GATE="1",
+        ENVDRAFT_DIRECT16="1",
+        ENVDRAFT_HISTORY="1",
+        ENVDRAFT_REFRESH="128",
+        ENVDRAFT_CHAIN32="64",
+        ENVDRAFT_CONFIRMED="1",
+        ENVDRAFT_LEAN_STAGE="1",
+    )
+    return "toolwide"
+
+
 def main():
     label = mode = os.getenv("ENVDRAFT_MODE", "stock")
     tuned = (
@@ -30,6 +79,8 @@ def main():
         "segments-v5",
         "ast-v5",
     )
+    if mode == "swe340":
+        mode = swe340(os.environ)
     if mode in tuned:
         draft = Path(
             os.getenv("ENVDRAFT_DRAFT", ".local/Qwen4-35B-A3B-DFlash2-v5")
@@ -44,7 +95,7 @@ def main():
         mode = mode.removesuffix("-v5")
     if mode not in MODES and mode not in ("auto", "auto-heavy"):
         raise SystemExit(
-            "可选模式 " + ", ".join([*MODES, "auto", "auto-heavy", *tuned])
+            "可选模式 " + ", ".join([*MODES, "auto", "auto-heavy", "swe340", *tuned])
         )
     # Auto chooses the upstream engine profile. It uses unmodified proposals.
     profile, route = ("auto", "stock") if mode == "auto" else ("all", mode)

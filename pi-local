@@ -8,6 +8,11 @@ if [[ ! -x .venv/bin/python || ! -f .local/Qwen4-35B-A3B-4bit/tokenizer.json ]];
     echo "请先按 README 安装本地环境和权重。" >&2
     exit 1
 fi
+# The 32-row experiment uses an independently built tree. Running patch.py
+# on it here would replace parts of the measured runtime.
+if [[ "${ENVDRAFT_MODE:-stock}" == swe340 ]]; then
+    exec .venv/bin/python -m router.localpi "$@"
+fi
 if [[ ! -e "$SPLASH" ]]; then
     rev=9b9c018a3c98277a1c245917b24a96858ec18f5a
     git clone --depth 1 https://github.com/incoai/splash "$SPLASH"
