@@ -1,0 +1,30 @@
+{
+  "train": {
+    "steps": 2994,
+    "retained": 12680,
+    "forward": {
+      "tokens": 12838,
+      "wins": 245,
+      "losses": 138
+    },
+    "backward": {
+      "tokens": 12852,
+      "wins": 259,
+      "losses": 152
+    }
+  },
+  "dev": {
+    "steps": 172,
+    "retained": 805,
+    "forward": {
+      "tokens": 828,
+      "wins": 16,
+      "losses": 5
+    },
+    "backward": {
+      "tokens": 829,
+      "wins": 19,
+      "losses": 6
+    }
+  }
+}
