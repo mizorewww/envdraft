@@ -88,6 +88,25 @@ def warm_start(path, net, cfg):
     return {k: w.astype(net.start[k].dtype) for k, w in tensors.items()}
 
 
+def native_cache(net, data, augmented, tr, batch):
+    """Only original positions have a native hidden-state correction."""
+    if not np.array_equal(
+        np.asarray(augmented.owner[: len(tr)]), tr
+    ) or not np.array_equal(
+        np.asarray(augmented.shift) == 0, np.arange(len(augmented.shift)) < len(tr)
+    ):
+        raise ValueError("native shifts must form the leading training block")
+    blocks = []
+    for at in range(0, len(tr), batch):
+        inputs, _, _ = data.batch(tr[at : at + batch])
+        h = net.forward(inputs)
+        mx.eval(h)
+        blocks.append(h)
+    table = mx.concatenate(blocks)
+    mx.eval(table)
+    return table
+
+
 def train(a):
     stopped = False
 
@@ -156,6 +175,10 @@ def train(a):
             training=len(train_indices),
             interior=int(np.count_nonzero(np.asarray(augmented.shift)[train_indices])),
         )
+    if getattr(a, "cache_native", False):
+        if augmented is None:
+            raise ValueError("cache-native requires interior anchors")
+        cfg["cache_native"] = True
     teacher = None
     if getattr(a, "teacher", False):
         if augmented is None or a.extra is not None or not a.initial:
@@ -223,6 +246,11 @@ def train(a):
         )
 
     grad = mx.value_and_grad(loss)
+    cached = (
+        native_cache(net, data, augmented, tr, a.batch)
+        if cfg.get("cache_native")
+        else None
+    )
     for i in range(state["step"], total):
         epoch, offset = divmod(i, per)
         order = np.random.default_rng(a.seed + epoch).permutation(train_indices)
@@ -231,7 +259,17 @@ def train(a):
             inputs, labels, ref = data.batch(batch)
         else:
             inputs, labels, ref, synthetic = augmented.batch(batch)
-        base = net.forward(inputs)
+        if cached is None:
+            base = net.forward(inputs)
+        else:
+            # At a shifted anchor the output is exactly the changed forward
+            # pass. Supplying two zeros avoids a redundant frozen evaluation.
+            b = mx.array(batch)
+            base = mx.where(
+                synthetic[:, None, None],
+                mx.zeros_like(ref),
+                cached[mx.minimum(b, len(tr) - 1)],
+            )
         if augmented is not None:
             # Only native anchors have an observed reference hidden state.
             ref = mx.where(synthetic[:, None, None], base, ref)
@@ -279,6 +317,11 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("dest", type=Path)
     parser.add_argument("--extra", type=Path)
+    parser.add_argument(
+        "--cache-native",
+        action="store_true",
+        help="cache the frozen native corrections",
+    )
     parser.add_argument(
         "--extra-cap", type=int, help="maximum training anchors per extra reply"
     )
