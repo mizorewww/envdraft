@@ -1,0 +1,359 @@
+"""Build the separate chain-32 experiment from a patched, pinned Splash worktree."""
+
+import argparse
+import hashlib
+import json
+import subprocess
+from pathlib import Path
+
+
+def one(s, old, new):
+    if s.count(old) != 1:
+        raise ValueError(f"unexpected matches ({s.count(old)}) for {old[:100]}")
+    return s.replace(old, new)
+
+
+def geometry(s):
+    s = one(
+        s,
+        "#define SPLASH_TARGET_VERIFY_ROWS 16u",
+        "#define SPLASH_TARGET_VERIFY_ROWS 32u",
+    )
+    # The launch and constant parameter limits depend on lanes * rows.
+    return one(
+        s,
+        "#define SPLASH_MAXIMUM_BATCH_WIDTH 64u",
+        "#define SPLASH_MAXIMUM_BATCH_WIDTH 32u",
+    )
+
+
+def indexer(s):
+    s = one(
+        s,
+        "INDEXER_SCORE_TREE_KERNEL(block_indexer_score_tree16, SPLASH_TARGET_VERIFY_ROWS)",
+        "INDEXER_SCORE_TREE_KERNEL(block_indexer_score_tree16, 16)",
+    )
+    start = s.index("inline void indexer_score_tree_body")
+    end = s.index("\n}", start)
+    fn = s[start:end]
+    fn = one(
+        fn,
+        "const uint rows = min(TileRows, lane.rows),",
+        """const uint offset = TileRows * group.y;
+  if (offset >= lane.rows) return;
+  const uint begin = lane.first + offset;
+  const uint rows = min(TileRows, lane.rows - offset),""",
+    )
+    fn = one(fn, "(anchor + rows)", "(anchor + lane.rows)")
+    # Both query tiles see the same 32 path keys. Product indices stay
+    # tile-relative, while ancestry and score destinations are lane-relative.
+    fn = one(fn, "if (row < rows &&", "if (row < lane.rows &&")
+    fn = fn.replace("lane.first, rows,", "begin, rows,")
+    fn = one(fn, "queries + ulong(lane.first)", "queries + ulong(begin)")
+    return s[:start] + fn + s[end:]
+
+
+def gdn(s):
+    # Preserve all existing r8 and r16 functions. Under 32 rows the original
+    # pending + working buffers would occupy over 52 KiB per threadgroup.
+    a = s.index("  Kernel(Name##_r16,")
+    b = s.index("\n// Every compiled shape", a)
+    macro = s[a:b]
+    s = (
+        s[:a]
+        + macro.replace("SPLASH_TARGET_VERIFY_ROWS", "16u")
+        + " \\\n"
+        + macro.replace("_r16", "_r32")
+        + s[b:]
+    )
+    s = one(
+        s,
+        "bfloat rows[Rows * HeadDim];",
+        "bfloat rows[Rows == 32 ? 1 : Rows * HeadDim];",
+    )
+    s = one(
+        s,
+        "GdnPendingShared<HeadDim, Rows> pending;",
+        "GdnPendingShared<HeadDim, Rows == 32 ? 1 : Rows> pending;",
+    )
+    s = one(
+        s,
+        "if (token < uint(popcount(pending_path)))",
+        "if constexpr (Rows <= 16) if (token < uint(popcount(pending_path)))",
+    )
+    # Reuse exactly the same summation and FMA order for direct tape reads.
+    a = s.index("template <uint Steps> inline float2 gdn_row_pair")
+    b = s.index("inline void gdn_fold_rows", a)
+    ops = s[a:b].replace("template <uint Steps>", "template <uint Steps, class Source>")
+    ops = ops.replace("threadgroup const bfloat *row", "Source row").replace(
+        "threadgroup const bfloat *key", "Source key"
+    )
+    s = s[:a] + ops + s[b:]
+    for name in ("gdn_read_chain", "gdn_read_block"):
+        start = s.index("inline void " + name)
+        end = s.index("\n}", start)
+        fn = s[start:end]
+        fn = one(
+            fn,
+            "sgmatrix::Lane at) {",
+            "sgmatrix::Lane at, device bfloat *temp, uint stride) {",
+        )
+        value = (
+            "bfloat(output)" if name == "gdn_read_chain" else "bfloat(outputs[n][i])"
+        )
+        fn = one(
+            fn,
+            f"shared.rows[token * HeadDim + value_dim] = {value};",
+            """{
+        auto v = """
+            + value
+            + """;
+        if constexpr (Rows == 32) temp[token * stride + value_dim] = v;
+        else shared.rows[token * HeadDim + value_dim] = v;
+      }""",
+        )
+        s = s[:start] + fn + s[end:]
+    s = one(
+        s,
+        "template <uint HeadDim, uint Rows, class State, uint Simdgroups>\ninline void gdn_decode_scan",
+        "template <uint KeyHeads, uint ValueHeads, uint HeadDim, uint Rows, class State, uint Simdgroups>\ninline void gdn_decode_scan",
+    )
+    s = one(
+        s,
+        "uint value_head, uint lane, uint simd_group) {\n  constexpr uint Steps",
+        """uint value_head, uint lane, uint simd_group, GdnTape tape,
+                            uint pending_path, device bfloat *temp) {
+  constexpr uint Steps""",
+    )
+    s = one(
+        s,
+        "    gdn_fold_rows(state, shared.pending, pending, value_dim(batch), at);",
+        """    if constexpr (Rows == 32) {
+      constexpr uint Kv = (KeyHeads + ValueHeads) * HeadDim;
+      const uint key = (value_head / (ValueHeads / KeyHeads)) * HeadDim + gdn_first_column<Steps>(at);
+      const uint val = (KeyHeads + value_head) * HeadDim + value_dim(batch);
+      for (uint r = 0; r < pending; ++r) {
+        uint row = splash_path_row(pending_path, r);
+        gdn_advance_row(state, tape.kv + row * Kv + key, float(tape.kv[row * Kv + val]),
+                        tape.decay[row * ValueHeads + value_head], float(tape.beta[row * ValueHeads + value_head]));
+      }
+    } else {
+      gdn_fold_rows(state, shared.pending, pending, value_dim(batch), at);
+    }""",
+    )
+    s = s.replace(
+        "state, shared, rows, value_dim(batch), at);",
+        "state, shared, rows, value_dim(batch), at, temp, ValueHeads * HeadDim);",
+    )
+    # Each head writes disjoint elements of the existing hidden buffer.
+    # The query tile is dead after the scan. Reuse it for the Table16 pack.
+    s = one(
+        s,
+        "threadgroup bfloat *row = shared.rows + token * HeadDim + lane;",
+        "threadgroup bfloat *row = (Rows == 32 ? shared.queries : shared.rows) + token * HeadDim + lane;",
+    )
+    s = one(
+        s,
+        "    value[g] = float(row[32 * g]);",
+        "    value[g] = Rows == 32 ? float(output[32 * g]) : float(row[32 * g]);",
+    )
+    a = s.index("  gdn_decode_scan<HeadDim, Rows")
+    b = s.index("  constexpr uint Passes", a)
+    s = (
+        s[:a]
+        + """  const bool tiled = (params.flags & GDN_TILED_HEADS) != 0;
+  device bfloat *temp = lane_hidden + gdn_output_head<KeyHeads, ValueHeads>(group.x, tiled) * HeadDim;
+  gdn_decode_scan<KeyHeads, ValueHeads, HeadDim, Rows, State, Simdgroups>(
+      state_in, state_out, shared, pending, rows, direct, group.x, lane,
+      simd_group, pending_tape, pending_path, temp);
+  if constexpr (Rows == 32)
+    threadgroup_barrier(mem_flags::mem_device | mem_flags::mem_threadgroup);
+  else
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+  threadgroup const bfloat *gated_rows = Rows == 32 ? shared.queries : shared.rows;
+"""
+        + s[b:]
+    )
+    return one(
+        s,
+        "shared.rows[local], shared.rows[local + 1]",
+        "gated_rows[local], gated_rows[local + 1]",
+    )
+
+
+def gdn_host(s):
+    s = one(s, "SPLASH_TARGET_VERIFY_ROWS == 16", "SPLASH_TARGET_VERIFY_ROWS == 32")
+    s = one(
+        s,
+        "path >> SPLASH_TARGET_VERIFY_ROWS",
+        "uint64_t{path} >> SPLASH_TARGET_VERIFY_ROWS",
+    )
+    return one(
+        s,
+        '(most > SPLASH_GDN_NARROW_ROWS ? "_r16" : "")',
+        '(most > 16 ? "_r32" : most > SPLASH_GDN_NARROW_ROWS ? "_r16" : "")',
+    )
+
+
+def runtime(s):
+    # A one-token prompt followed by a full verify block spans two KV pages.
+    s = one(
+        s, "decodeLanePages(0, 1,", "decodeLanePages(0, kv::pagesOf(1 + kDecodeRows),"
+    )
+    s = one(
+        s,
+        "checking ? StepCosts::laneBlocks(checkSteps) : 1;",
+        "checking ? StepCosts::laneBlocks(checkSteps) : kv::pagesOf(1 + kDecodeRows);",
+    )
+    s = one(s, "block : {12u, 10u, 11u}", "block : {12u, 10u, 11u, 13u}")
+    # Preserve the original router's decision on the *same* 15-token offer.
+    # Longer copies can be taken only after selecting a full greedy host chain.
+    s = one(
+        s,
+        "const auto cap = std::min(depth, SPLASH_TREE_CHAIN_TOKENS);",
+        "const auto cap = std::min(depth, 15u);",
+    )
+    s = one(
+        s,
+        "    if (chain.empty()) return {};\n    const bool samples = samplingEnabled(entry);",
+        """    if (chain.empty()) return {};
+    const bool samples = samplingEnabled(entry);
+    static const unsigned threshold = [] {
+      const char *arg = std::getenv("ENVDRAFT_CHAIN32");
+      return arg ? unsigned(std::strtoul(arg, nullptr, 10)) : 0u;
+    }();
+    if (threshold && length >= threshold && depth == 31 && chain.size() == 15 &&
+        entry.router.mode == envdraft::Router::ToolWide && !entry.router.rows &&
+        entry.router.canExpand(samples, false) && !forcedStep && !verifyBudget &&
+        mostStepRows >= 32 && entry.maxNewTokens - entry.generatedTokens >= 32 &&
+        entry.tokens.size() + 32 <= geometry.target.contextTokens()) {
+      const auto offer = entry.router.selected ? entry.router.follow : index.proposals(31);
+      if (offer.size() >= 31 && std::equal(chain.begin(), chain.end(), offer.begin()) &&
+          std::ranges::none_of(offer.first(31), [&](uint32_t t) { return isStopToken(geometry, t); }))
+        chain = offer.first(31);
+    }""",
+    )
+    s = one(
+        s,
+        "    proposals[lane] = impl_->proposeChain(entry, lane, policy, depths[lane]);",
+        """    if (!impl_->forcedStep && (width != 1 || constrained || cutoff || !entry.grammarChain.empty()))
+      depths[lane] = std::min(depths[lane], 15u);
+    proposals[lane] = impl_->proposeChain(entry, lane, policy, depths[lane]);
+    if (!impl_->forcedStep && proposals[lane].chain() < 31)
+      depths[lane] = std::min(depths[lane], 15u);""",
+    )
+    s = one(
+        s,
+        "  const bool wideCopy =",
+        """  const uint32_t copyRows = proposals[0].chain() == 31 ? 32u : 16u;
+  const bool wideCopy =""",
+    )
+    s = one(
+        s,
+        "impl_->mostStepRows >= kDecodeRows && holds[0] >= kDecodeRows && requests[0]->router.canExpand(",
+        "impl_->mostStepRows >= copyRows && holds[0] >= copyRows && requests[0]->router.canExpand(",
+    )
+    s = one(
+        s,
+        "wideCopy ? StepCosts::forced(width,kDecodeRows,",
+        "wideCopy ? StepCosts::forced(width,copyRows,",
+    )
+    s = one(s, "needsDraft(next, kDecodeRows)", "needsDraft(next, 16u)")
+    s = one(
+        s,
+        "entry.lookup.proposals(rows + kDecodeRows - 1)",
+        "entry.lookup.proposals(rows + 15)",
+    )
+    s = one(
+        s,
+        "  if (width == 1 && requests[0]->router.audit) {",
+        """  if (wideCopy && step.rows == 32) ahead = false;
+  if (width == 1 && requests[0]->router.audit) {""",
+    )
+    return one(s, "tree[i] = {(2u << i) - 1u,", "tree[i] = {~0u >> (31 - i),")
+
+
+def patches():
+    return {
+        "model/Runtime.cpp": runtime,
+        "ops/LaneRows.hpp": lambda s: one(
+            s,
+            "kNarrowLaneRows : SPLASH_TARGET_VERIFY_ROWS;",
+            "kNarrowLaneRows : rows <= 16ull * lanes ? 16u : SPLASH_TARGET_VERIFY_ROWS;",
+        ),
+        "metal/kernels/common/kv_paging.h": lambda s: one(
+            s,
+            "HeadDim / Format::ScaleBlock *",
+            "HeadDim / (Format::ScaleBlock ? Format::ScaleBlock : 1) *",
+        ),
+        "metal/kernels/common/relative_attention_part.h": lambda s: one(
+            s, "SPLASH_TARGET_VERIFY_ROWS - 1 <=", "SPLASH_RELATIVE_VERIFY_ROWS - 1 <="
+        ),
+        "ops/RelativeAttention.cpp": lambda s: one(
+            s,
+            "chunk.chunk_tokens > SPLASH_TARGET_VERIFY_ROWS",
+            "chunk.chunk_tokens > SPLASH_RELATIVE_VERIFY_ROWS",
+        ),
+        "metal/abi/ExecutionGeometry.h": lambda s: (
+            geometry(s) + "\n#define SPLASH_RELATIVE_VERIFY_ROWS 16u\n"
+        ),
+        "metal/kernels/common/gdn_decode.h": gdn,
+        "ops/GDN.cpp": gdn_host,
+        "model/QwenState.cpp": lambda s: one(
+            s,
+            "path >> ExecutionLimits::targetVerifyRows",
+            "uint64_t{path} >> ExecutionLimits::targetVerifyRows",
+        ),
+        "ops/BlockIndexer.cpp": lambda s: one(
+            s,
+            "scoreGroups(params.lanes, historyTiles) + 1, 1, params.lanes",
+            "scoreGroups(params.lanes, historyTiles) + 1, (rows.laneCap + 15) / 16, params.lanes",
+        ),
+        "metal/kernels/shared/block_indexer.metal": indexer,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("base", type=Path)
+    parser.add_argument("out", type=Path)
+    args = parser.parse_args()
+    if args.base.samefile(args.out):
+        parser.error("use an isolated worktree")
+    for root in (args.base, args.out):
+        if (
+            subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=root, text=True
+            ).strip()
+            != "9b9c018a3c98277a1c245917b24a96858ec18f5a"
+        ):
+            parser.error("unexpected Splash revision")
+    stamp = args.out / "build/chain32.json"
+    prior = json.loads(stamp.read_text()) if stamp.exists() else {}
+    updates = {}
+    for path, fn in patches().items():
+        src = (args.base / "runtime" / path).read_text()
+        target = args.out / "runtime" / path
+        old = target.read_text()
+        new = fn(src)
+        if old not in (src, new) and hashlib.sha256(
+            old.encode()
+        ).hexdigest() != prior.get(path):
+            raise ValueError(f"refusing to overwrite {path}")
+        if old != new:
+            updates[target] = new
+        prior[path] = hashlib.sha256(new.encode()).hexdigest()
+    for target, data in updates.items():
+        target.write_text(data)
+    stamp.parent.mkdir(exist_ok=True)
+    # Only the initial fixtures accept an arbitrary path length. Later tests
+    # construct fixed <=16-row trees and assert that geometry at compile time.
+    tests = (args.base / "dev/tests/engine/gdn_decode_metal_test.mm").read_text()
+    (stamp.parent / "chain32_fixtures.hpp").write_text(
+        tests[: tests.index("// Each buffer a decode reaches")] + "}  // namespace\n"
+    )
+    stamp.write_text(json.dumps(prior, indent=2))
+
+
+if __name__ == "__main__":
+    main()
