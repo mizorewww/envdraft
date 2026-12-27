@@ -178,6 +178,7 @@ def reaches_floor(scores, minimum):
 
 
 KERNELS = (
+    "confirmed",
     "history",
     "history-drop",
     "heavy16",
@@ -238,6 +239,8 @@ def experiment_options(
     names = set(kernels)
     if names.difference(KERNELS):
         raise ValueError("unknown kernel")
+    if "confirmed" in names and chain32 is None:
+        raise ValueError("confirmed requires --chain32")
     if chain32 is not None and (
         mode != "toolwide" or not 1 <= chain32 <= 32768 or "long" in names
     ):

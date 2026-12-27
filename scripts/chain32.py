@@ -222,7 +222,9 @@ def runtime(s):
       const char *arg = std::getenv("ENVDRAFT_CHAIN32");
       return arg ? unsigned(std::strtoul(arg, nullptr, 10)) : 0u;
     }();
+    static const bool confirmed = std::getenv("ENVDRAFT_CONFIRMED") != nullptr;
     if (threshold && length >= threshold && depth == 31 && chain.size() == 15 &&
+        (!confirmed || (entry.router.fullCopies && entry.router.lastKept >= 16)) &&
         entry.router.mode == envdraft::Router::ToolWide && !entry.router.rows &&
         entry.router.canExpand(samples, false) && !forcedStep && !verifyBudget &&
         mostStepRows >= 32 && entry.maxNewTokens - entry.generatedTokens >= 32 &&

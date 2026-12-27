@@ -211,6 +211,7 @@ class LiveSweepTests(unittest.TestCase):
             experiment_options("toolwide", [], chain32=24), {"ENVDRAFT_CHAIN32": "24"}
         )
         for mode, kernels, threshold in (
+            ("toolwide", ["confirmed"], None),
             ("neural", [], 24),
             ("toolwide", ["long"], 24),
             ("toolwide", [], 0),
