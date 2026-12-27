@@ -29,6 +29,12 @@ int main() {
   assert(emit({{&b, 0, 1}}));
   assert(emit(Group(97, {&b, 0, 4})));
   assert(emit({{&a, 0, 4}}));
+  p = Plan{};
+  assert(!emit({{&a, 0, 512, true}}));
+  assert(!emit({{&a, 128, 32, true}, {&b, 0, 8}}));
+  assert(emit({{&a, 464, 4}}));
+  assert(emit({{&a, 511, 8, true}}));
+  assert(!emit({{&a, 512, 8, true}}));
 
   // Compare random streams to a byte-by-byte independent cache-line model.
   std::mt19937 rng(370);

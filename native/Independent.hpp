@@ -12,6 +12,7 @@ struct Independent {
     const void *allocation;
     uint64_t first;
     uint64_t bytes;
+    bool readOnly = false;
   };
   static constexpr size_t capacity = 96;
   std::array<View, capacity> pending;
@@ -19,7 +20,7 @@ struct Independent {
   bool unknown = false;
 
   static bool conflicts(const View &a, const View &b) {
-    return a.allocation == b.allocation &&
+    return !(a.readOnly && b.readOnly) && a.allocation == b.allocation &&
            a.first / 128 <= (b.first + b.bytes - 1) / 128 &&
            b.first / 128 <= (a.first + a.bytes - 1) / 128;
   }

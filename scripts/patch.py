@@ -445,6 +445,7 @@ def file_patch(rel, changes):
             "8c024de72d9db88282f095129cf314e5c173eaf5f30e3b9bcb53138427411a8f",
         },
         "runtime/metal/MetalBackend.mm": {
+            "6b658795b2c6aad6bc638e72d3fc4344b158a19f4b675f150ec64668a6d18e3c",
             "bc0b8330ef5fa864a64bc7b89833f2bb455f9202374b88b00acd5be824fbd416",
             "11163d9d7ea1c32b95dc5a9959940111005b8c336f345c59406ea8742d2ee414",
             "2f6b5c90340d53e90db3c32221b1568f12671e659b02679ed68a6f648c3a4a92",
@@ -1351,10 +1352,56 @@ file_patch(
     "runtime/metal/MetalBackend.mm",
     [
         (
+            "[[maybe_unused]] bool stagedExpertTiles) {",
+            "[[maybe_unused]] bool stagedExpertTiles, uint32_t *readMask = nullptr) {",
+        ),
+        (
+            "        uint32_t bufferIndices = 0;",
+            "        uint32_t bufferIndices = 0;\n        uint32_t readMask = 0;",
+        ),
+        (
+            "    std::unordered_map<PipelineKey, id<MTLComputePipelineState>,",
+            """    struct PipelineInfo {
+        __strong id<MTLComputePipelineState> state;
+        uint32_t readMask;
+    };
+    std::unordered_map<PipelineKey, PipelineInfo,""",
+        ),
+        (
+            "cached != pipelines.end())\n                item.pipeline = cached->second;",
+            """cached != pipelines.end()) {
+                item.pipeline = cached->second.state;
+                item.readMask = cached->second.readMask;
+            }""",
+        ),
+        (
+            """                if (!item.pipeline)
+                    item.pipeline =
+                        pipelines.find(PipelineKeyView{item.source->pipelineName, item.source->constants})->second;""",
+            """                if (!item.pipeline) {
+                    const auto &cached =
+                        pipelines.find(PipelineKeyView{item.source->pipelineName, item.source->constants})->second;
+                    item.pipeline = cached.state;
+                    item.readMask = cached.readMask;
+                }""",
+        ),
+        (
+            "        struct Creation {",
+            "        struct Creation {\n            uint32_t readMask = 0;",
+        ),
+        (
+            "requested[index].constants, staged);",
+            "requested[index].constants, staged, &created[index].readMask);",
+        ),
+        (
+            "                              creations[index].pipeline);",
+            "                              PipelineInfo{creations[index].pipeline, creations[index].readMask});",
+        ),
+        (
             "                    auto step = events.begin();",
             """                    static const auto sync = std::getenv("ENVDRAFT_SYNC");
                     static const auto independent = std::getenv("ENVDRAFT_INDEPENDENT");
-                    const bool waves = independent && independent[0] == '1' && !independent[1] &&
+                    const bool waves = independent && (independent[0] == '1' || independent[0] == '2') && !independent[1] &&
                         events.empty() && dispatches.size() >= 256 &&
                         std::ranges::any_of(dispatches, [](const auto &d) {
                             return d.source->pipelineName == "decode_accept_tree";
@@ -1393,7 +1440,9 @@ file_patch(
                                         if (v.allocation->owner || !v.allocation->reaches.empty() ||
                                             v.allocation->reach != BufferReach::Bound)
                                             return {};
-                                        return {v.allocation.get(), v.offsetBytes, v.lengthBytes};
+                                        const auto slot = dispatch.buffers[i].index;
+                                        const bool read = slot < 32 && (item.readMask & (1u << slot));
+                                        return {v.allocation.get(), v.offsetBytes, v.lengthBytes, read};
                                     });
                                 concurrent += index && !barrier;
                             }
@@ -1419,6 +1468,7 @@ file_patch(
         (name.ends_with("_l1") || name.ends_with("_l2"));
     const bool expert = name == "moe_expert_gguf_m8_chained";
     static const auto widths = std::getenv("ENVDRAFT_THREADS");
+    static const auto waveMode = std::getenv("ENVDRAFT_INDEPENDENT");
     id<MTLComputePipelineState> result = nil;
     if ((dense || expert) && widths && widths[0] == '1' && !widths[1]) {
         MTLComputePipelineDescriptor *desc = [MTLComputePipelineDescriptor new];
@@ -1427,6 +1477,19 @@ file_patch(
         desc.maxTotalThreadsPerThreadgroup = dense ? GGUF_REGISTER_THREADS : GGUF_STAGED_THREADS;
         result = [device newComputePipelineStateWithDescriptor:desc options:MTLPipelineOptionNone
                                                   reflection:nil error:&error];
+    } else if (readMask && waveMode && waveMode[0] == '2' && !waveMode[1]) {
+        MTLComputePipelineReflection *info = nil;
+        result = [device newComputePipelineStateWithFunction:function options:MTLPipelineOptionBindingInfo
+                                                  reflection:&info error:&error];
+        uint32_t readers = 0, others = 0;
+        for (id<MTLBinding> slot in info.bindings) {
+            if (slot.type != MTLBindingTypeBuffer || slot.index >= 32) continue;
+            if (slot.access == MTLBindingAccessReadOnly)
+                readers |= 1u << slot.index;
+            else
+                others |= 1u << slot.index;
+        }
+        *readMask = readers & ~others;
     } else {
         result = [device newComputePipelineStateWithFunction:function error:&error];
     }""",
