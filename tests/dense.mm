@@ -12,6 +12,41 @@
 #include <cstring>
 #include <random>
 
+// Make lost low bits visible in FP32, before a BF16 output could hide them.
+static void stressInputs(uint16_t *dst, uint32_t width, uint32_t mode) {
+  const auto store = [&](uint32_t row, uint32_t k, float v) {
+    dst[row * width + k] = uint16_t(std::bit_cast<uint32_t>(v) >> 16);
+  };
+  std::memset(dst, 0, 8 * width * sizeof(*dst));
+  for (uint32_t row = 0; row < 8; ++row) {
+    for (uint32_t j = 0; j < width / 64; ++j) {
+      const uint32_t start = 64 * j;
+      if (mode == 1) {
+        // Exercise each edge of the pair-first reduction.
+        const uint32_t cut = 1u << ((j + row) % 6);
+        store(row, start, 0x1p24f);
+        store(row, start + cut, -0x1p24f);
+        store(row, start + (cut ^ 63u), 1.f);
+      } else if (mode == 2) {
+        // Visit every physical K column on every row.
+        store(row, start + (j + 7 * row) % 64,
+              float((1u + row) << (j & 7u)));
+      } else if (mode == 3) {
+        constexpr float magnitudes[] = {0x1p-126f, 0x1p-24f, 1.f, 0x1p16f, 0x1p40f};
+        for (uint32_t i = 0; i < 64; ++i) {
+          const float v = magnitudes[(i + row + j) % 5];
+          store(row, start + i, (i ^ j) & 1 ? v : -v);
+        }
+      }
+    }
+    if (mode == 4) {
+      store(row, row, 0x1p24f);
+      store(row, row + width / 16, -0x1p24f);
+      store(row, row + 7 * width / 16, 1.f);
+    }
+  }
+}
+
 int main(int argc, char **argv) {
   if (argc != 2)
     return 2;
@@ -121,7 +156,9 @@ int main(int argc, char **argv) {
               continue;
             if ((fixed && fixed != splits) || k / 256 < splits)
               continue;
-            @autoreleasepool {
+            const int patterns = (variant >= 12 && splits == 16 &&
+                                  kind == GGUF_DECODE_FLOAT32) ? 5 : 1;
+            for (int mode = 0; mode < patterns; ++mode) @autoreleasepool {
               const uint32_t n = 8 * cols * lanes;
               const uint32_t bytes =
                   n * (kind == GGUF_DECODE_FLOAT32 ? 4 : 2) +
@@ -131,6 +168,8 @@ int main(int argc, char **argv) {
               if (input)
                 for (NSUInteger i = 0; i < input.length / 2; ++i)
                   static_cast<uint16_t *>(input.contents)[i] = bf16();
+              if (mode)
+                stressInputs(static_cast<uint16_t *>(input.contents), k, mode);
               auto sums = allocate(table16_sums_per_tile(k) * 4 * lanes);
               auto aux = allocate(n * 2);
               auto payload = allocate(k * cols / 2);
@@ -220,8 +259,8 @@ int main(int argc, char **argv) {
                 }
               }
               if (std::memcmp(out[0].contents, out[1].contents, bytes)) {
-                std::fprintf(stderr, "mismatch kind=%u k=%u splits=%u\n", kind,
-                             k, splits);
+                std::fprintf(stderr, "mismatch variant=%u kind=%u k=%u splits=%u pattern=%d\n",
+                             variant, kind, k, splits, mode);
                 return 1;
               }
               ++tests;
