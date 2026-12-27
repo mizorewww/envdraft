@@ -1,0 +1,64 @@
+{
+  "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+  "train": {
+    "0": {
+      "windows": 128865,
+      "segments": 385,
+      "cycles": 29513,
+      "dense_kept": 641979
+    },
+    "0.25": {
+      "windows": 128865,
+      "segments": 385,
+      "cycles": 29485,
+      "dense_kept": 641862
+    },
+    "0.5": {
+      "windows": 128865,
+      "segments": 385,
+      "cycles": 29486,
+      "dense_kept": 641445
+    },
+    "1": {
+      "windows": 128865,
+      "segments": 385,
+      "cycles": 29541,
+      "dense_kept": 639480
+    },
+    "1.5": {
+      "windows": 128865,
+      "segments": 385,
+      "cycles": 30021,
+      "dense_kept": 632114
+    },
+    "2": {
+      "windows": 128865,
+      "segments": 385,
+      "cycles": 30634,
+      "dense_kept": 622269
+    },
+    "-0.5": {
+      "windows": 128865,
+      "segments": 385,
+      "cycles": 29532,
+      "dense_kept": 642000
+    }
+  },
+  "best": 0.25,
+  "positive": 0.25,
+  "held": {
+    "0": {
+      "windows": 10548,
+      "segments": 26,
+      "cycles": 2154,
+      "dense_kept": 57308
+    },
+    "0.25": {
+      "windows": 10548,
+      "segments": 26,
+      "cycles": 2158,
+      "dense_kept": 57315
+    }
+  },
+  "omitted": 109
+}

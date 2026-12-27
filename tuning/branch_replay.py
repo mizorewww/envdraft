@@ -15,7 +15,7 @@ from tuning.export import digest
 from tuning.walk import walk
 
 
-def plan(pool, prob, rerank=None):
+def plan(pool, prob, rerank=None, *, utility=None):
     """Pick nodes without access to labels, target states or hit masks."""
     n = len(pool)
     if pool.shape != (n, 7, 16) or prob.shape != (n, 7, 16, 16):
@@ -23,6 +23,15 @@ def plan(pool, prob, rerank=None):
     batch = np.arange(n)
     bias = np.array([0, -0.35, -0.8, -0.75, -0.75, -0.85, -0.45], dtype="f")
     heap = np.full((n, 28), -np.inf)
+    # A landing reward belongs to one edge only. Never propagate it into
+    # the probability of reaching later nodes.
+    if utility is not None and (
+        utility.shape != pool.shape
+        or not np.isfinite(utility).all()
+        or np.any(utility <= 0)
+    ):
+        raise ValueError("expected positive per-candidate utility")
+    priority = heap if utility is None else np.full_like(heap, -np.inf)
     choices = np.empty((n, 28), dtype=np.int32)
     parents = np.zeros((n, 8), dtype=np.int32)
     depths = np.zeros_like(parents)
@@ -44,8 +53,11 @@ def plan(pool, prob, rerank=None):
             np.isin(ids, list(EOS)), -np.inf, mass[:, None] * score
         )
         choices[:, block] = top
-        pos = heap.argmax(-1)
+        if utility is not None:
+            priority[:, block] = heap[:, block] * utility[batch[:, None], d[:, None], top]
+        pos = priority.argmax(-1)
         mass = heap[batch, pos].copy()
+        priority[batch, pos] = -np.inf
         heap[batch, pos] = -np.inf
         parent = pos // 4
         parents[:, slot + 1] = parent
