@@ -223,6 +223,7 @@ KERNELS = (
     "low",
     "separate",
     "column",
+    "fixed-columns",
     "stream",
     "mix",
     "mix16",
@@ -311,6 +312,23 @@ def experiment_options(
         "ast",
     }:
         raise ValueError("this route does not use direct coefficients")
+    if "fixed-columns" in names and (
+        chain32 is None
+        or names.intersection(
+            {
+                "stream",
+                "column",
+                "separate",
+                "reuse16",
+                "tile16",
+                "compact",
+                "indexed",
+                "wide-gate",
+                "ready-mask",
+            }
+        )
+    ):
+        raise ValueError("fixed-columns needs the standard chained path and --chain32")
     if "stream" in names and names.intersection(
         {"separate", "column", "reuse16", "tile16"}
     ):

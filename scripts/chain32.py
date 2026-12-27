@@ -422,6 +422,16 @@ struct HistoryParams {""",
 
 def wide_gate(s):
     s = one(s, "#include <array>", "#include <array>\n#include <cstdio>")
+    anchor = 'static const auto overlap = std::getenv("ENVDRAFT_OVERLAP");'
+    s = one(
+        s,
+        anchor,
+        """static const bool fixedColumns = std::getenv("ENVDRAFT_FIXED_COLUMNS") != nullptr;
+      if (fixedColumns && flags < 2 && group.lanes == 1 && !indexed && !compact && !group.streamed &&
+          !group.shared_apart && group.chained && intermediate == 512) flags |= 0xed04u;
+      """
+        + anchor,
+    )
     # Change only the gate/up pair on grouped M8 tiles. Keep the original
     # indexed, column, tiny-expert and downstream kernels in their own paths.
     s = one(
@@ -442,6 +452,28 @@ def wide_gate(s):
         if (auditGate) std::fprintf(stderr, "wide-gate %u rows flags=0x40001\\n", unsigned(group.rows));
       }
       uint32_t flags = wideGate ? 0x40001u : group.rows == 8 && gate""",
+    )
+
+
+def column_counts(s):
+    anchor = "  if (is_function_constant_defined(kMoeDownColumnTiles) &&\n      (kMoeDownColumnTiles & ~1u) == 0xed00u"
+    return one(
+        s,
+        anchor,
+        """  if (is_function_constant_defined(kMoeDownColumnTiles) &&
+      (kMoeDownColumnTiles & ~1u) == 0xed04u && s.format == FmtAF4G64::Id && (K == 2048 || K == 512)) {
+    if (rows == 1) {
+      float single[1];
+      column_dot_rows<FmtAF4G64, 1>(row_at, 1, K, s.w0, s.w1, s.meta, column, 0, K / 32, table, single);
+      sums[0] = single[0];
+      sums[1] = 0;
+      return;
+    }
+    if (rows == 2)
+      return column_dot_rows<FmtAF4G64, 2>(row_at, 2, K, s.w0, s.w1, s.meta, column, 0, K / 32, table, sums);
+  }
+"""
+        + anchor,
     )
 
 
@@ -665,6 +697,7 @@ constant bool kEnvRead = kEnvPrefetch || kEnvStage""",
 def patches():
     return {
         "ops/MoE.cpp": wide_gate,
+        "metal/kernels/common/moe_gguf_expert_tile.h": column_counts,
         "metal/kernels/shared/moe_gguf.metal": gate_inputs,
         "model/History.hpp": history,
         "ops/LinearGguf.cpp": linear_host,

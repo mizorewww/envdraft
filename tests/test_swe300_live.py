@@ -218,7 +218,14 @@ class LiveSweepTests(unittest.TestCase):
                 "ENVDRAFT_CONFIRMED": "1",
             },
         )
+        self.assertEqual(
+            experiment_options("toolwide", ["fixed-columns"], chain32=64),
+            {"ENVDRAFT_CHAIN32": "64", "ENVDRAFT_FIXED_COLUMNS": "1"},
+        )
         for mode, kernels, threshold in (
+            ("toolwide", ["fixed-columns"], None),
+            ("toolwide", ["fixed-columns", "column"], 64),
+            ("toolwide", ["fixed-columns", "stream"], 64),
             ("toolwide", ["confirmed"], None),
             ("toolwide", ["direct32"], None),
             ("toolwide", ["wide-gate"], None),
