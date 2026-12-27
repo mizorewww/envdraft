@@ -138,10 +138,10 @@ else: raise AssertionError('missing check')
 ]
 
 
-def main():
+def main(jobs=JOBS):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("dest", type=Path)
-    p.add_argument("--tasks", nargs="+", choices=[j.key for j in JOBS])
+    p.add_argument("--tasks", nargs="+", choices=[j.key for j in jobs])
     a = p.parse_args()
     dest = a.dest.resolve()
     if (
@@ -170,7 +170,7 @@ def main():
         gateway(state / "gateway.log", capture=True),
         dest.with_suffix(".jsonl").open("x") as out,
     ):
-        for j in JOBS:
+        for j in jobs:
             if a.tasks and j.key not in a.tasks:
                 continue
             tag = "module-" + j.key
