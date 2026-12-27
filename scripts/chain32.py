@@ -386,6 +386,14 @@ def gate_inputs(s):
 def linear_host(s):
     s = one(
         s,
+        "    if (stageInput) return regInput ? 13u : 12u;",
+        """    static const bool burst = std::getenv("ENVDRAFT_SPLIT_BURST") != nullptr;
+    if (burst && stageInput && regInput && lanes == 1 && !b.lowTable && config.splits == 16)
+      return 16u;
+    if (stageInput) return regInput ? 13u : 12u;""",
+    )
+    s = one(
+        s,
         "    if (eight && envdraft::expert.turbo",
         """    static const bool prefetch = enabled("ENVDRAFT_PREFETCH_META");
     static const bool prefetch16 = enabled("ENVDRAFT_PREFETCH_META16");
@@ -469,6 +477,38 @@ constant bool kEnvRead = kEnvMix16 || kEnvPrefetch""",
 
 
 def linear_kernel(s):
+    s = one(
+        s,
+        "constant bool kEnvReg = is_function_constant_defined(kEnvDirect) && kEnvDirect == 13u;",
+        """constant bool kEnvBurst = is_function_constant_defined(kEnvDirect) && kEnvDirect == 16u;
+constant bool kEnvReg = kEnvBurst || (is_function_constant_defined(kEnvDirect) && kEnvDirect == 13u);""",
+    )
+    s = one(
+        s,
+        "  // A winning split has 128 threads, each with four adjacent columns.",
+        """  // Read eight partials per pass. Preserve device visibility and the
+  // exact left-to-right accumulation used by split_add<64,8,128>.
+  if constexpr (L == 1 && is_same_v<F, FmtAF4G64>) {
+    if (kEnvBurst && splits == 16 && !(is_function_constant_defined(kEnvLow) && kEnvLow == 1u)) {
+      const uint row = tid / 16, start = (tid % 16) * 4;
+      float4 sum = {};
+#pragma unroll
+      for (uint first = 0; first < 16; first += 8) {
+        float4 values[8];
+#pragma unroll
+        for (uint i = 0; i < 8; ++i)
+          values[i] = *reinterpret_cast<device coherent(device) const float4 *>(partial(first + i, row, start));
+#pragma unroll
+        for (uint i = 0; i < 8; ++i) sum = sum + values[i];
+      }
+#pragma unroll
+      for (uint i = 0; i < 4; ++i) store(row, start + i, sum[i]);
+      split_release(counter, tid);
+      return;
+    }
+  }
+  // A winning split has 128 threads, each with four adjacent columns.""",
+    )
     s = one(
         s,
         "constant bool kEnvRead = kEnvStage",

@@ -212,6 +212,7 @@ KERNELS = (
     "narrow-sum",
     "stage-input",
     "register-input",
+    "split-burst",
     "register16",
     "stage16",
     "feedback",
@@ -329,6 +330,14 @@ def experiment_options(
         raise ValueError("width feedback requires toolwide")
     layouts = {"span", "shuffle", "grid16", "grid32", "pack", "local-sum"}
     inputs = names.intersection({"stage-input", "register-input"})
+    if "split-burst" in names and (
+        chain32 is None
+        or "register-input" not in names
+        or names.intersection({"mix", "low"})
+    ):
+        raise ValueError(
+            "split-burst needs --chain32, register-input and a standard down projection"
+        )
     if (
         len(inputs) > 1
         or (inputs and names.intersection(layouts | {"narrow-sum", "hyper"}))

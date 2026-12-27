@@ -96,6 +96,7 @@ int main(int argc, char **argv) {
 #ifdef TEST_CHAIN32
           Case{4, 1, 0}, Case{4, 3, 0},
           Case{1, 14, 0}, Case{2, 14, 0},
+          Case{1, 16, 0}, Case{1, 16, 16},
 #endif
           Case{2, 12, 0}, Case{2, 12, 16}, Case{2, 13, 0}, Case{2, 13, 16},
           Case{1, 13, 0}, Case{1, 13, 16},
@@ -108,7 +109,7 @@ int main(int argc, char **argv) {
           Case{2, 3, 4}, Case{2, 4, 0}, Case{2, 4, 4}, Case{1, 5, 0},
           Case{1, 5, 4}, Case{1, 6, 0}, Case{1, 7, 0}, Case{1, 8, 0}, Case{2, 8, 0}})
       for (uint32_t kind = 0; kind <= 6; ++kind) {
-        const uint32_t variant = specialization == 14 ? 1u : specialization;
+        const uint32_t variant = specialization == 14 ? 1u : specialization == 16 ? 13u : specialization;
         const bool pack = kind == 6;
         if ((pack && (lanes != 1 || fixed == 1)) || (kind == 5 && variant == 4))
           continue;
