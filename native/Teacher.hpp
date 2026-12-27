@@ -61,4 +61,24 @@ inline void writeTeacher(std::ostream &out, uint32_t offset, uint32_t anchor,
   }
   if (!out) throw std::runtime_error("cannot write teacher rows");
 }
+
+// A separate file for rows that were never committed. They are hypotheses
+// about a different prefix and must not be used as teacher labels.
+inline void writeRejected(std::ostream &out, uint32_t offset,
+                          std::span<const uint32_t> tokens, uint32_t mask,
+                          std::span<const float> logits, uint32_t vocab) {
+  if (!(mask & 1) || tokens.size() > 32 ||
+      size_t(std::bit_width(mask)) > tokens.size() || !vocab ||
+      tokens.size() * vocab > logits.size())
+    throw std::runtime_error("invalid rejected path");
+  for (uint32_t i = 1; i < tokens.size(); ++i) {
+    if (mask & (1u << i)) continue;
+    TeacherTop top(logits.subspan(size_t(i) * vocab, vocab));
+    const uint32_t header[] = {0x45445231, offset, i, tokens[i]};
+    out.write(reinterpret_cast<const char *>(header), sizeof(header));
+    out.write(reinterpret_cast<const char *>(top.ids.data()), sizeof(top.ids));
+    out.write(reinterpret_cast<const char *>(top.scores.data()), sizeof(top.scores));
+  }
+  if (!out) throw std::runtime_error("cannot write rejected rows");
+}
 } // namespace envdraft

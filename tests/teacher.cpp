@@ -47,4 +47,21 @@ int main() {
     envdraft::writeTeacher(out, 12, 8, next, 9, scores, 32);
     assert(false);
   } catch (const std::runtime_error &) {}
+  uint32_t tokens[] = {8, 9, 10, 5};
+  scores[32] = scores[64] = 0;
+  scores[0] = scores[96] = std::numeric_limits<float>::quiet_NaN();
+  scores[32 + 2] = scores[64 + 4] = 10;
+  std::ostringstream rejected;
+  envdraft::writeRejected(rejected, 12, tokens, 9, scores, 32);
+  rows = rejected.str();
+  assert(rows.size() == sizeof(words));
+  std::memcpy(words, rows.data(), rows.size());
+  assert(words[1] == 12 && words[2] == 1 && words[3] == 9 && words[4] == 2);
+  assert(words[37] == 12 && words[38] == 2 && words[39] == 10 && words[40] == 4);
+  for (auto mask : {0, 2, 17}) {
+    try {
+      envdraft::writeRejected(rejected, 12, tokens, mask, scores, 32);
+      assert(false);
+    } catch (const std::runtime_error &) {}
+  }
 }
