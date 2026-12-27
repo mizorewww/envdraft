@@ -1,38 +1,56 @@
 import unittest
+from types import SimpleNamespace
 
-from bench.graft import SuffixIndex, hits
+import numpy as np
+
+from tuning.graft import grade, offers, payoff
 
 
-class MatchTests(unittest.TestCase):
-    def test_prompt_proposal_retains_spine_and_stops_at_document_boundary(self):
-        history = (2, 3)
-        matcher = SuffixIndex([(1, 2, 3, 4, 5, 6), (7, 8)], 3)
-        self.assertEqual(list(matcher.propose(history, (4,))), [(3, (4, 5, 6))])
-        self.assertEqual(list(matcher.propose(history, (4, 5, 6))), [])
-
-    def test_generated_context_grows_only_with_commit(self):
-        matcher = SuffixIndex([], 3)
-        first = (3, 4, 5)
-        matcher.append(first, 0)
-        self.assertEqual(list(matcher.propose((3, 4), (5,))), [])
-        next_history = first + (6, 7, 8, 3, 4)
-        matcher.append(next_history, len(first))
-        self.assertEqual(
-            list(matcher.propose(next_history, (5,))), [(3, (5, 6, 7, 8, 3, 4))]
+class GraftTests(unittest.TestCase):
+    def test_only_visible_candidates_and_removal_cost(self):
+        s = SimpleNamespace(
+            tokens=np.array([5, 6, 7, 8, 16, 20, 42, 43]),
+            parents=np.array([65535, 0, 1, 2, 1, 4, 0, 6]),
+            chain=[],
+            scores=np.ones((8, 2)),
+            candidates=np.tile(np.arange(16), (7, 1)),
+            prob=np.ones((7, 16, 16)) / 16,
         )
-        final = next_history + (5, 6, 9, 3, 4)
-        matcher.append(final, len(next_history))
-        matches = list(matcher.propose(final, (5,)))
-        self.assertEqual(matches[0], (3, (5, 6, 9, 3, 4)))
-        self.assertEqual(matches[1][1], (5, 6, 7, 8, 3, 4, 5, 6, 9, 3, 4))
-
-    def test_stop_tokens_and_mismatches_end_hits(self):
-        self.assertEqual(hits((1, 2, 3), (1, 4, 3)), 1)
-        self.assertEqual(hits((1, 248046, 2), (1, 248046, 2)), 1)
-        self.assertEqual(hits((1, 2, 3), (1, 2)), 2)
-
-    def test_candidate_never_exceeds_target_budget(self):
-        matcher = SuffixIndex([range(100)], 3)
-        self.assertEqual(
-            next(iter(matcher.propose((0, 1), (2, 3)))), (4, tuple(range(2, 17)))
+        history = np.arange(128)
+        history[7] = 11
+        # No retained count or future exists at proposal time.
+        actions = list(offers(s, history, np.arange(32)[::-1], False))
+        self.assertTrue(
+            any(a == 1 and fragment == (11, 8, 9, 10) for a, fragment, _ in actions)
         )
+        for i, fragment, _ in actions:
+            self.assertLess(i + len(fragment), 8)
+            self.assertFalse(
+                any(
+                    s.parents[j] == i and s.tokens[j] == fragment[0]
+                    for j in range(1, 8)
+                )
+            )
+        s.retained = 2
+        s.future = [6, 11, 8, 9, 10]
+        hit = np.array([True, True, False, False, False, False, False, False])
+        self.assertEqual(payoff(s, hit, 1, (11, 8, 9, 10)), 4)
+        self.assertEqual(payoff(s, hit, 2, (11, 8)), 0)
+        s.retained = 8
+        s.future = [6, 7, 8, 9, 10, 11, 12]
+        self.assertEqual(payoff(s, np.ones(8, bool), 1, (11, 8, 9, 10)), -4)
+        with self.assertRaises(ValueError):
+            payoff(s, hit, 4, (11, 8, 9, 10))
+
+    def test_negative_predicted_gain_abstains(self):
+        data = (
+            None,
+            np.array([2, 4, -1]),
+            np.array([0, 0, 1]),
+            np.array([3, 3]),
+            np.array([False, True]),
+        )
+        stats = grade(data, [1.0, -1.0, 0.0])
+        self.assertEqual(stats["selected"], 1)
+        self.assertEqual(stats["kept"], 8)
+        self.assertEqual(stats["oracle_extra"], 4)
