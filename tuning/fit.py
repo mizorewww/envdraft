@@ -72,6 +72,22 @@ def prefix_reward(edge, path):
     return (mx.exp(-mx.cumsum(edge, axis=1)) * path).sum(axis=1)
 
 
+def prefix_gain(edge, valid):
+    """Marginal gain in expected correct tokens if one edge improves.
+
+    Treat all other edge probabilities as constants. The floor prevents an
+    unlikely early edge from removing supervision on the rest of the chain.
+    """
+    p = mx.stop_gradient(mx.where(valid, mx.maximum(mx.exp(-edge), 0.10), 0.0))
+    reach = mx.cumprod(p, axis=1, inclusive=False)
+    rest = mx.zeros_like(p[:, 0])
+    gains = []
+    for j in reversed(range(p.shape[1])):
+        gains.append(reach[:, j] * (1 + rest))
+        rest = p[:, j] * (1 + rest)
+    return mx.where(valid, mx.stack(gains[::-1], axis=1), 0.0)
+
+
 def greedy_prefix(logits, idx, path):
     """MLX version of the smoothed first-miss reward in cuda_fit."""
     gold = mx.take_along_axis(logits, idx[..., None], axis=-1)[..., 0]
@@ -112,7 +128,10 @@ def score(
     margin=False,
     refresh=False,
     teacher=None,
+    gain=False,
 ):
+    if gain and (measure or not prefix_loss or not refresh):
+        raise ValueError("prefix gain is only defined for refreshed training edges")
     if teacher is not None and (measure or not prefix_loss or not refresh):
         raise ValueError("teacher scores require a refreshed training objective")
     y, valid, prev, idx, path, pool, lookup = labels
@@ -156,9 +175,12 @@ def score(
                 from tuning.distill import auxiliary
 
                 extra = auxiliary(model, z, scores, prev, valid, weight, teacher)
+            edge_weight = weight * path
+            if gain:
+                edge_weight = edge_weight * (0.25 + 0.75 * prefix_gain(edge, path))
             return (
                 0.25 * avg(full, weight * valid)
-                + 0.65 * avg(edge, weight * path)
+                + 0.65 * avg(edge, edge_weight)
                 - 0.25 * bonus
                 + 0.10 * membership
                 + extra

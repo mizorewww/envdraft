@@ -146,6 +146,10 @@ def train(a):
         cfg["margin"] = True
     if a.refresh:
         cfg["refresh"] = True
+    if getattr(a, "prefix_gain", False):
+        if not a.refresh:
+            raise ValueError("prefix gain requires a fresh candidate pool")
+        cfg["prefix_gain"] = True
     augmented = None
     train_indices = tr
     if getattr(a, "interiors", False):
@@ -243,6 +247,7 @@ def train(a):
             margin=a.margin,
             refresh=a.refresh,
             teacher=targets,
+            gain=cfg.get("prefix_gain", False),
         )
 
     grad = mx.value_and_grad(loss)
@@ -349,6 +354,11 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--refresh", action="store_true", help="train against the current top-16 rivals"
+    )
+    parser.add_argument(
+        "--prefix-gain",
+        action="store_true",
+        help="weight edge cross entropy by the marginal gain in accepted tokens",
     )
     args = parser.parse_args()
     if min(args.batch, args.lr, args.epochs) <= 0 or args.rank < 0:
