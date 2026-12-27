@@ -6,6 +6,31 @@ from tuning.pointer import Pointer, bound
 
 
 class PointerTests(unittest.TestCase):
+    def test_siblings_cannot_see_hypothetical_tokens_in_each_other(self):
+        from tuning.pointer_tree import Branch
+
+        root = Branch()
+        root.push(1, False)
+        a = root.child(2).child(1)
+        b = root.child(3).child(1)
+        self.assertEqual(list(a.offer()), [2])
+        self.assertEqual(list(b.offer()), [3])
+        self.assertFalse(root.offer())
+        self.assertEqual(list(b.child(4).child(1).offer()), [4, 3])
+        self.assertEqual(list(b.offer()), [3])
+
+    def test_descendant_of_wrong_branch_earns_nothing(self):
+        from tuning.pointer_tree import grade
+
+        parent = np.array([[0, 0, 0, 1, 2]])
+        depth = np.array([[0, 1, 1, 2, 2]])
+        token = np.array([[0, 8, 9, 3, 4]])
+        values = grade((parent, token, depth), np.array([[9, 3]]))
+        self.assertEqual([int(x[0]) for x in values], [2, 2])
+        parent[0, 4] = 4
+        with self.assertRaises(ValueError):
+            grade((parent, token, depth), np.array([[9, 3]]))
+
     def test_long_suffix_precedes_shorter_match_and_keeps_identity(self):
         from tuning.pointer_cache import Context, merge
 
