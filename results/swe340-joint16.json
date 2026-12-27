@@ -1,0 +1,130 @@
+{
+  "config": {
+    "rank": 64,
+    "seed": 318,
+    "lr": 2e-05,
+    "batch": 16,
+    "epochs": 1,
+    "source": "1bdf91427fc081494781bd86a205c60256d71d88e104bbbf9b3d8d74357bdeab",
+    "training": 9833,
+    "dev": 158,
+    "parameters": 12229248,
+    "margin": true,
+    "refresh": true,
+    "initial_sha256": "fc84cb7b7ed574ee49744045d492314971661644e44d1c44c702c9a9be2c069c",
+    "base_sha256": "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1",
+    "train_dev_only": true
+  },
+  "best": {
+    "step": 307,
+    "n": 134,
+    "native": 618,
+    "kept": 643,
+    "different": 46
+  },
+  "history": [
+    {
+      "step": 0,
+      "n": 134,
+      "native": 618,
+      "kept": 654,
+      "different": 41
+    },
+    {
+      "step": 307,
+      "n": 134,
+      "native": 618,
+      "kept": 643,
+      "different": 46
+    },
+    {
+      "step": 615,
+      "n": 134,
+      "native": 618,
+      "kept": 632,
+      "different": 50
+    }
+  ],
+  "external": {
+    "v5": {
+      "all": {
+        "positions": 1233,
+        "kept": 4931,
+        "gained": 0,
+        "lost": 0
+      },
+      "post_tool": {
+        "positions": 1214,
+        "kept": 4835,
+        "gained": 0,
+        "lost": 0
+      },
+      "initial": {
+        "positions": 19,
+        "kept": 96,
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "v9": {
+      "all": {
+        "positions": 1233,
+        "kept": 4951,
+        "gained": 72,
+        "lost": 52
+      },
+      "post_tool": {
+        "positions": 1214,
+        "kept": 4855,
+        "gained": 71,
+        "lost": 51
+      },
+      "initial": {
+        "positions": 19,
+        "kept": 96,
+        "gained": 1,
+        "lost": 1
+      }
+    },
+    "v11": {
+      "all": {
+        "positions": 1233,
+        "kept": 4962,
+        "gained": 107,
+        "lost": 76
+      },
+      "post_tool": {
+        "positions": 1214,
+        "kept": 4871,
+        "gained": 107,
+        "lost": 71
+      },
+      "initial": {
+        "positions": 19,
+        "kept": 91,
+        "gained": 0,
+        "lost": 5
+      }
+    },
+    "v16": {
+      "all": {
+        "positions": 1233,
+        "kept": 5020,
+        "gained": 209,
+        "lost": 120
+      },
+      "post_tool": {
+        "positions": 1214,
+        "kept": 4927,
+        "gained": 208,
+        "lost": 116
+      },
+      "initial": {
+        "positions": 19,
+        "kept": 93,
+        "gained": 1,
+        "lost": 4
+      }
+    }
+  }
+}
