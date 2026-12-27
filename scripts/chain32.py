@@ -195,17 +195,58 @@ def gdn_host(s):
     )
 
 
+def fork_source():
+    root = Path(__file__).resolve().parents[1]
+    params = json.loads((root / "results/swe340-fork116.json").read_text())["votes"]
+    indices = (0, 1, 3, 7, 12, 13)
+    if len(params) != 7 or any(
+        len(w) != 15 or any(x for j, x in enumerate(w) if j not in indices)
+        for w in params
+    ):
+        raise ValueError("unexpected width regression features")
+    values = ",\n".join(
+        "  {" + ", ".join(repr(w[j]) for j in indices) + "}" for w in params
+    )
+    return (
+        "#include <cstdio>\nnamespace envdraft {\ninline constexpr double forkVotes[7][6] = {\n"
+        + values
+        + "\n};\n}\n"
+        + (root / "native/Fork.inc").read_text()
+    )
+
+
 def runtime(s):
     bridge = (Path(__file__).resolve().parents[1] / "native/Bridge.inc").read_text()
     s = one(
         s,
         '#include "model/EnvDraft.hpp"',
-        '#include "model/EnvDraft.hpp"\n' + bridge,
+        '#include "model/EnvDraft.hpp"\n' + bridge + "\n" + fork_source(),
     )
     s = one(
         s,
         "    uint32_t lookupLength = 0;",
-        "    envdraft::Bridge bridge;\n    uint32_t lookupLength = 0;",
+        "    envdraft::Bridge bridge;\n    envdraft::ForkWidth fork;\n    uint32_t lookupLength = 0;",
+    )
+    s = one(
+        s,
+        "    entry.router.choose(index.tokens(),entry.generatedTokens,cap,chain,length);",
+        """    entry.router.choose(index.tokens(),entry.generatedTokens,cap,chain,length);
+    static const bool forkWidth = std::getenv("ENVDRAFT_FORK_WIDTH") != nullptr;
+    if (forkWidth && entry.router.mode == envdraft::Router::ToolWide && !forcedStep &&
+        !entry.router.rows && !verifyBudget && !samplingEnabled(entry)) {
+      const auto match = index.match();
+      const bool eligible = entry.router.wide && !entry.router.selected && chain.size() == 15;
+      const auto x = entry.fork.observe(index.tokens(), size_t(match.end) + 1, match.length,
+          entry.generatedTokens, entry.router.lastKept, eligible);
+      if (eligible && envdraft::ForkWidth::demote(x)) {
+        entry.router.wide = false;
+        static const bool auditFork = std::getenv("ENVDRAFT_FORK_AUDIT") != nullptr;
+        if (auditFork)
+          std::fprintf(stderr, "fork-width %llu %llu\\n",
+                       static_cast<unsigned long long>(entry.router.serial),
+                       static_cast<unsigned long long>(entry.router.cycles));
+      }
+    }""",
     )
     # A skipped tail may discard the packed view. It still must retire the
     # accepted prefix so the next step can reuse the committed archive.
