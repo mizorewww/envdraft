@@ -1,0 +1,794 @@
+{
+  "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+  "tokens": 10548,
+  "omitted": 109,
+  "cycles": {
+    "frozen": 2154,
+    "own": 2170,
+    "other": 2162,
+    "shuffle": 2162,
+    "exclude4": 2171
+  },
+  "turns": [
+    {
+      "turn": 0,
+      "project": 0,
+      "tokens": 125,
+      "cycles": {
+        "frozen": 23,
+        "own": 23,
+        "other": 23,
+        "shuffle": 23,
+        "exclude4": 23
+      },
+      "active": {
+        "own": [
+          0,
+          0
+        ],
+        "other": [
+          0,
+          0
+        ],
+        "shuffle": [
+          0,
+          0
+        ],
+        "exclude4": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "turn": 1,
+      "project": 1,
+      "tokens": 27,
+      "cycles": {
+        "frozen": 4,
+        "own": 4,
+        "other": 4,
+        "shuffle": 4,
+        "exclude4": 4
+      },
+      "active": {
+        "own": [
+          0,
+          0
+        ],
+        "other": [
+          79,
+          189
+        ],
+        "shuffle": [
+          0,
+          0
+        ],
+        "exclude4": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "turn": 1,
+      "project": 0,
+      "tokens": 21,
+      "cycles": {
+        "frozen": 3,
+        "own": 3,
+        "other": 3,
+        "shuffle": 3,
+        "exclude4": 3
+      },
+      "active": {
+        "own": [
+          78,
+          147
+        ],
+        "other": [
+          0,
+          0
+        ],
+        "shuffle": [
+          78,
+          147
+        ],
+        "exclude4": [
+          78,
+          147
+        ]
+      }
+    },
+    {
+      "turn": 2,
+      "project": 1,
+      "tokens": 599,
+      "cycles": {
+        "frozen": 109,
+        "own": 108,
+        "other": 109,
+        "shuffle": 109,
+        "exclude4": 108
+      },
+      "active": {
+        "own": [
+          392,
+          4193
+        ],
+        "other": [
+          405,
+          4193
+        ],
+        "shuffle": [
+          392,
+          4193
+        ],
+        "exclude4": [
+          385,
+          4193
+        ]
+      }
+    },
+    {
+      "turn": 2,
+      "project": 0,
+      "tokens": 893,
+      "cycles": {
+        "frozen": 208,
+        "own": 207,
+        "other": 207,
+        "shuffle": 208,
+        "exclude4": 207
+      },
+      "active": {
+        "own": [
+          1225,
+          6251
+        ],
+        "other": [
+          582,
+          6251
+        ],
+        "shuffle": [
+          1225,
+          6251
+        ],
+        "exclude4": [
+          1219,
+          6251
+        ]
+      }
+    },
+    {
+      "turn": 3,
+      "project": 1,
+      "tokens": 681,
+      "cycles": {
+        "frozen": 141,
+        "own": 140,
+        "other": 140,
+        "shuffle": 141,
+        "exclude4": 140
+      },
+      "active": {
+        "own": [
+          3094,
+          4767
+        ],
+        "other": [
+          2758,
+          4767
+        ],
+        "shuffle": [
+          3087,
+          4767
+        ],
+        "exclude4": [
+          3088,
+          4767
+        ]
+      }
+    },
+    {
+      "turn": 3,
+      "project": 0,
+      "tokens": 143,
+      "cycles": {
+        "frozen": 26,
+        "own": 27,
+        "other": 27,
+        "shuffle": 26,
+        "exclude4": 27
+      },
+      "active": {
+        "own": [
+          843,
+          1001
+        ],
+        "other": [
+          651,
+          1001
+        ],
+        "shuffle": [
+          836,
+          1001
+        ],
+        "exclude4": [
+          831,
+          1001
+        ]
+      }
+    },
+    {
+      "turn": 4,
+      "project": 1,
+      "tokens": 41,
+      "cycles": {
+        "frozen": 6,
+        "own": 6,
+        "other": 6,
+        "shuffle": 6,
+        "exclude4": 6
+      },
+      "active": {
+        "own": [
+          115,
+          287
+        ],
+        "other": [
+          162,
+          287
+        ],
+        "shuffle": [
+          122,
+          287
+        ],
+        "exclude4": [
+          107,
+          287
+        ]
+      }
+    },
+    {
+      "turn": 4,
+      "project": 0,
+      "tokens": 2849,
+      "cycles": {
+        "frozen": 550,
+        "own": 549,
+        "other": 550,
+        "shuffle": 552,
+        "exclude4": 549
+      },
+      "active": {
+        "own": [
+          11604,
+          19943
+        ],
+        "other": [
+          10736,
+          19943
+        ],
+        "shuffle": [
+          11613,
+          19943
+        ],
+        "exclude4": [
+          11597,
+          19943
+        ]
+      }
+    },
+    {
+      "turn": 5,
+      "project": 1,
+      "tokens": 67,
+      "cycles": {
+        "frozen": 14,
+        "own": 15,
+        "other": 15,
+        "shuffle": 15,
+        "exclude4": 15
+      },
+      "active": {
+        "own": [
+          429,
+          469
+        ],
+        "other": [
+          383,
+          469
+        ],
+        "shuffle": [
+          424,
+          469
+        ],
+        "exclude4": [
+          417,
+          469
+        ]
+      }
+    },
+    {
+      "turn": 5,
+      "project": 0,
+      "tokens": 45,
+      "cycles": {
+        "frozen": 8,
+        "own": 8,
+        "other": 8,
+        "shuffle": 8,
+        "exclude4": 8
+      },
+      "active": {
+        "own": [
+          142,
+          315
+        ],
+        "other": [
+          194,
+          315
+        ],
+        "shuffle": [
+          145,
+          315
+        ],
+        "exclude4": [
+          125,
+          315
+        ]
+      }
+    },
+    {
+      "turn": 6,
+      "project": 1,
+      "tokens": 409,
+      "cycles": {
+        "frozen": 107,
+        "own": 108,
+        "other": 108,
+        "shuffle": 107,
+        "exclude4": 108
+      },
+      "active": {
+        "own": [
+          2456,
+          2863
+        ],
+        "other": [
+          2275,
+          2863
+        ],
+        "shuffle": [
+          2450,
+          2863
+        ],
+        "exclude4": [
+          2452,
+          2863
+        ]
+      }
+    },
+    {
+      "turn": 6,
+      "project": 0,
+      "tokens": 67,
+      "cycles": {
+        "frozen": 16,
+        "own": 16,
+        "other": 16,
+        "shuffle": 16,
+        "exclude4": 16
+      },
+      "active": {
+        "own": [
+          345,
+          469
+        ],
+        "other": [
+          320,
+          469
+        ],
+        "shuffle": [
+          338,
+          469
+        ],
+        "exclude4": [
+          330,
+          469
+        ]
+      }
+    },
+    {
+      "turn": 7,
+      "project": 0,
+      "tokens": 277,
+      "cycles": {
+        "frozen": 64,
+        "own": 65,
+        "other": 64,
+        "shuffle": 64,
+        "exclude4": 65
+      },
+      "active": {
+        "own": [
+          1706,
+          1939
+        ],
+        "other": [
+          1357,
+          1939
+        ],
+        "shuffle": [
+          1706,
+          1939
+        ],
+        "exclude4": [
+          1700,
+          1939
+        ]
+      }
+    },
+    {
+      "turn": 8,
+      "project": 0,
+      "tokens": 2093,
+      "cycles": {
+        "frozen": 355,
+        "own": 365,
+        "other": 358,
+        "shuffle": 358,
+        "exclude4": 365
+      },
+      "active": {
+        "own": [
+          14107,
+          14651
+        ],
+        "other": [
+          7561,
+          14651
+        ],
+        "shuffle": [
+          14097,
+          14651
+        ],
+        "exclude4": [
+          14041,
+          14651
+        ]
+      }
+    },
+    {
+      "turn": 9,
+      "project": 0,
+      "tokens": 44,
+      "cycles": {
+        "frozen": 8,
+        "own": 8,
+        "other": 8,
+        "shuffle": 8,
+        "exclude4": 8
+      },
+      "active": {
+        "own": [
+          228,
+          308
+        ],
+        "other": [
+          204,
+          308
+        ],
+        "shuffle": [
+          216,
+          308
+        ],
+        "exclude4": [
+          202,
+          308
+        ]
+      }
+    },
+    {
+      "turn": 10,
+      "project": 0,
+      "tokens": 166,
+      "cycles": {
+        "frozen": 34,
+        "own": 34,
+        "other": 34,
+        "shuffle": 35,
+        "exclude4": 34
+      },
+      "active": {
+        "own": [
+          1044,
+          1162
+        ],
+        "other": [
+          826,
+          1162
+        ],
+        "shuffle": [
+          1048,
+          1162
+        ],
+        "exclude4": [
+          1032,
+          1162
+        ]
+      }
+    },
+    {
+      "turn": 11,
+      "project": 0,
+      "tokens": 634,
+      "cycles": {
+        "frozen": 138,
+        "own": 140,
+        "other": 138,
+        "shuffle": 137,
+        "exclude4": 140
+      },
+      "active": {
+        "own": [
+          4060,
+          4438
+        ],
+        "other": [
+          2742,
+          4438
+        ],
+        "shuffle": [
+          4043,
+          4438
+        ],
+        "exclude4": [
+          4034,
+          4438
+        ]
+      }
+    },
+    {
+      "turn": 12,
+      "project": 0,
+      "tokens": 43,
+      "cycles": {
+        "frozen": 7,
+        "own": 7,
+        "other": 7,
+        "shuffle": 7,
+        "exclude4": 7
+      },
+      "active": {
+        "own": [
+          271,
+          301
+        ],
+        "other": [
+          208,
+          301
+        ],
+        "shuffle": [
+          269,
+          301
+        ],
+        "exclude4": [
+          252,
+          301
+        ]
+      }
+    },
+    {
+      "turn": 13,
+      "project": 0,
+      "tokens": 347,
+      "cycles": {
+        "frozen": 78,
+        "own": 77,
+        "other": 77,
+        "shuffle": 77,
+        "exclude4": 77
+      },
+      "active": {
+        "own": [
+          2139,
+          2429
+        ],
+        "other": [
+          1555,
+          2429
+        ],
+        "shuffle": [
+          2139,
+          2429
+        ],
+        "exclude4": [
+          2130,
+          2429
+        ]
+      }
+    },
+    {
+      "turn": 14,
+      "project": 0,
+      "tokens": 98,
+      "cycles": {
+        "frozen": 22,
+        "own": 22,
+        "other": 22,
+        "shuffle": 22,
+        "exclude4": 22
+      },
+      "active": {
+        "own": [
+          587,
+          686
+        ],
+        "other": [
+          491,
+          686
+        ],
+        "shuffle": [
+          580,
+          686
+        ],
+        "exclude4": [
+          576,
+          686
+        ]
+      }
+    },
+    {
+      "turn": 15,
+      "project": 0,
+      "tokens": 60,
+      "cycles": {
+        "frozen": 16,
+        "own": 15,
+        "other": 16,
+        "shuffle": 16,
+        "exclude4": 15
+      },
+      "active": {
+        "own": [
+          341,
+          420
+        ],
+        "other": [
+          317,
+          420
+        ],
+        "shuffle": [
+          335,
+          420
+        ],
+        "exclude4": [
+          337,
+          420
+        ]
+      }
+    },
+    {
+      "turn": 16,
+      "project": 0,
+      "tokens": 52,
+      "cycles": {
+        "frozen": 13,
+        "own": 14,
+        "other": 14,
+        "shuffle": 14,
+        "exclude4": 14
+      },
+      "active": {
+        "own": [
+          304,
+          364
+        ],
+        "other": [
+          257,
+          364
+        ],
+        "shuffle": [
+          299,
+          364
+        ],
+        "exclude4": [
+          292,
+          364
+        ]
+      }
+    },
+    {
+      "turn": 17,
+      "project": 0,
+      "tokens": 154,
+      "cycles": {
+        "frozen": 36,
+        "own": 36,
+        "other": 38,
+        "shuffle": 36,
+        "exclude4": 37
+      },
+      "active": {
+        "own": [
+          928,
+          1078
+        ],
+        "other": [
+          819,
+          1078
+        ],
+        "shuffle": [
+          928,
+          1078
+        ],
+        "exclude4": [
+          916,
+          1078
+        ]
+      }
+    },
+    {
+      "turn": 18,
+      "project": 0,
+      "tokens": 40,
+      "cycles": {
+        "frozen": 6,
+        "own": 7,
+        "other": 7,
+        "shuffle": 7,
+        "exclude4": 7
+      },
+      "active": {
+        "own": [
+          273,
+          280
+        ],
+        "other": [
+          215,
+          280
+        ],
+        "shuffle": [
+          268,
+          280
+        ],
+        "exclude4": [
+          258,
+          280
+        ]
+      }
+    },
+    {
+      "turn": 19,
+      "project": 0,
+      "tokens": 573,
+      "cycles": {
+        "frozen": 162,
+        "own": 166,
+        "other": 163,
+        "shuffle": 163,
+        "exclude4": 166
+      },
+      "active": {
+        "own": [
+          3705,
+          4011
+        ],
+        "other": [
+          3387,
+          4011
+        ],
+        "shuffle": [
+          3708,
+          4011
+        ],
+        "exclude4": [
+          3701,
+          4011
+        ]
+      }
+    }
+  ]
+}
