@@ -45,10 +45,19 @@ class Replay:
         prob = np.stack([s.prob for s in states])
         self.order = np.argsort(-prob, axis=-1, kind="stable")[..., :4]
         q = np.clip(np.take_along_axis(prob, self.order, axis=-1), 1e-6, 1 - 1e-6)
+        self.gap = q[..., 0] - q[..., 1]
         self.logit = np.log(q / (1 - q))
 
-    def grow(self, slope, bias):
+    def grow(self, slope, bias, *, fork=(1, 0, 0)):
         """Allocate seven nodes across the four successors per open parent."""
+        off, strength, margin = fork
+        if not (
+            0 <= off <= 1
+            and 0 <= margin <= 1
+            and 0 <= strength
+            and strength * margin <= 1
+        ):
+            raise ValueError("bad fork attenuation")
         z = self.logit * slope + INTERCEPT[None, :, None, None] + bias
         chance = 1 / (1 + np.exp(-z))
         # Earlier siblings take their share of the parent's probability first.
@@ -63,6 +72,7 @@ class Replay:
         level = np.zeros(n, int)
         prev = np.zeros(n, int)
         mass = np.ones(n)
+        discount = np.ones_like(priority)
         for j in range(7):
             cols = slice(4 * j, 4 * j + 4)
             indices = self.order[batch, level, prev]
@@ -71,11 +81,18 @@ class Replay:
             ids = self.tokens[batch[:, None], level[:, None], indices]
             valid = ~np.isin(ids, list(EOS))
             scores = mass[:, None] * chance[batch, level, prev]
+            if strength:
+                discount[:, cols] = (
+                    1 - strength * np.maximum(0, margin - self.gap[batch, level, prev])
+                )[:, None]
             priority[:, cols] = np.where(valid, scores, -np.inf)
             best = priority.argmax(1)
             prev = rank[batch, best]
             level = depth[batch, best]
             mass = priority[batch, best].copy()
+            # Only attenuate subsequent proposals. The node itself was
+            # selected with its original priority, including on backtracking.
+            mass *= discount[batch, best] * np.where(best % 4 == 0, 1.0, off)
             priority[batch, best] = -np.inf
             yield best // 4, level, self.tokens[batch, level, prev]
             level = level + 1

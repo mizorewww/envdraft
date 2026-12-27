@@ -10,6 +10,21 @@ from tests.test_direct import fixture
 
 
 class ProseTests(unittest.TestCase):
+    def test_close_root_expands_sibling_before_descendants(self):
+        s = fixture()
+        s.prob[:] = 0
+        s.prob[0, :, :2] = [0.55, 0.45]
+        s.prob[1:, :, 0] = 1
+        replay = Replay([s])
+        base = list(replay.grow(0.7, 0))
+        trial = list(replay.grow(0.7, 0, fork=(1, 1, 0.6)))
+        self.assertEqual(base[0][2].item(), trial[0][2].item())
+        self.assertEqual(base[1][1].item(), 1)
+        self.assertEqual(trial[1][1].item(), 0)
+        self.assertEqual(trial[1][2].item(), 2)
+        with self.assertRaises(ValueError):
+            list(replay.grow(0.7, 0, fork=(1, 2, 0.6)))
+
     def test_rejects_test_before_loading_tokens(self):
         with (
             patch.object(Path, "read_text", return_value='{"split":"test"}'),
