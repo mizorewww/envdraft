@@ -20,7 +20,7 @@ def load(path, device):
         return {k: torch.from_numpy(f[k]).to(device) for k in f.files}
 
 
-def add_grid(data, expected):
+def add_grid(data, expected, *, depth=7):
     if __package__:
         from .trajectories import fingerprint, grid
     else:
@@ -30,7 +30,8 @@ def add_grid(data, expected):
         *(
             data[k].cpu().numpy()
             for k in ("train", "total", "end", "prev", "y", "valid")
-        )
+        ),
+        depth=depth,
     )
     if fingerprint(plan) != expected:
         raise ValueError("grid does not match audited capture boundaries")
@@ -41,14 +42,16 @@ def add_grid(data, expected):
     # Allocate new rows so validation still indexes the original arrays.
     x = data["x"][owner]
     x[:, 0] = data["x"][src, 0]
-    y = p[:, 4:].clamp_min(0)
+    y = p[:, 4:11].clamp_min(0)
+    if depth == 15:
+        data["long_gold"] = F.pad(p[:, 4:], (0, 0, first, 0), value=-1)
     extra = {
         "x": x,
         "total": data["total"][owner] + advance,
         "end": data["end"][owner] + advance,
         "prev": torch.cat([data["prev"][src, :1], y[:, :-1]], dim=1),
         "y": y,
-        "valid": p[:, 4:] >= 0,
+        "valid": p[:, 4:11] >= 0,
         "lookup": data["lookup"][owner] & (advance == 0),
     }
     for key in ("idx", "pool", "path", "ref"):
@@ -112,7 +115,9 @@ def rms(t, w):
 def conv(x, d, base, stage, residual=None):
     x = x.float()
     taps = (
-        d.reshape(len(x), 8, 2, 2, 128)[:, :, stage].float().repeat_interleave(16, -1)
+        d.reshape(len(x), x.shape[1], 2, 2, 128)[:, :, stage]
+        .float()
+        .repeat_interleave(16, -1)
         + base[stage].float()
     )
     y = x * taps[:, :, 0] + F.pad(x[:, :-1], (0, 0, 1, 0)) * taps[:, :, 1]
@@ -124,15 +129,18 @@ def conv(x, d, base, stage, residual=None):
 def forward(inputs, w):
     x, kv, pos = inputs
     b = len(x)
-    r = torch.arange(8, device=x.device)[:, None]
-    j = torch.arange(-2047, 8, device=x.device)
+    width = x.shape[1]
+    if width not in (8, 16) or pos.shape != (b, width):
+        raise ValueError("invalid draft positions")
+    r = torch.arange(width, device=x.device)[:, None]
+    j = torch.arange(-2047, width, device=x.device)
     mask = ((j <= r) & (j > r - 2048))[None, None] & (j >= -pos[:, None, None, :1])
     freq = torch.exp(-math.log(1e7) * torch.arange(64, dtype=FP, device=x.device) / 64)
     angle = pos[:, None, :, None].float() * freq
     c, s = torch.cos(angle), torch.sin(angle)
     for i in range(5):
 
-        def get(k):
+        def get(k, i=i):
             return w[f"layers.{i}." + k]
 
         def linear(t, k):
@@ -140,7 +148,7 @@ def forward(inputs, w):
 
         def rope(t, heads, key):
             a = rms(
-                t.reshape(b, 8, heads, 128).transpose(1, 2),
+                t.reshape(b, width, heads, 128).transpose(1, 2),
                 get("self_attn." + key + "_norm.weight"),
             )
             left, right = a.float().chunk(2, -1)
@@ -154,11 +162,11 @@ def forward(inputs, w):
         z = conv(z, dynamic, base, 0)
         q = rope(linear(z, "self_attn.q_proj"), 16, "q")
         k = rope(linear(z, "self_attn.k_proj"), 2, "k")
-        v = linear(z, "self_attn.v_proj").reshape(b, 8, 2, 128).transpose(1, 2)
+        v = linear(z, "self_attn.v_proj").reshape(b, width, 2, 128).transpose(1, 2)
         k = torch.cat([kv[:, :, i, 0].transpose(1, 2), k], 2)
         v = torch.cat([kv[:, :, i, 1].transpose(1, 2), v], 2)
         a = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, enable_gqa=True)
-        a = a.transpose(1, 2).reshape(b, 8, 2048)
+        a = a.transpose(1, 2).reshape(b, width, 2048)
         x = conv(linear(a, "self_attn.o_proj"), dynamic, base, 1, x)
         z = rms(x, get("post_attention_layernorm.weight"))
         dynamic = linear(z, "mlp_conv.kernel_projection")
@@ -267,6 +275,43 @@ def loss(stats):
     )
 
 
+def extend(inputs):
+    x, kv, pos = inputs
+    return (
+        torch.cat([x, x[:, -1:].expand_as(x)], dim=1),
+        kv,
+        pos[:, :1] + torch.arange(16, device=x.device),
+    )
+
+
+def tail_loss(z, w, gold):
+    """Teacher forcing applies only to edges. No gold enters the draft layers."""
+    ok = gold[:, 7:] >= 0
+    y = gold[:, 7:].clamp_min(0)
+    prev = gold[:, 6:-1].clamp_min(0)
+    logits = F.linear(z, w["head"]).float()
+    full = F.cross_entropy(logits.flatten(0, 1), y.flatten(), reduction="none").view_as(
+        y
+    )
+    with torch.no_grad():
+        # Stable exclusion by ID, even when there is a tie at the cutoff.
+        raw, ids = logits.topk(17, dim=-1)
+        ranks = raw.masked_fill(ids == y[..., None], -torch.inf).argsort(
+            -1, descending=True
+        )
+        rivals = ids.gather(-1, ranks[..., :16])
+        pool = torch.cat([y[..., None], rivals], dim=-1)
+    scores = logits.gather(-1, pool)
+    query = F.linear(z, w["proj"]).bfloat16().float() * w["pred"][prev].float()
+    edges = scores + (query[:, :, None] * w["succ"][pool].float()).sum(-1)
+    cond = torch.logsumexp(edges, -1) - edges[..., 0]
+    gap = 0.5 * F.softplus(2 * (scores[..., -1] - scores[..., 0] + 0.5))
+    weight = ok * torch.exp(-0.13 * torch.arange(8, device=z.device))
+    return (
+        (0.45 * full + 0.45 * cond + 0.1 * gap) * weight
+    ).sum() / weight.sum().clamp_min(1e-6)
+
+
 def write_best(dest, params, cfg, metrics):
     tmp = dest.with_suffix(".tmp.npz")
     np.savez(
@@ -341,10 +386,16 @@ def train(a):
     for k in ["total", "end", "y", "prev", "idx", "pool"]:
         data[k] = data[k].long()
     tr, dv = [data[k].cpu().numpy() for k in ["train", "dev"]]
+    if a.long:
+        if not a.grid or not a.margin or a.cycles:
+            raise ValueError(
+                "long requires an audited grid and margin without cycle weights"
+            )
+        cfg["long"] = True
     if a.grid:
         if not a.adaptive:
             raise ValueError("grid requires live shortlist refresh")
-        tr, links = add_grid(data, a.grid)
+        tr, links = add_grid(data, a.grid, depth=15 if a.long else 7)
         cfg.update(grid=a.grid, training=len(tr), segments=int((~links).sum()))
     if a.smoke:
         tr, dv = tr[: a.batch], dv[: a.batch]
@@ -431,15 +482,20 @@ def train(a):
                 ref = torch.where(data["synthetic"][rows, None, None], h0, ref)
         opt.zero_grad(set_to_none=True)
         w = parametrized(raw, params)
-        h = ref.float() + (forward(inputs, w).float() - h0.float())
+        raw_hidden = forward(extend(inputs) if a.long else inputs, w)
+        h = ref.float() + (raw_hidden[:, :8].float() - h0.float())
         z = rms(h[:, 1:], w["norm.weight"]).half()
         # Keep development scoring on the original shared v5 pool.
         weights = None if priority is None else priority[rows - tr[0]]
         val = loss(
             score(z, w, labels, adaptive=a.adaptive, margin=a.margin, priority=weights)
         )
+        if a.long:
+            tail = rms(raw_hidden[:, 8:], w["norm.weight"]).half()
+            val = val + 0.6 * tail_loss(tail, w, data["long_gold"][rows])
+            del tail
         val.backward()
-        del w, h, z
+        del w, h, z, raw_hidden
         norm = torch.nn.utils.clip_grad_norm_(
             model.parameters(), 1.0, error_if_nonfinite=True
         )
@@ -491,6 +547,9 @@ if __name__ == "__main__":
     p.add_argument("--pause-at", type=int)
     p.add_argument("--initial", type=Path)
     p.add_argument("--grid", help="digest from the offline trajectory audit")
+    p.add_argument(
+        "--long", action="store_true", help="also supervise masked positions 8 to 15"
+    )
     p.add_argument(
         "--cycles",
         action="store_true",

@@ -21,6 +21,48 @@ def tiny():
 
 
 class GridCases(unittest.TestCase):
+    def test_long_keeps_short_labels_and_boundaries(self):
+        short = grid(**tiny())
+        long = grid(**tiny(), depth=15)
+        np.testing.assert_array_equal(short, long[:, :11])
+        np.testing.assert_array_equal(long[0, 4:], [*range(2, 16), -1])
+        np.testing.assert_array_equal(long[2, 4:], [*range(6, 16), *([-1] * 5)])
+        np.testing.assert_array_equal(long[3, 11:], [-1] * 8)
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "optional CUDA trainer")
+    def test_long_valid_only(self):
+        import torch
+
+        from tuning.cuda_fit import conv, extend, tail_loss
+
+        rng = torch.Generator().manual_seed(431)
+        z = torch.randn(2, 8, 24, generator=rng, requires_grad=True)
+        w = {
+            name: torch.randn(*size, generator=rng)
+            for name, size in (
+                ("head", (32, 24)),
+                ("proj", (4, 24)),
+                ("pred", (32, 4)),
+                ("succ", (32, 4)),
+            )
+        }
+        gold = torch.full((2, 15), -1)
+        gold[0, :10] = torch.arange(10)
+        loss = tail_loss(z, w, gold)
+        loss.backward()
+        self.assertTrue(torch.isfinite(loss))
+        self.assertTrue(z.grad[0, :3].abs().sum().item() > 0)
+        self.assertEqual(z.grad[1].abs().sum().item(), 0)
+        self.assertEqual(z.grad[0, 3:].abs().sum().item(), 0)
+        x = torch.randn(2, 8, 2048, generator=rng)
+        d = torch.randn(2, 16, 512, generator=rng)
+        base = torch.randn(2, 2, 2048, generator=rng)
+        full, _, pos = extend((x, None, torch.arange(8)[None] + 9))
+        self.assertEqual(pos[0, -1].item(), 24)
+        torch.testing.assert_close(
+            conv(full, d, base, 0)[:, :8], conv(x, d[:, :8], base, 0)
+        )
+
     def test_only_known_embeddings(self):
         plan = grid(**tiny())
         self.assertEqual(plan[:, 2].tolist(), [0, 3, 1, 2, 3, 1, 2, 4])

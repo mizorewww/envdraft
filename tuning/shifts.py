@@ -28,11 +28,11 @@ def interiors(offsets, totals, ends, retained, segments):
             yield i, shift
 
 
-def shifted_labels(ids, anchor):
+def shifted_labels(ids, anchor, depth=7):
     if not 0 <= anchor < len(ids) or ids[anchor] in EOS:
         raise ValueError("invalid anchor")
-    result = np.full(7, -1, np.int32)
-    for j, token in enumerate(ids[anchor + 1 : anchor + 8]):
+    result = np.full(depth, -1, np.int32)
+    for j, token in enumerate(ids[anchor + 1 : anchor + 1 + depth]):
         if token in EOS:
             break
         result[j] = token

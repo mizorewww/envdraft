@@ -9,7 +9,7 @@ import hashlib
 import numpy as np
 
 
-def grid(train, total, end, prev, y, valid):
+def grid(train, total, end, prev, y, valid, *, depth=7):
     # Reuse observed embeddings by token ID within the *training* split only.
     train = np.asarray(train, dtype=np.int64)
     if not len(train) or np.any(np.diff(train) <= 0):
@@ -44,6 +44,30 @@ def grid(train, total, end, prev, y, valid):
                 continue
             plan.append([i, shift, source, int(contiguous), *path[shift : shift + 7]])
             contiguous = True
+    if depth == 7:
+        return np.asarray(plan, dtype="<i8")
+    if depth != 15:
+        raise ValueError("expected seven or fifteen draft positions")
+    # Merge adjacent recorded anchors backwards, including the labels of
+    # words without a usable embedding. Never bridge a missing record.
+    future = {}
+    for z in range(len(train) - 1, -1, -1):
+        i = train[z]
+        seq = np.where(valid[i], y[i], -1)
+        if z + 1 < len(train):
+            j = train[z + 1]
+            d = int(end[j]) - int(end[i])
+            if j == i + 1 and 1 <= d <= 8 and int(total[j]) - int(total[i]) == d:
+                seq = np.r_[y[i, : d - 1], tokens[j], future[j]]
+        future[i] = np.pad(seq, (0, max(0, depth + 7 - len(seq))), constant_values=-1)[
+            : depth + 7
+        ]
+    for row in plan:
+        i, shift = row[:2]
+        extended = future[i][shift : shift + depth]
+        if not np.array_equal(extended[:7], row[4:]):
+            raise ValueError("inconsistent short prefix")
+        row[4:] = extended
     return np.asarray(plan, dtype="<i8")
 
 
@@ -51,7 +75,7 @@ def fingerprint(plan):
     return hashlib.sha256(plan.astype("<i8", copy=False).tobytes()).hexdigest()
 
 
-def audit(packed, source, extra):
+def audit(packed, source, extra, depth=7):
     # Only run locally. Verify *all* unlabelled boundaries from the original
     # capture files, not by guessing request identity from the packed arrays.
     from tuning.contexts import frames, sources
@@ -61,7 +85,7 @@ def audit(packed, source, extra):
         tr, total, end, prev, y, valid = (
             arrays[k] for k in ("train", "total", "end", "prev", "y", "valid")
         )
-        plan = grid(tr, total, end, prev, y, valid)
+        plan = grid(tr, total, end, prev, y, valid, depth=depth)
         x = arrays["x"]
     observed = []
     count = 0
@@ -82,6 +106,7 @@ def audit(packed, source, extra):
     if len(observed) != len(x):
         raise ValueError("missing capture")
     last = None
+    unavailable = 0
     for i, shift, src, linked, *gold in plan:
         split, case, offset, tokens = observed[i]
         offset += shift
@@ -91,14 +116,24 @@ def audit(packed, source, extra):
             raise ValueError("crossed response")
         if linked and last != (case, offset - 1):
             raise ValueError("noncontiguous grid")
-        if tokens[offset] != prev[src, 0] or not np.array_equal(
-            shifted_labels(tokens, offset), gold
+        expected = shifted_labels(tokens, offset, depth)
+        # A response may end with a lookup-only block. Its later labels
+        # are visible in the local trace but absent from the packed grid.
+        n = int((np.asarray(gold) >= 0).sum())
+        if (
+            tokens[offset] != prev[src, 0]
+            or n < min(7, int((expected >= 0).sum()))
+            or not np.array_equal(expected[:n], gold[:n])
+            or any(token != -1 for token in gold[n:])
         ):
             raise ValueError(f"wrong training labels: {i}, shift {shift}")
+        unavailable += int((expected[n:] >= 0).sum())
         last = (case, offset)
     print(
         "grid", len(plan), "segments", int((plan[:, 3] == 0).sum()), fingerprint(plan)
     )
+    print("labels", (plan[:, 4:] >= 0).sum(0).tolist())
+    print("unavailable tail labels", unavailable)
 
 
 def cycle_values(survival, linked, *, stationary=False):
@@ -168,5 +203,6 @@ if __name__ == "__main__":
     p.add_argument("packed", type=Path)
     p.add_argument("source", type=Path)
     p.add_argument("--extra", type=Path)
+    p.add_argument("--depth", type=int, default=7, choices=[7, 15])
     a = p.parse_args()
-    audit(a.packed, a.source, a.extra)
+    audit(a.packed, a.source, a.extra, a.depth)
