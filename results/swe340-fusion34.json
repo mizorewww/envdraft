@@ -1,0 +1,130 @@
+{
+  "audit": {
+    "replies": 280,
+    "rows": 51293,
+    "top16_entries": 820688,
+    "argmax_within_16": 51282,
+    "wide_margin_flips": 0,
+    "mean_abs": 0.0026654833927750587,
+    "p99_abs": 0.009547233581542969,
+    "worst_abs": 0.021490097045898438
+  },
+  "fusion": {
+    "config": {
+      "draft": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+      "corpus": "5c7975f87b3fa101a4cf726c93842a52e25b53b4e7f3abd7c6df21815d285cb4",
+      "blind": false,
+      "smoke": false,
+      "batch": 24,
+      "lr": 0.0002,
+      "seed": 318,
+      "train": 37411,
+      "dev": 136,
+      "held": 1222,
+      "parameters": 1310976
+    },
+    "history": [
+      {
+        "step": 0,
+        "kept": 659
+      },
+      {
+        "step": 779,
+        "kept": 654
+      },
+      {
+        "step": 1559,
+        "kept": 655
+      }
+    ],
+    "best": {
+      "step": 1559,
+      "kept": 655
+    },
+    "baseline": 5026,
+    "normal": {
+      "kept": 5064,
+      "gain": 81,
+      "loss": 43
+    },
+    "hidden_removed": {
+      "kept": 5049,
+      "gain": 66,
+      "loss": 43
+    }
+  },
+  "blind": {
+    "config": {
+      "draft": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+      "corpus": "5c7975f87b3fa101a4cf726c93842a52e25b53b4e7f3abd7c6df21815d285cb4",
+      "blind": true,
+      "smoke": false,
+      "batch": 24,
+      "lr": 0.0002,
+      "seed": 318,
+      "train": 37411,
+      "dev": 136,
+      "held": 1222,
+      "parameters": 1310976
+    },
+    "history": [
+      {
+        "step": 0,
+        "kept": 659
+      },
+      {
+        "step": 779,
+        "kept": 652
+      },
+      {
+        "step": 1559,
+        "kept": 655
+      }
+    ],
+    "best": {
+      "step": 1559,
+      "kept": 655
+    },
+    "baseline": 5026,
+    "normal": {
+      "kept": 5057,
+      "gain": 73,
+      "loss": 42
+    }
+  },
+  "walk": {
+    "n": 26,
+    "covered": 10548,
+    "omitted": 109,
+    "total": {
+      "parent": {
+        "cycles": 2154,
+        "spine": 2301,
+        "best16": 1628,
+        "dense": 57308,
+        "fixed": 10548
+      },
+      "fusion": {
+        "cycles": 2149,
+        "spine": 2279,
+        "best16": 1626,
+        "dense": 57571,
+        "fixed": 10610
+      },
+      "blind": {
+        "cycles": 2153,
+        "spine": 2286,
+        "best16": 1628,
+        "dense": 57515,
+        "fixed": 10598
+      },
+      "ablated": {
+        "cycles": 2158,
+        "spine": 2283,
+        "best16": 1632,
+        "dense": 57412,
+        "fixed": 10576
+      }
+    }
+  }
+}
