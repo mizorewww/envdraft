@@ -1,0 +1,39 @@
+{
+  "min_lexemes": 6,
+  "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+  "omitted": 109,
+  "counts": {
+    "anchors": 10548,
+    "sites": 5835,
+    "boundary_ok": 5695,
+    "changed": 3149,
+    "extra_reach": 615,
+    "beats_raw": 278,
+    "loses_raw": 149,
+    "beats_both": 148,
+    "beats_all": 98,
+    "beats_all_by_3": 65
+  },
+  "oracle": {
+    "neural": {
+      "ms": 41787.6,
+      "estimated_tps": 252.419
+    },
+    "literal": {
+      "ms": 37705.84,
+      "estimated_tps": 279.744
+    },
+    "same_source": {
+      "ms": 37484.4,
+      "estimated_tps": 281.397
+    },
+    "inverse": {
+      "ms": 37481.72,
+      "estimated_tps": 281.417
+    },
+    "renamed": {
+      "ms": 37426.52,
+      "estimated_tps": 281.832
+    }
+  }
+}
