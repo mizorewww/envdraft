@@ -210,10 +210,19 @@ class LiveSweepTests(unittest.TestCase):
         self.assertEqual(
             experiment_options("toolwide", [], chain32=24), {"ENVDRAFT_CHAIN32": "24"}
         )
+        self.assertEqual(
+            experiment_options("toolwide", ["bridge32", "confirmed"], chain32=64),
+            {
+                "ENVDRAFT_CHAIN32": "64",
+                "ENVDRAFT_BRIDGE32": "1",
+                "ENVDRAFT_CONFIRMED": "1",
+            },
+        )
         for mode, kernels, threshold in (
             ("toolwide", ["confirmed"], None),
             ("toolwide", ["direct32"], None),
             ("toolwide", ["wide-gate"], None),
+            ("toolwide", ["bridge32"], None),
             ("toolwide", ["archive32"], 24),
             ("toolwide", ["ahead32", "history"], 24),
             ("neural", [], 24),

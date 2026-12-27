@@ -179,6 +179,7 @@ def reaches_floor(scores, minimum):
 
 KERNELS = (
     "wide-gate",
+    "bridge32",
     "archive32",
     "ahead32",
     "confirmed",
@@ -243,8 +244,13 @@ def experiment_options(
     names = set(kernels)
     if names.difference(KERNELS):
         raise ValueError("unknown kernel")
-    if names.intersection({"confirmed", "direct32", "wide-gate"}) and chain32 is None:
-        raise ValueError("confirmed, wide-gate and direct32 require --chain32")
+    if (
+        names.intersection({"confirmed", "direct32", "wide-gate", "bridge32"})
+        and chain32 is None
+    ):
+        raise ValueError(
+            "confirmed, wide-gate, bridge32 and direct32 require --chain32"
+        )
     if "archive32" in names and (chain32 is None or "history" not in names):
         raise ValueError("archive32 needs history and --chain32")
     if "ahead32" in names and "archive32" not in names:
@@ -433,9 +439,10 @@ def main():
         "--minimum", type=float, help="require this many decode tok/s in all three runs"
     )
     args = parser.parse_args()
-    if args.chain32 is not None and not (
-        Path(os.environ.get("SPLASH", ".")) / "build/chain32.json"
-    ).is_file():
+    if (
+        args.chain32 is not None
+        and not (Path(os.environ.get("SPLASH", ".")) / "build/chain32.json").is_file()
+    ):
         parser.error("--chain32 requires the separate scripts/chain32.py checkout")
     if args.minimum is not None and (
         not math.isfinite(args.minimum) or args.minimum <= 0

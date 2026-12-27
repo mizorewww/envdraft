@@ -196,6 +196,17 @@ def gdn_host(s):
 
 
 def runtime(s):
+    bridge = (Path(__file__).resolve().parents[1] / "native/Bridge.inc").read_text()
+    s = one(
+        s,
+        '#include "model/EnvDraft.hpp"',
+        '#include "model/EnvDraft.hpp"\n' + bridge,
+    )
+    s = one(
+        s,
+        "    uint32_t lookupLength = 0;",
+        "    envdraft::Bridge bridge;\n    uint32_t lookupLength = 0;",
+    )
     # A skipped tail may discard the packed view. It still must retire the
     # accepted prefix so the next step can reuse the committed archive.
     s = one(
@@ -254,16 +265,23 @@ def runtime(s):
       return arg ? unsigned(std::strtoul(arg, nullptr, 10)) : 0u;
     }();
     static const bool confirmed = std::getenv("ENVDRAFT_CONFIRMED") != nullptr;
-    if (threshold && length >= threshold && depth == 31 && chain.size() == 15 &&
-        (!confirmed || (entry.router.fullCopies && entry.router.lastKept >= 16)) &&
+    static const bool bridge = std::getenv("ENVDRAFT_BRIDGE32") != nullptr;
+    if (threshold && (length >= threshold || bridge) && depth == 31 && chain.size() == 15 &&
+        (bridge || !confirmed || (entry.router.fullCopies && entry.router.lastKept >= 16)) &&
         entry.router.mode == envdraft::Router::ToolWide && !entry.router.rows &&
         entry.router.canExpand(samples, false) && !forcedStep && !verifyBudget &&
         mostStepRows >= 32 && entry.maxNewTokens - entry.generatedTokens >= 32 &&
         entry.tokens.size() + 32 <= geometry.target.contextTokens()) {
-      const auto offer = entry.router.selected ? entry.router.follow : index.proposals(31);
-      if (offer.size() >= 31 && std::equal(chain.begin(), chain.end(), offer.begin()) &&
+      const auto offer = entry.router.selected ? entry.router.follow : index.proposals(bridge ? 47 : 31);
+      const bool aligned = offer.size() >= 31 && std::equal(chain.begin(), chain.end(), offer.begin());
+      const bool continued = bridge && length >= 32 && entry.bridge.agrees(entry.generatedTokens,
+          entry.router.lastKept, entry.router.fullCopies, *entry.pendingToken, chain);
+      const bool baseline = length >= threshold &&
+          (!confirmed || (entry.router.fullCopies && entry.router.lastKept >= 16));
+      if ((baseline || continued) && aligned &&
           std::ranges::none_of(offer.first(31), [&](uint32_t t) { return isStopToken(geometry, t); }))
         chain = offer.first(31);
+      if (bridge && aligned) entry.bridge.save(entry.generatedTokens, uint32_t(chain.size()), offer);
     }""",
     )
     s = one(
