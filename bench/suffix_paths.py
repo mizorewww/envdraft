@@ -55,7 +55,7 @@ def mix(row, prob, events):
     return scores
 
 
-def grow(pool, prob, unary, memory, protect=False):
+def grow(pool, prob, unary, memory, protect=False, *, calibrate=None):
     frontier = []
     path = ()
     mass = 1.0
@@ -75,9 +75,15 @@ def grow(pool, prob, unary, memory, protect=False):
             found = None
         scores = mix(row, base, found)
         rest = 1.0
-        for key, p in sorted(scores.items(), key=lambda pair: -pair[1])[:4]:
+        previous = 1.0
+        for rank, (key, p) in enumerate(
+            sorted(scores.items(), key=lambda pair: -pair[1])[:4]
+        ):
             q = min(1.0 - 1.0e-6, max(1.0e-6, p))
             est = 1.0 / (1.0 + math.exp(-0.7 * math.log(q / (1.0 - q)) - BIAS[d]))
+            if calibrate is not None:
+                est = min(previous, calibrate(d, rank, q, est))
+                previous = est
             if key not in EOS:
                 heapq.heappush(frontier, (-mass * min(rest, est), count, (*path, key)))
             rest = max(0.0, rest - est)
