@@ -184,6 +184,7 @@ KERNELS = (
     "tiers16",
     "route-scores",
     "gdn-pair",
+    "gdn16",
     "direct16",
     "gate",
     "compact",
@@ -235,6 +236,8 @@ def experiment_options(
     names = set(kernels)
     if names.difference(KERNELS):
         raise ValueError("unknown kernel")
+    if {"gdn16", "gdn-pair"} <= names:
+        raise ValueError("paired GDN state transfers require eight SIMD groups")
     if "history" in names and (
         mode != "toolwide"
         or ancestors is not None

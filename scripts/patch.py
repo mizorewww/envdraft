@@ -2156,3 +2156,18 @@ constant bool kEnvGdnPair = is_function_constant_defined(kEnvGdnPath) && kEnvGdn
         ),
     ],
 )
+
+file_patch(
+    "runtime/ops/ExecutionPlans.cpp",
+    [
+        ("#include <array>", "#include <array>\n#include <cstdlib>"),
+        (
+            "  return GDN::decodeSimdgroups(shape, lanes, calibration().cores, calibration().gdn.ownCoreSimdgroups);",
+            """  static const auto wide = std::getenv("ENVDRAFT_GDN16");
+  if (wide && wide[0] == '1' && !wide[1] && lanes == 1 && calibration().cores == 40 &&
+      shape.valueHeads == 32 && shape.headDimension == 128)
+    return 16;
+  return GDN::decodeSimdgroups(shape, lanes, calibration().cores, calibration().gdn.ownCoreSimdgroups);""",
+        ),
+    ],
+)
