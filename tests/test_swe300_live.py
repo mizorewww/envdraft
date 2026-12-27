@@ -70,6 +70,12 @@ class LiveSweepTests(unittest.TestCase):
         from bench.swe300_live import experiment_options
 
         self.assertEqual(experiment_options("toolwide", []), {})
+        self.assertEqual(
+            experiment_options("toolwide", ["register-input", "low"]),
+            {"ENVDRAFT_REGISTER_INPUT": "1", "ENVDRAFT_LOW": "1"},
+        )
+        with self.assertRaises(ValueError):
+            experiment_options("toolwide", ["stage-input", "low"])
         for count in (1, 383, 503):
             flags = experiment_options("toolwide", ["history"], history_blocks=count)
             self.assertEqual(flags["ENVDRAFT_HISTORY_BLOCKS"], str(count))

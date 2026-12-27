@@ -107,7 +107,8 @@ int main(int argc, char **argv) {
         if ((pack && (lanes != 1 || fixed == 1)) || (kind == 5 && variant == 4))
           continue;
         const bool fused = kind == 4 || kind == 5;
-        if ((variant == 6 || variant == 7 || variant >= 10) && (pack || fused))
+          if ((variant == 6 || variant == 7 || variant >= 10) &&
+              (fused || (pack && variant != 13)))
           continue;
         const bool mixed = kind == 5;
         const uint32_t first = mixed ? quant_affine_format_of(4, 32) : fmt;

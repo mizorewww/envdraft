@@ -290,8 +290,10 @@ def experiment_options(
         raise ValueError("width feedback requires toolwide")
     layouts = {"span", "shuffle", "grid16", "grid32", "pack", "local-sum"}
     inputs = names.intersection({"stage-input", "register-input"})
-    if len(inputs) > 1 or (
-        inputs and names.intersection(layouts | {"narrow-sum", "hyper", "low", "mix"})
+    if (
+        len(inputs) > 1
+        or (inputs and names.intersection(layouts | {"narrow-sum", "hyper", "mix"}))
+        or {"stage-input", "low"} <= names
     ):
         raise ValueError("inline input staging needs the original unprepared input")
     if len(names.intersection(layouts)) > 1:

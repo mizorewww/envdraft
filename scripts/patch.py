@@ -698,6 +698,7 @@ def file_patch(rel, changes):
             "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "1421597a792028150de51d8c3732038ca0a11eaa9bbb1f75c96666081d9ed09e",
             "943ca0b90d9228aca34c31dff2aac3f3ad6092ee660cda237ba389b35e6320a7",
             "3875b335b9504fcc4cb93a04981f30fc17b87cdad01c1adfb181df030ef3d261",
             "92ae1648624c82c365f31ea22a165bb77703e98691bb19e68062e88421bf9dba",
@@ -1112,7 +1113,8 @@ file_patch(
   const auto stage = lanes == 2 ? stage16 : stageFlag;
   const bool regInput = reg && reg[0] == '1' && !reg[1];
   const bool stageInput = (regInput || (stage && stage[0] == '1' && !stage[1])) &&
-      envdraft::expert.turbo && (w.rows == 8 || w.rows == 16) && w.rows == 8 * lanes && !b.lowTable && !gate &&
+      envdraft::expert.turbo && (w.rows == 8 || w.rows == 16) && w.rows == 8 * lanes && !gate &&
+      (!b.lowTable || (regInput && lanes == 1)) &&
       k == 8192 && n == 256 && config.splits == 16 && segments.size() == 1 &&
       segments[0].outputSize == n && segments[0].formatId == quant_affine_format_of(4, 64) &&
       (b.prepared.layout != LinearInput::Table16 || !b.prepared.source.sameView(b.input));
