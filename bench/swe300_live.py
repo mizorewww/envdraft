@@ -152,6 +152,7 @@ KERNELS = (
     "direct16",
     "gate",
     "compact",
+    "align",
     "span",
     "shuffle",
     "grid32",
@@ -193,6 +194,8 @@ def experiment_options(mode, kernels, reach=None, grow=False):
         raise ValueError("gate, column and compact require chained passes")
     if "compact" in names and names.intersection({"reuse16", "tile16"}):
         raise ValueError("compact requires the eight-row expert tile")
+    if "align" in names and (mode != "toolwide" or "long" in names):
+        raise ValueError("shifted matches use the standard toolwide draft")
     if len(names.intersection({"span", "shuffle", "grid16", "grid32", "pack"})) > 1:
         raise ValueError("choose one 8-row coefficient layout")
     if "long-route" in names and ("long" not in names or mode != "toolwide"):

@@ -408,6 +408,9 @@ if p.read_text() not in (before, t) and hashlib.sha256(
 if p.read_text() != t:
     p.write_text(t)
 for name in (
+    "Align.hpp",
+    "AlignPolicy.hpp",
+    "Align.inc",
     "Budget.hpp",
     "Budget.inc",
     "Long.inc",

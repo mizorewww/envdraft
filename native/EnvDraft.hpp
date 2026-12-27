@@ -2,6 +2,7 @@
 // An isolated, serial benchmark adapter. Inputs are already-tokenized
 // proposals, never paths or executable commands from an agent. Target
 // verification stays intact.
+#include "AlignPolicy.hpp"
 #include "Budget.hpp"
 #include "Expert.hpp"
 #include "Fusion.hpp"
@@ -345,6 +346,25 @@ public:
               uint32_t &length) {
     const auto pos = mode == Segments ? segmentPosition(hist, generated) : generated;
     propose(hist, pos, cap, chain, length);
+    static const bool align = [] {
+      const auto *s = std::getenv("ENVDRAFT_ALIGN");
+      return s && s[0] == '1' && !s[1];
+    }();
+    if (align && mode == ToolWide && !wide && !selected && !budget.path && cap == 15) {
+      const auto choice = alignSelect(alignOffers(hist, generated, chain));
+      if (choice.start) {
+        // Runtime copies the 15 tokens before the lookup index grows.
+        // Do not retain a reference to its mutable storage in follow.
+        follow = {};
+        chain = hist.subspan(choice.start, 15);
+        length = std::max(3u, choice.length);
+        wide = choice.wide;
+        selected = 1; // slot 1 carries request state and has no tournament source
+        ++counts[selected];
+        ++switched;
+        return;
+      }
+    }
     if (mode == ToolWide && chain.empty() && cap == 15 && !budget.path &&
         hist.size() > generated && longRoute())
       wide = longWide(longFeatures(hist.last(size_t(generated) + 1), lastKept,
