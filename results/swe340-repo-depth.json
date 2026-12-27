@@ -1,0 +1,190 @@
+{
+  "train": {
+    "requests": 22,
+    "positions": 6753,
+    "linear": {
+      "ms": [
+        30,
+        39,
+        47
+      ],
+      "plans": [
+        {
+          "net": 508.8,
+          "calls16": 111,
+          "kept16": 1641
+        },
+        {
+          "net": 627.88,
+          "calls24": 42,
+          "kept24": 961,
+          "calls16": 56,
+          "kept16": 795
+        },
+        {
+          "net": 709.36,
+          "calls32": 28,
+          "kept32": 862,
+          "calls16": 35,
+          "kept16": 459,
+          "calls24": 20,
+          "kept24": 458
+        }
+      ]
+    },
+    "optimistic": {
+      "ms": [
+        30,
+        34,
+        38
+      ],
+      "plans": [
+        {
+          "net": 508.8,
+          "calls16": 111,
+          "kept16": 1641
+        },
+        {
+          "net": 708.08,
+          "calls24": 52,
+          "kept24": 1184,
+          "calls16": 39,
+          "kept16": 523
+        },
+        {
+          "net": 834.96,
+          "calls32": 34,
+          "kept32": 1042,
+          "calls24": 16,
+          "kept24": 350,
+          "calls16": 29,
+          "kept16": 363
+        }
+      ]
+    },
+    "plateau": {
+      "ms": [
+        30,
+        30,
+        30
+      ],
+      "plans": [
+        {
+          "net": 508.8,
+          "calls16": 111,
+          "kept16": 1641
+        },
+        {
+          "net": 783.8,
+          "calls24": 57,
+          "kept24": 1269,
+          "calls16": 34,
+          "kept16": 443
+        },
+        {
+          "net": 954.2,
+          "calls32": 37,
+          "kept32": 1117,
+          "calls24": 15,
+          "kept24": 312,
+          "calls16": 27,
+          "kept16": 331
+        }
+      ]
+    }
+  },
+  "dev": {
+    "requests": 5,
+    "positions": 775,
+    "linear": {
+      "ms": [
+        30,
+        39,
+        47
+      ],
+      "plans": [
+        {
+          "net": 43.8,
+          "calls16": 11,
+          "kept16": 156
+        },
+        {
+          "net": 50.96,
+          "calls16": 5,
+          "kept16": 66,
+          "calls24": 4,
+          "kept24": 89
+        },
+        {
+          "net": 54.58,
+          "calls16": 6,
+          "kept16": 82,
+          "calls32": 2,
+          "kept32": 58,
+          "calls24": 1,
+          "kept24": 21
+        }
+      ]
+    },
+    "optimistic": {
+      "ms": [
+        30,
+        34,
+        38
+      ],
+      "plans": [
+        {
+          "net": 43.8,
+          "calls16": 11,
+          "kept16": 156
+        },
+        {
+          "net": 59.4,
+          "calls16": 4,
+          "kept16": 50,
+          "calls24": 5,
+          "kept24": 108
+        },
+        {
+          "net": 64.04,
+          "calls16": 5,
+          "kept16": 66,
+          "calls32": 2,
+          "kept32": 58,
+          "calls24": 2,
+          "kept24": 40
+        }
+      ]
+    },
+    "plateau": {
+      "ms": [
+        30,
+        30,
+        30
+      ],
+      "plans": [
+        {
+          "net": 43.8,
+          "calls16": 11,
+          "kept16": 156
+        },
+        {
+          "net": 67.2,
+          "calls16": 3,
+          "kept16": 34,
+          "calls24": 6,
+          "kept24": 125
+        },
+        {
+          "net": 73.2,
+          "calls16": 4,
+          "kept16": 50,
+          "calls32": 2,
+          "kept32": 58,
+          "calls24": 3,
+          "kept24": 57
+        }
+      ]
+    }
+  }
+}

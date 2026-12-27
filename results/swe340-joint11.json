@@ -1,0 +1,119 @@
+{
+  "v11": {
+    "config": {
+      "rank": 64,
+      "seed": 318,
+      "lr": 2e-05,
+      "batch": 16,
+      "epochs": 2,
+      "training": 1176,
+      "dev": 174,
+      "parameters": 12229248,
+      "margin": true,
+      "refresh": true,
+      "train_dev_only": true
+    },
+    "best": {
+      "step": 74,
+      "n": 119,
+      "native": 464,
+      "kept": 528,
+      "different": 37
+    },
+    "history": [
+      {
+        "step": 0,
+        "n": 119,
+        "native": 464,
+        "kept": 520,
+        "different": 36
+      },
+      {
+        "step": 37,
+        "n": 119,
+        "native": 464,
+        "kept": 525,
+        "different": 36
+      },
+      {
+        "step": 74,
+        "n": 119,
+        "native": 464,
+        "kept": 528,
+        "different": 37
+      },
+      {
+        "step": 111,
+        "n": 119,
+        "native": 464,
+        "kept": 528,
+        "different": 41
+      },
+      {
+        "step": 148,
+        "n": 119,
+        "native": 464,
+        "kept": 526,
+        "different": 41
+      }
+    ]
+  },
+  "v11b": {
+    "config": {
+      "rank": 64,
+      "seed": 318,
+      "lr": 2e-05,
+      "batch": 16,
+      "epochs": 2,
+      "training": 1176,
+      "dev": 174,
+      "parameters": 12229248,
+      "margin": true,
+      "train_dev_only": true
+    },
+    "best": {
+      "step": 74,
+      "n": 119,
+      "native": 464,
+      "kept": 528,
+      "different": 37
+    },
+    "history": [
+      {
+        "step": 0,
+        "n": 119,
+        "native": 464,
+        "kept": 520,
+        "different": 36
+      },
+      {
+        "step": 37,
+        "n": 119,
+        "native": 464,
+        "kept": 523,
+        "different": 36
+      },
+      {
+        "step": 74,
+        "n": 119,
+        "native": 464,
+        "kept": 528,
+        "different": 37
+      },
+      {
+        "step": 111,
+        "n": 119,
+        "native": 464,
+        "kept": 525,
+        "different": 36
+      },
+      {
+        "step": 148,
+        "n": 119,
+        "native": 464,
+        "kept": 523,
+        "different": 40
+      }
+    ]
+  }
+}

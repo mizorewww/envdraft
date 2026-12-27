@@ -1,0 +1,72 @@
+{
+  "jobs": [
+    {
+      "tag": "module-cachedjoin",
+      "split": "train",
+      "timeout": true,
+      "passed": false
+    },
+    {
+      "tag": "module-changes",
+      "split": "train",
+      "seconds": 13.455,
+      "tools": 5,
+      "passed": true,
+      "requests": 6,
+      "tokens": 1781
+    },
+    {
+      "tag": "module-editlist",
+      "split": "train",
+      "seconds": 23.321,
+      "tools": 9,
+      "passed": false,
+      "requests": 10,
+      "tokens": 3324
+    },
+    {
+      "tag": "module-periods",
+      "split": "dev",
+      "timeout": true,
+      "passed": false
+    },
+    {
+      "tag": "module-required",
+      "split": "dev",
+      "seconds": 9.207,
+      "tools": 4,
+      "passed": true,
+      "requests": 5,
+      "tokens": 780
+    },
+    {
+      "tag": "module-rowcopy",
+      "split": "train",
+      "seconds": 13.308,
+      "tools": 6,
+      "passed": true,
+      "requests": 6,
+      "tokens": 1670
+    }
+  ],
+  "steps": {
+    "train": {
+      "requests": 22,
+      "output": 6775,
+      "valid": 8150,
+      "pool": 6815,
+      "path": 6108,
+      "states": 1176,
+      "copy": 475
+    },
+    "dev": {
+      "requests": 5,
+      "output": 780,
+      "valid": 1250,
+      "pool": 1044,
+      "path": 900,
+      "states": 182,
+      "copy": 57
+    }
+  }
+}
