@@ -40,7 +40,8 @@ int main(int argc, char **argv) {
     };
     constexpr uint32_t fmt = quant_affine_format_of(4, 64);
     uint32_t tests = 0;
-    for (uint32_t lanes : {1u, 2u})
+    struct Case { uint32_t lanes, variant; };
+    for (const auto [lanes, variant] : {Case{1, 1}, Case{2, 1}, Case{1, 2}})
     for (uint32_t kind = 0; kind <= 5; ++kind) {
       const bool fused = kind >= 4;
       const bool mixed = kind == 5;
@@ -60,7 +61,7 @@ int main(int argc, char **argv) {
         } else
           set(GGUF_CONSTANT_DECODE_EPILOGUE, kind);
         if (direct)
-          set(5, 1);
+          set(5, variant);
         auto name = [NSString stringWithFormat:@"gguf_decode_sg_%@_l%u",
                                                fused ? @"fused" : @"af4g64", lanes];
         auto fn = [lib newFunctionWithName:name

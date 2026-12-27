@@ -360,8 +360,12 @@ def file_patch(rel, changes):
         "runtime/ops/LinearGguf.cpp": "50a1971e5f27f7c49fba703fc037acb778371d9b41e9fd957b173ada2e498af5",
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": "4a2838c0434fd40ed30bac601d353ddf5cd4d5de2448d36711070aba248796b6",
     }
+    upgrade = {
+        "runtime/ops/LinearGguf.cpp": "38d9ec3bec2e57502e5b5183f09d3c8d55395da4533e9d3f455923fe44cef2be",
+        "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": "7f87ebd33d11ca9664bb0dcadae08d3f0abf2e58f4b681b313ca0dbc0514cad3",
+    }
     if (path.read_text() not in (original, modified)
-        and hashlib.sha256(path.read_bytes()).hexdigest() != previous.get(rel)):
+        and hashlib.sha256(path.read_bytes()).hexdigest() not in (previous.get(rel), upgrade.get(rel))):
         sys.exit("Refusing to overwrite " + rel)
     if path.read_text() != modified:
         path.write_text(modified)
@@ -499,8 +503,10 @@ file_patch(
     if (!envdraft::expert.turbo || (lanes != 1 && lanes != 2)) return;
     if (std::any_of(tensors.begin(), tensors.end(), [](const QuantizedSegment &s) {
           return s.formatId == quant_affine_format_of(4, 64);
-        }))
-      graph.specialize({{5, 1u}});
+        })) {
+      static const auto span = std::getenv("ENVDRAFT_SPAN");
+      graph.specialize({{5, lanes == 1 && span && span[0] == '1' && !span[1] ? 2u : 1u}});
+    }
   };""",
         ),
         (
@@ -521,6 +527,18 @@ file_patch(
             """namespace gguf_sg {
 constant uint kEnvDirect [[function_constant(5)]];
 constant bool kEnvRead = is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u;""",
+        ),
+        (
+            "  float2 acc[L][2];\n#pragma unroll",
+            "  float2 acc[L][2];\n"
+            "  if (is_function_constant_defined(kEnvDirect) && kEnvDirect == 2u && "
+            "L == 1 && is_same_v<F, FmtAF4G64>) {\n"
+            + (root / "native/DenseSpan.inc").read_text()
+            + "  } else {\n#pragma unroll",
+        ),
+        (
+            "  const uint column0 = p.out_offset + tg.x * GGUF_TILE_COLUMNS, stride = p.out_stride;",
+            "  }\n  const uint column0 = p.out_offset + tg.x * GGUF_TILE_COLUMNS, stride = p.out_stride;",
         ),
         (
             "    constexpr uint I = (NC * S::J + 31) / 32;",
