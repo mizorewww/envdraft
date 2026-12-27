@@ -137,7 +137,7 @@ int main(int argc, char **argv) {
     for (uint32_t r : {1, 2})
       if (check(argc, argv, k, r, 0xed04u)) return 1;
   for (uint32_t r = 3; r <= 8; ++r)
-    if (check(argc, argv, 2048, r, 0x40001u)) return 1;
+    if (check(argc, argv, 2048, r, 0x40001u) || check(argc, argv, 512, r)) return 1;
   return 0;
 #endif
   if (check(argc, argv, 2048, 8))

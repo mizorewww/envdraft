@@ -694,11 +694,103 @@ constant bool kEnvRead = kEnvPrefetch || kEnvStage""",
     )
 
 
+def lean_host(s):
+    # Keep the original shape whitelist for compact AF4G64. Here only the
+    # gate/up takes its register path. Down remains a cooperative staged MMA.
+    s = wide_gate(s)
+    begin = s.index("    const bool compact = small &&")
+    end = s.index("    graph.add(indexed ?", begin)
+    eligible = one(
+        s[begin:end],
+        "const bool compact = small && small[0] == '1' && !small[1] &&",
+        'const bool lean = std::getenv("ENVDRAFT_LEAN_STAGE") && !indexed && !compact &&',
+    )
+    eligible = one(
+        eligible,
+        "(group.rows == 8 || group.rows == 16)",
+        "group.rows == 8 && group.lanes == 1",
+    )
+    return one(
+        s,
+        "    graph.add(indexed ?",
+        eligible + '    graph.add(lean ? "moe_expert_gguf_m8_lean" : indexed ?',
+    )
+
+
+def lean_expert(s):
+    s = column_counts(s)
+    s = one(
+        s,
+        "bool Compact = false, class Store,",
+        "bool Compact = false, bool Lean = false, class Store,",
+    )
+    return one(
+        s,
+        "  threadgroup half *my = stage + simd_group * (Compact ? 256u : kStagedSimdgroupStage);",
+        """  static_assert(!Lean || (Rows == 8 && Chained && Projection == 2 && kCoherentInput<Input> &&
+                           GGUF_STAGED_STEP == 32 && GGUF_STAGED_COLUMNS == 32 && !Compact));
+  // 32x32 weights, followed by the live 8x32 input. The partial store
+  // reuses the first 256 halfwords after its original barrier.
+  threadgroup half *my = stage + simd_group * (Lean ? 1280u : Compact ? 256u : kStagedSimdgroupStage);""",
+    )
+
+
+def lean_kernel(s):
+    s = gate_inputs(s)
+    s = one(
+        s,
+        "bool Matrix, bool Compact = false, bool Indexed = false>",
+        "bool Matrix, bool Compact = false, bool Indexed = false, bool Lean = false>",
+    )
+    s = one(
+        s,
+        "alignas(16) threadgroup half stage[Compact ? 512",
+        """static_assert(!Lean || (Rows == 8 && Tables == 1 && Shared == 1 && !Matrix && !Compact && !Indexed));
+  alignas(16) threadgroup half stage[Lean ? 2560 : Compact ? 512""",
+    )
+    s = one(
+        s,
+        "moe_gguf_expert_tile<Rows, Shared, 2, true, Compact>",
+        "moe_gguf_expert_tile<Rows, Shared, 2, true, Compact, Lean>",
+    )
+    s = one(
+        s,
+        "moe_gguf_gate_up_tile<Rows, Tables, Shared, Activation, Compact, Indexed>",
+        "moe_gguf_gate_up_tile<Rows, Tables, Shared, Activation, Compact || Lean, Indexed>",
+    )
+    anchor = 'template [[host_name("moe_expert_gguf_m8_compact")]]'
+    return one(
+        s,
+        anchor,
+        """template [[host_name("moe_expert_gguf_m8_lean")]] kernel MoeExpertGgufChainedKernel
+    moe_expert_gguf_chained<8, 1, 1, MoeSiluGate, false, false, false, true>;
+"""
+        + anchor,
+    )
+
+
+def staged_view(s):
+    # Only the SIMD group variant supports coherent input. The later
+    # threadgroup variant uses both buffers for ordinary device inputs.
+    split = s.index("inline void gguf_staged_group_steps(")
+    return (
+        one(
+            s[:split],
+            "bt1(stage + KS * Cols,",
+            "bt1(kCoherentInput<Input> ? stage : stage + KS * Cols,",
+        )
+        + s[split:]
+    )
+
+
 def patches():
     return {
-        "ops/MoE.cpp": wide_gate,
-        "metal/kernels/common/moe_gguf_expert_tile.h": column_counts,
-        "metal/kernels/shared/moe_gguf.metal": gate_inputs,
+        "ops/MoE.cpp": lean_host,
+        "metal/kernels/common/moe_gguf_expert_tile.h": lean_expert,
+        "metal/kernels/shared/moe_gguf.metal": lean_kernel,
+        # The coherent specialization uses b0 exclusively. Even constructing
+        # the unused full b1 at +1024 would describe an out-of-bounds view.
+        "metal/kernels/common/gguf_staged_tile.h": staged_view,
         "model/History.hpp": history,
         "ops/LinearGguf.cpp": linear_host,
         "metal/kernels/decode/linear_gguf_sgmatrix.metal": linear_kernel,

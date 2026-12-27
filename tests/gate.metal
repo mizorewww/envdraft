@@ -64,7 +64,11 @@ kernel void down_check(device coherent(device) bfloat *x [[buffer(0)]],
                        constant uint &rows [[buffer(5)]],
                        uint lane [[thread_index_in_simdgroup]],
                        uint tile [[threadgroup_position_in_grid]]) {
+#ifdef TEST_CHAIN32
+  alignas(16) threadgroup half stage[1280];
+#else
   alignas(16) threadgroup half stage[kStagedSimdgroupStage];
+#endif
   threadgroup half2 tl[kQuantPairTableEntries];
   MoeGgufSegment s{w, m, m, FmtAF4G64::Id};
   threadgroup bfloat *park = reinterpret_cast<threadgroup bfloat *>(stage);

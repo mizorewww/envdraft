@@ -224,6 +224,7 @@ KERNELS = (
     "separate",
     "column",
     "fixed-columns",
+    "lean-stage",
     "stream",
     "mix",
     "mix16",
@@ -312,6 +313,14 @@ def experiment_options(
         "ast",
     }:
         raise ValueError("this route does not use direct coefficients")
+    if "lean-stage" in names and (
+        chain32 is None
+        or "gate" not in names
+        or names.intersection(
+            {"separate", "compact", "indexed", "tile16", "reuse16", "threads"}
+        )
+    ):
+        raise ValueError("lean-stage requires --chain32 and the standard register gate")
     if "fixed-columns" in names and (
         chain32 is None
         or names.intersection(
