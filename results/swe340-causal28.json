@@ -1,0 +1,126 @@
+{
+  "fit": {
+    "base": {
+      "states": 158,
+      "tree": 800,
+      "greedy": 742,
+      "top16": 964,
+      "valid": 1092
+    },
+    "causal": {
+      "config": {
+        "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+        "seed": 318,
+        "grid": "4dffc55c4af665fc80735ec0120048b4195f2067e39a3abfdc9d34377b318568",
+        "batch": 24,
+        "lr": 0.0002,
+        "blind": false,
+        "parameters": 851968,
+        "train": 16959
+      },
+      "history": [
+        {
+          "step": 353,
+          "states": 158,
+          "tree": 803,
+          "greedy": 760,
+          "top16": 965,
+          "valid": 1092
+        },
+        {
+          "step": 707,
+          "states": 158,
+          "tree": 806,
+          "greedy": 760,
+          "top16": 965,
+          "valid": 1092
+        }
+      ],
+      "best": {
+        "step": 707,
+        "states": 158,
+        "tree": 806,
+        "greedy": 760,
+        "top16": 965,
+        "valid": 1092
+      }
+    },
+    "blind": {
+      "config": {
+        "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+        "seed": 318,
+        "grid": "4dffc55c4af665fc80735ec0120048b4195f2067e39a3abfdc9d34377b318568",
+        "batch": 24,
+        "lr": 0.0002,
+        "blind": true,
+        "parameters": 851968,
+        "train": 16959
+      },
+      "history": [
+        {
+          "step": 353,
+          "states": 158,
+          "tree": 800,
+          "greedy": 751,
+          "top16": 966,
+          "valid": 1092
+        },
+        {
+          "step": 707,
+          "states": 158,
+          "tree": 804,
+          "greedy": 760,
+          "top16": 963,
+          "valid": 1092
+        }
+      ],
+      "best": {
+        "step": 707,
+        "states": 158,
+        "tree": 804,
+        "greedy": 760,
+        "top16": 963,
+        "valid": 1092
+      }
+    }
+  },
+  "replay": {
+    "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+    "models": {
+      "causal": "8360453785ea3f97a1601f7b96f491df6d55e0369bfbae985c607d8573d8dca4",
+      "blind": "bc4ce63aa4b0a0c2246c6e22b2934761706b1acb6eb570ed5a14e15bafc2540b"
+    },
+    "total": {
+      "parent": {
+        "cycles": 2154,
+        "spine_cycles": 2301,
+        "dense": 57308,
+        "wins": 0,
+        "losses": 0
+      },
+      "causal": {
+        "cycles": 2180,
+        "spine_cycles": 2301,
+        "dense": 57040,
+        "wins": 399,
+        "losses": 667
+      },
+      "blind": {
+        "cycles": 2173,
+        "spine_cycles": 2302,
+        "dense": 57068,
+        "wins": 345,
+        "losses": 585
+      },
+      "ablate": {
+        "cycles": 2178,
+        "spine_cycles": 2304,
+        "dense": 56985,
+        "wins": 354,
+        "losses": 677
+      }
+    },
+    "tokens": 10548,
+    "omitted": 109
+  }
+}
