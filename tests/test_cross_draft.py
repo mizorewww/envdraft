@@ -3,12 +3,25 @@ import unittest
 import mlx.core as mx
 import numpy as np
 
-from tuning.cross_draft import init, predict
+from tuning.cross_draft import init, margin, predict
 from tuning.cross_memory import gather, offsets
 from tuning.cross_replay import oracle, parents
 
 
 class CrossDraftTest(unittest.TestCase):
+    def test_retrieval_only_has_no_bypass_and_ignores_invalid_labels(self):
+        p = init(23, compact=True)
+        p["readout"] = mx.random.normal(p["readout"].shape)
+        # A non-zero output head is insufficient without retrieved values.
+        z = mx.ones((1, 3, 2048))
+        kv = mx.ones((1, 16, 2, 2, 2, 128), dtype=mx.bfloat16)
+        args = (p, z, z, mx.arange(3), mx.array([16]), kv, mx.zeros((1, 1, 1, 16)))
+        self.assertTrue(mx.all(predict(*args, zero=True) == 0).item())
+        self.assertFalse(mx.all(predict(*args) == 0).item())
+        no_hit = mx.zeros((1, 3, 16), dtype=mx.bool_)
+        scores = mx.random.normal((1, 3, 16))
+        self.assertEqual(margin(scores, scores, no_hit).item(), 0)
+
     def test_end_is_exclusive_in_a_concatenated_bank(self):
         pos, end = offsets(2, 2, 4)
         bank = mx.arange(12)

@@ -35,6 +35,11 @@ def changes(p, embedding, z, pool, anchor, prob, pos, end, bank, width):
     memory, mask = gather(bank, mx.array(end), mx.array(pos), width)
     result = {}
     for mode in ("full", "no_memory", "no_parent"):
+        if mode == "no_memory" and "compact_queries" in p:
+            # Disabling this scorer removes its only path to the output.
+            # Preserve FP32 probabilities, including exact ties and zeros.
+            result[mode] = prob[:, :3]
+            continue
         e = embedding[parent]
         if mode == "no_parent":
             e = mx.zeros_like(e)
