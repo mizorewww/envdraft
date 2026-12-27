@@ -1,11 +1,45 @@
 import unittest
 
+import mlx.core as mx
+import numpy as np
 import torch
 
 from tuning.depth import Depth, objective
+from tuning.depth_mlx import objective as mlx_objective
+from tuning.depth_replay import correct
 
 
 class DepthTests(unittest.TestCase):
+    def test_mlx_reference_and_rival_gradient(self):
+        torch.manual_seed(30)
+        net = Depth(hidden=16, rank=4)
+        with torch.no_grad():
+            for p in net.parameters():
+                p.add_(torch.randn_like(p) * 0.2)
+        ref = torch.randn(2, 15, 16)
+        earlier = [torch.randn_like(ref) for _ in range(4)]
+        z = net(ref, earlier)
+        with mx.stream(mx.cpu):
+            params = {
+                k: mx.array(v.detach().numpy()) for k, v in net.named_parameters()
+            }
+            out = correct(
+                mx.array(ref.numpy()), [mx.array(t.numpy()) for t in earlier], params
+            )
+            np.testing.assert_allclose(np.asarray(out), z.detach().numpy(), atol=2e-6)
+            # Distinct ascending scores; gold can be first, 16th or 17th.
+            y = torch.tensor([[31, 16, 15, 13, 2, -1, -1]])
+            head = torch.eye(32)
+            x = torch.arange(32).float().view(1, 1, 32).repeat(1, 7, 1).requires_grad_()
+            baseline = torch.ones_like(x)
+            total = objective(x, baseline, y, head)
+            total.backward()
+            loss, g = mx.value_and_grad(mlx_objective)(
+                *(mx.array(t.detach().numpy()) for t in (x, baseline, y.int(), head))
+            )
+            self.assertAlmostEqual(total.item(), loss.item(), places=5)
+            np.testing.assert_allclose(np.asarray(g), x.grad.numpy(), atol=1e-6)
+
     def test_identity_and_gradient(self):
         torch.manual_seed(21)
         model = Depth(hidden=16, rank=4)
