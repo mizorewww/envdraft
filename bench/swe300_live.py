@@ -155,6 +155,7 @@ KERNELS = (
     "shuffle",
     "grid32",
     "grid16",
+    "pointer",
     "fixed-splits",
     "hyper",
     "low",
@@ -194,6 +195,8 @@ def experiment_options(mode, kernels, reach=None, grow=False):
         raise ValueError("long-route needs toolwide with long drafts")
     if "wait-only" in names and "live-width" not in names:
         raise ValueError("wait-only requires live-width")
+    if "pointer" in names and (mode != "toolwide" or grow or reach or "long" in names):
+        raise ValueError("pointer requires the 7-position toolwide draft")
     if "live-width" in names and (
         "long" not in names or mode != "toolwide" or "long-route" in names or grow or reach
     ):

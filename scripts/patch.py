@@ -286,6 +286,11 @@ sub(
           step.laneCap == 8 && floor == 0 && !proposals[0].forced && !proposals[0].chain() &&
           entries[0]->router.growDirect() &&
           entries[0]->constraint == ConstraintMode::None && !samplingPolicy(*entries[0]).samples());
+      envdraft::PointerScope pointer(lanes == 1 && !verifyBudget && step.rows == 8 &&
+          step.laneCap == 8 && floor == 0 && !proposals[0].forced && !proposals[0].chain() &&
+          entries[0]->router.mode == envdraft::Router::ToolWide && !envdraft::grow &&
+          entries[0]->constraint == ConstraintMode::None && !samplingPolicy(*entries[0]).samples(),
+          entries[0]->tokens, entries[0]->promptTokens);
       draftModel.addSelection(graph, selection, draft);
       if (lanes == 1 && entries[0]->router.mode == envdraft::Router::Tree &&
           !verifyBudget && step.rows == 8 && step.laneCap == 8 && floor == 0 &&
@@ -379,6 +384,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "53a0dcb4a075905eb128f00c894d435688bceacd02aead95e6fabf26ffb7c5f8",
     "7c4de6838025829aec2c3c20df4183e0c8bc9c7988795507ce7a7153a06a853c",
     "8c38bc31dd50ef1b81ba3b5c62e8089e8bac3e282338d959d28a2450284bc90e",
     "d7c70033326ff33b8f601922792137973507bde134004fcf8258a67b8aeeb691",
@@ -430,6 +436,9 @@ def file_patch(rel, changes):
     # Known, reproducible intermediate versions only. Never overwrite an
     # unrelated local edit in a shared Splash checkout.
     previous = {
+        "runtime/ops/DraftSelector.cpp": {
+            "3926255a2c58b4405c000c74413644f422d3edd51acc467fd66e66ed36cd3412",
+        },
         "runtime/model/Qwen4ExpTarget.cpp": {
             "6c946eb103ccefac3e6759e9b59e93f09ab04c9700233244af8362d052efc777",
             "8b5138d63d2853f20e3d57104531383ca77d17a11bc9feb9062795be19f826c9",
@@ -596,7 +605,16 @@ file_patch(
         ),
         (
             '  graph.add("draft_select_tree",',
-            """  if (envdraft::grow && count == 1 && positions == 7 && softcap == 0 &&
+            """  if (envdraft::window && count == 1 && positions == 7 && softcap == 0 &&
+      tree.children[0] && tree.children[0] <= 4 && tree.depth[0] >= 7 &&
+      !tree.chain[0] && tree.temperature[0] == 0) {
+    graph.add("envdraft_pointer",
+              {buffers.candidates, buffers.unary, buffers.partialValues, buffers.treeTokens, buffers.trees,
+               buffers.treeScores, buffers.treeSizes, buffers.treeCaps}, tree, {1,1,1}, {128,1,1});
+    graph.alsoBind(*envdraft::window);
+    return;
+  }
+  if (envdraft::grow && count == 1 && positions == 7 && softcap == 0 &&
       tree.children[0] && tree.depth[0] >= 7 && !tree.chain[0] && tree.temperature[0] == 0) {
     graph.add("envdraft_grow",
               {buffers.candidates, buffers.unary, buffers.partialValues, buffers.treeTokens, buffers.trees,
@@ -605,6 +623,18 @@ file_patch(
   }
   graph.add("draft_select_tree",""",
         ),
+    ],
+)
+
+file_patch(
+    "runtime/metal/kernels/decode/sampling.metal",
+    [
+        (
+            "kernel void draft_select_tree(",
+            (root / "native/Pointer.inc").read_text()
+            + (root / "native/Pointer.metal").read_text()
+            + "\nkernel void draft_select_tree(",
+        )
     ],
 )
 

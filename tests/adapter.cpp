@@ -4,6 +4,26 @@
 int main(int argc, char **argv) {
   assert(argc == 2);
   {
+    setenv("ENVDRAFT_POINTER", "1", 1);
+    std::array<uint32_t,1400> tokens{};
+    for (unsigned i=0; i<tokens.size(); ++i) tokens[i]=i;
+    envdraft::PointerScope all(true, tokens, 500);
+    assert(envdraft::window && envdraft::window->count == 1022);
+    assert(envdraft::window->ids.front() == 378 && envdraft::window->ids.back() == 1399);
+    assert(envdraft::window->prompt == 122);
+    {
+      envdraft::PointerScope off(false, tokens, 0);
+      assert(!envdraft::window);
+    }
+    assert(envdraft::window == &all.data);
+    envdraft::PointerScope small(true, std::span(tokens).first(3), 2);
+    assert(envdraft::window->prompt == 2 && envdraft::window->count == 3);
+    assert(envdraft::window->ids[2] == 2 && envdraft::window->ids[3] == 0);
+    envdraft::PointerScope noPrompt(true, tokens, 2);
+    assert(envdraft::window->prompt == 0);
+  }
+  assert(!envdraft::window);
+  {
     std::array<float,32> scores{};
     for (unsigned i = 1; i < 16; i+=2) scores[i] = 1.0F;
     assert(!envdraft::Router::worthWide(scores, 2.72F));

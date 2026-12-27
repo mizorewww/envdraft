@@ -1,12 +1,37 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <span>
 #include <stdexcept>
 
 namespace envdraft {
+struct PointerHistory {
+  uint32_t count, prompt;
+  std::array<uint32_t, 1022> ids;
+};
+static_assert(sizeof(PointerHistory) == 4096);
+inline thread_local const PointerHistory *window = nullptr;
+struct PointerScope {
+  const PointerHistory *saved = window;
+  PointerHistory data;
+  PointerScope(bool eligible, std::span<const uint32_t> committed, size_t prompt) {
+    static const auto flag = std::getenv("ENVDRAFT_POINTER");
+    window = nullptr;
+    if (!eligible || !flag || flag[0] != '1' || flag[1] || prompt > committed.size())
+      return;
+    const auto n = std::min(data.ids.size(), committed.size());
+    data.count = uint32_t(n);
+    data.prompt = uint32_t(n - std::min(n, committed.size() - prompt));
+    std::copy_n(committed.end() - n, n, data.ids.begin());
+    std::fill(data.ids.begin() + n, data.ids.end(), 0u);
+    window = &data;
+  }
+  ~PointerScope() { window = saved; }
+};
 inline bool useDirect16() {
   static const auto flag = std::getenv("ENVDRAFT_DIRECT16");
   return flag && flag[0] == '1' && flag[1] == 0;
