@@ -1,0 +1,238 @@
+{
+  "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+  "source": {
+    "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+    "seed": 318,
+    "grid": "4dffc55c4af665fc80735ec0120048b4195f2067e39a3abfdc9d34377b318568"
+  },
+  "train": 16959,
+  "observations": [
+    16959,
+    16862,
+    16390,
+    15624,
+    14710,
+    13663,
+    12546
+  ],
+  "tokens": 10548,
+  "omitted": 109,
+  "intervals": [
+    {
+      "parent": 4,
+      "depth": 4,
+      "rank": 4,
+      "raw": 4,
+      "shrink": 4,
+      "oracle": 4
+    },
+    {
+      "parent": 109,
+      "depth": 111,
+      "rank": 111,
+      "raw": 110,
+      "shrink": 111,
+      "oracle": 86
+    },
+    {
+      "parent": 141,
+      "depth": 144,
+      "rank": 143,
+      "raw": 144,
+      "shrink": 143,
+      "oracle": 103
+    },
+    {
+      "parent": 6,
+      "depth": 6,
+      "rank": 6,
+      "raw": 6,
+      "shrink": 6,
+      "oracle": 6
+    },
+    {
+      "parent": 14,
+      "depth": 14,
+      "rank": 14,
+      "raw": 14,
+      "shrink": 14,
+      "oracle": 10
+    },
+    {
+      "parent": 107,
+      "depth": 108,
+      "rank": 108,
+      "raw": 111,
+      "shrink": 107,
+      "oracle": 67
+    },
+    {
+      "parent": 23,
+      "depth": 24,
+      "rank": 24,
+      "raw": 24,
+      "shrink": 24,
+      "oracle": 19
+    },
+    {
+      "parent": 3,
+      "depth": 3,
+      "rank": 3,
+      "raw": 3,
+      "shrink": 3,
+      "oracle": 3
+    },
+    {
+      "parent": 208,
+      "depth": 206,
+      "rank": 207,
+      "raw": 206,
+      "shrink": 206,
+      "oracle": 138
+    },
+    {
+      "parent": 26,
+      "depth": 27,
+      "rank": 26,
+      "raw": 27,
+      "shrink": 26,
+      "oracle": 20
+    },
+    {
+      "parent": 550,
+      "depth": 560,
+      "rank": 560,
+      "raw": 561,
+      "shrink": 562,
+      "oracle": 436
+    },
+    {
+      "parent": 8,
+      "depth": 8,
+      "rank": 8,
+      "raw": 8,
+      "shrink": 8,
+      "oracle": 6
+    },
+    {
+      "parent": 16,
+      "depth": 16,
+      "rank": 16,
+      "raw": 15,
+      "shrink": 16,
+      "oracle": 11
+    },
+    {
+      "parent": 64,
+      "depth": 65,
+      "rank": 65,
+      "raw": 65,
+      "shrink": 65,
+      "oracle": 44
+    },
+    {
+      "parent": 355,
+      "depth": 355,
+      "rank": 357,
+      "raw": 352,
+      "shrink": 356,
+      "oracle": 288
+    },
+    {
+      "parent": 8,
+      "depth": 8,
+      "rank": 8,
+      "raw": 8,
+      "shrink": 8,
+      "oracle": 6
+    },
+    {
+      "parent": 34,
+      "depth": 35,
+      "rank": 35,
+      "raw": 35,
+      "shrink": 35,
+      "oracle": 23
+    },
+    {
+      "parent": 138,
+      "depth": 137,
+      "rank": 138,
+      "raw": 139,
+      "shrink": 137,
+      "oracle": 102
+    },
+    {
+      "parent": 7,
+      "depth": 7,
+      "rank": 7,
+      "raw": 7,
+      "shrink": 7,
+      "oracle": 6
+    },
+    {
+      "parent": 78,
+      "depth": 79,
+      "rank": 79,
+      "raw": 79,
+      "shrink": 79,
+      "oracle": 63
+    },
+    {
+      "parent": 22,
+      "depth": 22,
+      "rank": 22,
+      "raw": 22,
+      "shrink": 22,
+      "oracle": 16
+    },
+    {
+      "parent": 16,
+      "depth": 16,
+      "rank": 16,
+      "raw": 16,
+      "shrink": 16,
+      "oracle": 9
+    },
+    {
+      "parent": 13,
+      "depth": 13,
+      "rank": 13,
+      "raw": 13,
+      "shrink": 13,
+      "oracle": 8
+    },
+    {
+      "parent": 36,
+      "depth": 36,
+      "rank": 37,
+      "raw": 37,
+      "shrink": 37,
+      "oracle": 25
+    },
+    {
+      "parent": 6,
+      "depth": 6,
+      "rank": 6,
+      "raw": 6,
+      "shrink": 6,
+      "oracle": 5
+    },
+    {
+      "parent": 162,
+      "depth": 164,
+      "rank": 164,
+      "raw": 164,
+      "shrink": 164,
+      "oracle": 103
+    }
+  ],
+  "total": {
+    "parent": 2154,
+    "depth": 2174,
+    "rank": 2177,
+    "raw": 2176,
+    "shrink": 2175,
+    "oracle": 1607
+  }
+}
