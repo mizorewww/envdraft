@@ -449,6 +449,7 @@ def file_patch(rel, changes):
             "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "12dfa53902fb3c2981bed80dd59c20fb2fabcb963d7d4dae5d28b2da16888a8c",
             "50bf686900f217c45afc9c6252082f603c1e980fc47836f93183c56d87cbe6b9",
             "ddfa03a0857ab92e6cdf4e00cd94695965c5c830debe24f68cfafc9edfe3a76f",
             "2c217d898f262a09a391fc790935dd438c1badf480167e81cfcd2b0a04bff64b",
@@ -457,6 +458,7 @@ def file_patch(rel, changes):
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "4e7cf4699382af70a32ce5c31140487f6b02a14ab0ba912be68211d69fcce041",
             "a986a28bc68490df95502600114f95678cb2d28382f04fdfad86e466de647bd7",
             "61786dc24f19931da66ba3f7dbb1e73a746592f1a658ab718f0bfc7a0f08a5b5",
             "c56b8c1de338f3aafcf7989af55591d7f6a4d18f69e59a80a1e215d55ad496eb",
@@ -650,11 +652,13 @@ file_patch(
           return s.formatId == quant_affine_format_of(4, 64);
         })) {
       static const auto span = std::getenv("ENVDRAFT_SPAN");
+      static const auto shuffle = std::getenv("ENVDRAFT_SHUFFLE");
       static const auto fixed = std::getenv("ENVDRAFT_FIXED_SPLITS");
       if (fixed && fixed[0] == '1' && !fixed[1])
         graph.specialize({{6, config.splits}});
       const auto mode = rowMode(tensors);
       graph.specialize({{5, mode ? mode :
+                             lanes == 1 && shuffle && shuffle[0] == '1' && !shuffle[1] ? 5u :
                              lanes == 1 && span && span[0] == '1' && !span[1] ? 2u : 1u}});
     }
   };""",
@@ -697,7 +701,9 @@ constant uint kEnvSplits [[function_constant(6)]];
 constant uint kEnvLow [[function_constant(7)]];
 constant bool kEnvPair = is_function_constant_defined(kEnvDirect) && kEnvDirect == 3u;
 constant bool kEnvTeam = is_function_constant_defined(kEnvDirect) && kEnvDirect == 4u;
-constant bool kEnvRead = kEnvPair || kEnvTeam || (is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u);""",
+constant bool kEnvShuffle = is_function_constant_defined(kEnvDirect) && kEnvDirect == 5u;
+constant bool kEnvRead = kEnvPair || kEnvTeam || kEnvShuffle ||
+                         (is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u);""",
         ),
         (
             "  const uint units = spans / S::UnitSpans;",
@@ -793,6 +799,16 @@ constant bool kEnvRead = kEnvPair || kEnvTeam || (is_function_constant_defined(k
         (
             "    constexpr uint I = (NC * S::J + 31) / 32;",
             """    constexpr bool affine64 = is_same_v<F, FmtAF4G64> && (L == 1 || L == 2);
+    // Four 64-input spans x 16 columns. Two packed scale/bias words
+    // per lane cover all 64 entries, without threadgroup staging.
+    uint packed[2] = {};
+    if (kEnvShuffle && affine64) {
+      static_assert(Shape<FmtAF4G64>::J == 4 && NC == 16);
+#pragma unroll
+      for (uint i = 0; i < 2; ++i)
+        packed[i] = coefficient_source<FmtAF4G64>(w0, w1, meta, plane_tile, groups,
+                                                   plane_row + (lane & 15), u, 2 * i + (lane >> 4)).meta;
+    }
     if (!(kEnvRead && affine64)) {
     constexpr uint I = (NC * S::J + 31) / 32;""",
         ),
@@ -804,7 +820,11 @@ constant bool kEnvRead = kEnvPair || kEnvTeam || (is_function_constant_defined(k
             "          for (uint h = 0; h < S::CG; ++h) cs[h][nf] = cu[((us * 2 + q) * S::CG + h) / S::CPG * NC + nf * 8 + fm];",
             """          for (uint h = 0; h < S::CG; ++h) {
             // AF4G64 has exactly one coefficient per 64-input span.
-            if (kEnvRead && affine64) {
+            if (kEnvShuffle && affine64) {
+              CoefSource<FmtAF4G64> src;
+              src.meta = simd_shuffle(packed[us >> 1], ushort(16 * (us & 1) + 8 * nf + fm));
+              if constexpr (affine64) cs[h][nf] = coefficient<FmtAF4G64>(src, u, us);
+            } else if (kEnvRead && affine64) {
               const auto source = coefficient_source<F>(w0, w1, meta, plane_tile, groups, plane_row + nf * 8 + fm, u, us);
               cs[h][nf] = coefficient<F>(source, u, us);
             } else {

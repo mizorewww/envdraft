@@ -56,7 +56,8 @@ int main(int argc, char **argv) {
          {Case{1, 1, 0}, Case{2, 1, 0}, Case{1, 2, 0}, Case{1, 1, 1},
           Case{1, 1, 2}, Case{1, 1, 4}, Case{1, 1, 8}, Case{2, 1, 1},
           Case{2, 1, 2}, Case{2, 1, 4}, Case{2, 1, 8}, Case{2, 3, 0},
-          Case{2, 3, 4}, Case{2, 4, 0}, Case{2, 4, 4}})
+          Case{2, 3, 4}, Case{2, 4, 0}, Case{2, 4, 4}, Case{1, 5, 0},
+          Case{1, 5, 4}})
       for (uint32_t kind = 0; kind <= 6; ++kind) {
         const bool pack = kind == 6;
         if ((pack && (lanes != 1 || fixed == 1)) || (kind == 5 && variant == 4))

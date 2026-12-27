@@ -33,6 +33,7 @@ class LiveSweepTests(unittest.TestCase):
             ("toolwide", ["long-route"]),
             ("toolwide", ["wait-only"]),
             ("toolwide", ["live-width"]),
+            ("toolwide", ["span", "shuffle"]),
             ("toolwide", ["long", "live-width", "long-route"]),
             ("toolwide", ["tile16", "reuse16"]),
             ("toolwide", ["pair16"]),
