@@ -42,7 +42,15 @@ sub(
 )
 sub(
     "    LookupIndex lookup;",
-    "    LookupIndex lookup;\n    envdraft::Router router;\n    MetalBuffer trainingRows, trainingKV;\n    uint32_t trainingPosition = 0, trainingStart = 0;",
+    "    LookupIndex lookup;\n    envdraft::Router router;\n    MetalBuffer trainingRows, trainingKV;\n    QwenTargetDecodeBuffers::BlockTrace blockTrace;\n    uint32_t trainingPosition = 0, trainingStart = 0;",
+)
+sub(
+    "    decode.step = step;",
+    """    decode.step = step;
+    if (lanes == 1 && entries[0]->router.capture && std::getenv("ENVDRAFT_QSA")) {
+      entries[0]->blockTrace = {};
+      decode.blockTrace = &entries[0]->blockTrace;
+    }""",
 )
 sub(
     "  entry.id = request.id;",
@@ -149,6 +157,27 @@ sub(
     "      if (laneResult.captureLengths.targetTokens <= nextLength) {",
     """      if (entry.router.capture && items.size() == 1) {
         const auto &r = entry.router;
+        if (std::getenv("ENVDRAFT_QSA")) {
+          const auto &saved = entry.blockTrace;
+          const uint32_t pos = saved.position, kept = laneResult.retained;
+          const uint32_t blocks = saved.scores ? (pos + kept) / 4 : 0;
+          const uint32_t last = std::bit_width(laneResult.retainedRows) - 1;
+          const uint32_t prompt = entry.promptTokens;
+          const auto row = size_t(laneResult.rows.first + last) * saved.stride;
+          if (pos != prompt + r.trace.size() || prompt > entry.tokens.size() ||
+              (blocks && (blocks >= saved.stride || row + blocks > saved.scores.sizeBytes() / sizeof(float))))
+            throw std::runtime_error("invalid QSA score interval");
+          std::ofstream qsa(std::string(r.capture) + "/" + std::to_string(r.serial) + ".qsa",
+                            std::ios::binary | std::ios::app);
+          const uint32_t header[] = {0x45445131, uint32_t(r.trace.size()), prompt, pos,
+                                     kept, last, blocks, saved.cap};
+          qsa.write(reinterpret_cast<const char *>(header), sizeof(header));
+          if (r.trace.empty())
+            qsa.write(reinterpret_cast<const char *>(entry.tokens.data()), prompt * sizeof(uint32_t));
+          if (blocks)
+            qsa.write(reinterpret_cast<const char *>(contents<float>(saved.scores, "QSA") + row), blocks * sizeof(float));
+          if (!qsa.flush()) throw std::runtime_error("failed to save QSA scores");
+        }
         if (std::getenv("ENVDRAFT_TEACHER")) {
           const auto &buffer = decodeArena->all(DecodeTensor::Logits);
           const auto vocab = geometry.target.vocabularySize;
@@ -447,6 +476,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     "045a9271d80b7a063a44a7d28ab1ec31f26e9312bf6524a135ec3ce58bcaa8c4",
     "68fade6b2a986982dbbca7c89756ab011211f7b7c4525745567c7b704a142805",
     "902e4804f908025efc3b7df21fdb4bb7f5b21398e989569f2962337af98e25a4",
+    "a29ed87b1b9e20e02db4b04d16f42236e6408d52921dbf6daa385c99272bb804",
 ):
     sys.exit("Refusing to overwrite local Runtime.cpp changes")
 if p.read_text() != t:
@@ -504,6 +534,7 @@ def file_patch(rel, changes):
             "cf971fe289f06dc80efcf4204b628054d240c4de31ebba8f780989a2d4a2e007",
         },
         "runtime/model/Qwen4ExpTarget.cpp": {
+            "06950c54f588a1556780d515fca252265e58665c6b8b8bac5a4fb94f76dbd9ef",
             "6c946eb103ccefac3e6759e9b59e93f09ab04c9700233244af8362d052efc777",
             "8b5138d63d2853f20e3d57104531383ca77d17a11bc9feb9062795be19f826c9",
             "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
@@ -1292,8 +1323,34 @@ file_patch(
     ],
 )
 file_patch(
+    "runtime/model/QwenTarget.hpp",
+    [
+        (
+            "struct QwenTargetDecodeBuffers final {",
+            """struct QwenTargetDecodeBuffers final {
+  struct BlockTrace final {
+    metal::MetalBuffer scores;
+    uint32_t position = 0, stride = 0, cap = 0;
+  };
+  BlockTrace *blockTrace = nullptr;""",
+        ),
+    ],
+)
+file_patch(
     "runtime/model/Qwen4ExpTarget.cpp",
     [
+        (
+            "  const ops::IndexerTreeRows tree{b.laneRows,",
+            """  if (d.blockTrace && layer + 1 == geometry_.kvLayout.attentionLayers) {
+    // The decode view stays live until the next step. Prefill aliases these
+    // slots and is deliberately never captured.
+    d.blockTrace->position = firstPositions[0];
+    d.blockTrace->cap = laneCap;
+    d.blockTrace->stride = h.maskWords * 32;
+    if (sparse) d.blockTrace->scores = h.qsaScores;
+  }
+  const ops::IndexerTreeRows tree{b.laneRows,""",
+        ),
         (
             '#include "model/Qwen4ExpTarget.hpp"',
             '#include "model/Qwen4ExpTarget.hpp"\n#include "model/Expert.hpp"\n#include "ops/BufferExtent.hpp"',
