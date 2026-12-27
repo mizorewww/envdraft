@@ -1,0 +1,27 @@
+      // Every SIMD group loads two rows of 64 adjacent inputs. Four groups
+      // share the same transposed span instead of rereading an input table.
+      // Direct AF4G64 coefficients leave all 2 KiB of coefs free.
+      const bool stage = kEnvStage && affine64 && L == 1 && !Mix;
+      threadgroup bfloat *tile = reinterpret_cast<threadgroup bfloat *>(coefs);
+      threadgroup float *totals = reinterpret_cast<threadgroup float *>(tile + 640);
+      if (stage) {
+        static_assert(kCoefs<FmtAF4G64> * sizeof(Coef<FmtAF4G64>) >= 1344);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        const uint2 logical = klogical(2 * lane);
+        const uint slot = (logical.x >> 2) * 41 + logical.y * 5 + sg;
+        const uint index = slot * 8 + (logical.x & 3) * 2;
+#pragma unroll
+        for (uint i = 0; i < 2; ++i) {
+          uint row = 2 * sg + i;
+          bfloat2 v = reinterpret_cast<device const bfloat2 *>(table)[row * (K / 2) + span * 32 + lane];
+          tile[index + i] = v.x;
+          tile[index + 40 + i] = v.y;
+          float value = float(v.x) + float(v.y);
+          value += simd_shuffle_xor(value, 1u);
+          value += simd_shuffle_xor(value, 2u);
+          value += simd_shuffle_xor(value, 4u);
+          value += simd_shuffle_xor(value, 8u);
+          if (!(lane & 15)) totals[8 * (lane >> 4) + row] = value;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+      }

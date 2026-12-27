@@ -686,6 +686,7 @@ def file_patch(rel, changes):
             "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "7117ea1f65a09a013a58c0cc4f928d35713edddcb2d91c81621cfd7535ca1908",
             "5365d527017cf3d873b0cbcd491f646a6719f14ce809937639d100b61a466f58",
             "6ae601837ab25f5f672a7f92e3f81a645a667896477c9048cae68ff5246dc19a",
             "de21b01a5c0e560504e9729b0dd31265c42a3f6aa0de7de1324ad812ff435806",
@@ -700,6 +701,7 @@ def file_patch(rel, changes):
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "e9d15be4facdd3e9c4cbce5e1d6f196687d6bdf683c972ef7c292d9cefa718a7",
             "5d0b0056ff0e94b7578da8b4de14609d8bff3760141b0bf60641272b4e92d7cc",
             "08a893365bfc3b0f3fa40085ad0c16e1bf8ba5037aad4a8457803665e2729d14",
             "a969cab4e93753dfe49e1526f181cc351370d7af3fef3e2abab79e872e9a3e69",
@@ -1052,10 +1054,22 @@ file_patch(
                 }()) ? 4u : 1u) : 0};""",
         ),
         (
+            '  if (b.prepared.layout != LinearInput::Table16 || !b.prepared.source.sameView(b.input))\n    graph.add("decode_linear_gguf_prepare"',
+            """  static const auto stageFlag = std::getenv("ENVDRAFT_STAGE_INPUT");
+  const bool stageInput = stageFlag && stageFlag[0] == '1' && !stageFlag[1] &&
+      envdraft::expert.turbo && w.rows == 8 && lanes == 1 && !b.lowTable && !gate &&
+      k == 8192 && n == 256 && config.splits == 16 && segments.size() == 1 &&
+      segments[0].outputSize == n && segments[0].formatId == quant_affine_format_of(4, 64) &&
+      (b.prepared.layout != LinearInput::Table16 || !b.prepared.source.sameView(b.input));
+  if (!stageInput && (b.prepared.layout != LinearInput::Table16 || !b.prepared.source.sameView(b.input)))
+    graph.add("decode_linear_gguf_prepare\"""",
+        ),
+        (
             '  const std::string suffix = "_l" + std::to_string(lanes);\n  const auto [partials, counters] = splitScratch(b, config.splits);',
             """  const std::string suffix = "_l" + std::to_string(lanes);
   const auto [partials, counters] = splitScratch(b, config.splits);
   const auto rowMode = [&](std::span<const QuantizedSegment> tensors) {
+    if (stageInput) return 12u;
     static const auto enabled = [](const char *name) {
       const auto value = std::getenv(name);
       return value && value[0] == '1' && !value[1];
@@ -1143,7 +1157,7 @@ file_patch(
         ),
         (
             "{b.scratch.input, b.scratch.sums, s.plane0, s.plane1Slot(), s.meta, output, partials, counters, aux},",
-            "{b.scratch.input, b.scratch.sums, layout == 8 ? s.sg16 : s.plane0, s.plane1Slot(), s.meta, output, partials, counters, aux},",
+            "{stageInput ? b.input : b.scratch.input, b.scratch.sums, layout == 8 ? s.sg16 : s.plane0, s.plane1Slot(), s.meta, output, partials, counters, aux},",
         ),
         (
             '    graph.add(std::string("gguf_decode_sg_") + s.name() + suffix,',
@@ -1171,7 +1185,8 @@ constant uint kEnvGrids = !is_function_constant_defined(kEnvDirect) ? 1u :
 constant bool kEnvPacked = is_function_constant_defined(kEnvDirect) && kEnvDirect == 8u;
 constant bool kEnvLocal = is_function_constant_defined(kEnvDirect) && kEnvDirect == 9u;
 constant bool kEnvEight = is_function_constant_defined(kEnvDirect) && kEnvDirect == 10u;
-constant bool kEnvRead = kEnvEight || kEnvLocal || kEnvPair || kEnvTeam || kEnvShuffle || kEnvPacked || kEnvGrids != 1u ||
+constant bool kEnvStage = is_function_constant_defined(kEnvDirect) && kEnvDirect == 12u;
+constant bool kEnvRead = kEnvStage || kEnvEight || kEnvLocal || kEnvPair || kEnvTeam || kEnvShuffle || kEnvPacked || kEnvGrids != 1u ||
                          (is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u);""",
         ),
         (
@@ -1380,6 +1395,21 @@ constant bool kEnvRead = kEnvEight || kEnvLocal || kEnvPair || kEnvTeam || kEnvS
     }
     if (!(kEnvRead && affine64)) {
     constexpr uint I = (NC * S::J + 31) / 32;""",
+        ),
+        (
+            "      if (more) load(nxt);",
+            "      if (more) load(nxt);\n" + (root / "native/StageInput.inc").read_text(),
+        ),
+        (
+            "const vec<bfloat, 8> bq = xt[span * (GGUF_TABLE16_SPAN_VALUES / 8)",
+            "const vec<bfloat, 8> bq = stage ? reinterpret_cast<threadgroup vec<bfloat, 8> *>(tile)[q * 41 + fm * 5 + c] : xt[span * (GGUF_TABLE16_SPAN_VALUES / 8)",
+        ),
+        (
+            "if ((S::HasMin || S::Seeded) && S::CG == 1 && closes) {",
+            """if (stage && closes) {
+            threadgroup float2 *parts = reinterpret_cast<threadgroup float2 *>(totals);
+            sum = parts[c + 4] + parts[c];
+          } else if ((S::HasMin || S::Seeded) && S::CG == 1 && closes) {""",
         ),
         (
             "    simdgroup_barrier(mem_flags::mem_threadgroup);\n#pragma unroll\n    for (uint us",

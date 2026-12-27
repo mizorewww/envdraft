@@ -45,7 +45,10 @@ int main(int argc, char **argv) {
         [device newComputePipelineStateWithFunction:
                     [lib newFunctionWithName:@"hyper_connection_low_table16"]
                                               error:&err];
-    if (!low) {
+    auto prepare = [device newComputePipelineStateWithFunction:
+                            [lib newFunctionWithName:@"decode_linear_gguf_prepare"]
+                                                           error:&err];
+    if (!low || !prepare) {
       NSLog(@"%@", err);
       return 1;
     }
@@ -54,7 +57,8 @@ int main(int argc, char **argv) {
       uint32_t lanes, variant, fixed;
     };
     for (const auto [lanes, variant, fixed] :
-         {Case{1, 11, 16}, Case{1, 10, 8}, Case{1, 9, 0}, Case{1, 9, 2}, Case{1, 1, 0},
+         {Case{1, 12, 0}, Case{1, 12, 16}, Case{1, 11, 16}, Case{1, 10, 8},
+          Case{1, 9, 0}, Case{1, 9, 2}, Case{1, 1, 0},
           Case{2, 1, 0}, Case{1, 2, 0}, Case{1, 1, 1},
           Case{1, 1, 2}, Case{1, 1, 4}, Case{1, 1, 8}, Case{2, 1, 1},
           Case{2, 1, 2}, Case{2, 1, 4}, Case{2, 1, 8}, Case{2, 3, 0},
@@ -70,7 +74,7 @@ int main(int argc, char **argv) {
         const bool mixed = kind == 5;
         const uint32_t first = mixed ? quant_affine_format_of(4, 32) : fmt;
         const uint32_t last = mixed ? quant_affine_format_of(4, 128) : fmt;
-        const uint32_t cols = pack || variant == 11 ? 256 : fused ? 192 : 128;
+        const uint32_t cols = pack || variant >= 11 ? 256 : fused ? 192 : 128;
         id<MTLComputePipelineState> kernels[2];
         for (int direct = 0; direct < 2; ++direct) {
           auto constants = [MTLFunctionConstantValues new];
@@ -112,7 +116,7 @@ int main(int argc, char **argv) {
                       size_t(kernels[1].staticThreadgroupMemoryLength));
         for (uint32_t k : {512u, 2048u, 4096u, 8192u})
           for (uint32_t splits : {1u, 2u, 4u, 8u, 16u}) {
-            if (pack || variant == 11 ? (splits == 1 || k != 8192) : splits == 16)
+            if (pack || variant >= 11 ? (splits == 1 || k != 8192) : splits == 16)
               continue;
             if ((fixed && fixed != splits) || k / 256 < splits)
               continue;
@@ -122,6 +126,10 @@ int main(int argc, char **argv) {
                   n * (kind == GGUF_DECODE_FLOAT32 ? 4 : 2) +
                   (pack ? table16_sums_per_tile(cols) * 4 : 0);
               auto table = allocate(8 * k * 2 * lanes);
+              auto input = variant == 12 ? allocate(table.length) : nil;
+              if (input)
+                for (NSUInteger i = 0; i < input.length / 2; ++i)
+                  static_cast<uint16_t *>(input.contents)[i] = bf16();
               auto sums = allocate(table16_sums_per_tile(k) * 4 * lanes);
               auto aux = allocate(n * 2);
               auto payload = allocate(k * cols / 2);
@@ -145,8 +153,18 @@ int main(int argc, char **argv) {
                 std::memset(out[direct].contents, direct ? 0x77 : 0x22, bytes);
                 auto cb = [queue commandBuffer];
                 auto enc = [cb computeCommandEncoder];
+                if (input && !direct) {
+                  [enc setComputePipelineState:prepare];
+                  [enc setBuffer:input offset:0 atIndex:0];
+                  [enc setBuffer:table offset:0 atIndex:1];
+                  [enc setBuffer:sums offset:0 atIndex:2];
+                  [enc setBytes:&k length:4 atIndex:3];
+                  [enc dispatchThreadgroups:MTLSizeMake(k / 32, 1, 1)
+                      threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+                  [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
+                }
                 [enc setComputePipelineState:kernels[direct]];
-                [enc setBuffer:table offset:0 atIndex:0];
+                [enc setBuffer:(input && direct ? input : table) offset:0 atIndex:0];
                 [enc setBuffer:sums offset:0 atIndex:1];
                 int index = 2;
                 for (int s = 0; s < (fused ? 3 : 1); ++s) {
