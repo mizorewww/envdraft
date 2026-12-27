@@ -362,6 +362,7 @@ def file_patch(rel, changes):
             "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
         },
         "runtime/ops/MoE.cpp": {
+            "d4acad5fdca427ad1768338d2567350f25a7929b116f35c8782a97b4666cf3f0",
             "b7cb17d7201d84e0e3867453fbde31cee7adaa482ff446dd46db4ac26d21faaa",
         },
         "runtime/ops/LinearGguf.cpp": {
@@ -391,6 +392,17 @@ file_patch(
         (
             '#include "ops/MoE.hpp"',
             '#include "ops/MoE.hpp"\n#include "model/Expert.hpp"',
+        ),
+        (
+            "  if (group.chained && range == MOE_TILES_ALL) {",
+            """  // The grouping kernel fills both indirect grids. Keep its sorting,
+  // counters and tensor extents fixed when comparing two dispatches.
+  static const auto separate = std::getenv("ENVDRAFT_SEPARATE");
+  const bool split = envdraft::expert.turbo && separate && separate[0] == '1' && !separate[1] &&
+                     (group.rows == 8 || group.rows == 16) && plan.tileRows() == 8 &&
+                     !group.streamed && !group.shared_apart && shape.sharedSlices == 1 &&
+                     hidden == 2048 && intermediate == 512 && !plan.configuration().matrixTile;
+  if (group.chained && range == MOE_TILES_ALL && !split) {""",
         ),
         (
             "MoeGgufChainedParams{gateUpParams, downParams, MOE_CHAINED_POLLS}",
