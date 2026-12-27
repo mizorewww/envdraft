@@ -1,0 +1,49 @@
+{
+  "config": {
+    "backend": "mlx",
+    "depth": true,
+    "smoke": false,
+    "initial_npz": "4e58a7f1cfe461595ad2ea7404e8684013cd0447b4d51144b2f632d33e726f59",
+    "grid": "66fc219dbc1100f3a407b408b6aec3ce1d795e6d8a3ff78aff636d330387ec7a",
+    "training": 16959,
+    "seed": 318,
+    "batch": 24,
+    "lr": 0.0003,
+    "parameters": 324604,
+    "source": "7c4e6f1e59ee881872b696f2e64de8b3c1020cdfe11a9837d1cbb08a10db47b9"
+  },
+  "history": [
+    {
+      "step": 0,
+      "dev": 1.9490393362529985,
+      "states": 158,
+      "kept": 814,
+      "pool": 970,
+      "valid": 1092
+    },
+    {
+      "step": 353,
+      "dev": 1.9760295404837682,
+      "states": 158,
+      "kept": 806,
+      "pool": 962,
+      "valid": 1092
+    },
+    {
+      "step": 707,
+      "dev": 1.993310428910203,
+      "states": 158,
+      "kept": 798,
+      "pool": 962,
+      "valid": 1092
+    }
+  ],
+  "best": {
+    "step": 353,
+    "dev": 1.9760295404837682,
+    "states": 158,
+    "kept": 806,
+    "pool": 962,
+    "valid": 1092
+  }
+}
