@@ -127,9 +127,19 @@ def train(a):
         cfg["margin"] = True
     if a.refresh:
         cfg["refresh"] = True
+    augmented = None
+    train_indices = tr
+    if getattr(a, "interiors", False):
+        if not a.refresh:
+            raise ValueError("interior anchors require a fresh candidate pool")
+        from tuning.shifts import Shifted
+
+        augmented = Shifted(data, a.source, a.extra)
+        train_indices = np.arange(len(augmented.owner), dtype=np.int32)
+        cfg.update(interior=augmented.added, training=len(train_indices))
     p = warm_start(a.initial, net, cfg) if a.initial else net.start.copy()
     print(cfg, flush=True)
-    per = math.ceil(len(tr) / a.batch)
+    per = math.ceil(len(train_indices) / a.batch)
     total = per * a.epochs
     a.dest.mkdir(exist_ok=True, parents=True, mode=0o700)
     last = a.dest / "last.safetensors"
@@ -173,15 +183,23 @@ def train(a):
 
     def loss(p, inputs, ref, base, labels):
         z = net.output(p, inputs, ref, base)
-        return score(z, net, labels, prefix_loss=True, margin=a.margin, refresh=a.refresh)
+        return score(
+            z, net, labels, prefix_loss=True, margin=a.margin, refresh=a.refresh
+        )
 
     grad = mx.value_and_grad(loss)
     for i in range(state["step"], total):
         epoch, offset = divmod(i, per)
-        order = np.random.default_rng(a.seed + epoch).permutation(tr)
+        order = np.random.default_rng(a.seed + epoch).permutation(train_indices)
         batch = order[offset * a.batch : (offset + 1) * a.batch]
-        inputs, labels, ref = data.batch(batch)
+        if augmented is None:
+            inputs, labels, ref = data.batch(batch)
+        else:
+            inputs, labels, ref, synthetic = augmented.batch(batch)
         base = net.forward(inputs)
+        if augmented is not None:
+            # Only native anchors have an observed reference hidden state.
+            ref = mx.where(synthetic[:, None, None], base, ref)
         l, g = grad(p, inputs, ref, base, labels)
         step = i + 1
         lr = a.lr * min(1, step / 10) * (0.6 + 0.4 * math.cos(math.pi * i / total))
@@ -234,7 +252,14 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=318)
     parser.add_argument("--lr", type=float, default=0.00045)
     parser.add_argument("--pause-at", type=int)
-    parser.add_argument("--margin", action="store_true", help="reward consecutive greedy wins")
+    parser.add_argument(
+        "--interiors",
+        action="store_true",
+        help="train also at committed positions inside observed paths (requires --refresh)",
+    )
+    parser.add_argument(
+        "--margin", action="store_true", help="reward consecutive greedy wins"
+    )
     parser.add_argument(
         "--refresh", action="store_true", help="train against the current top-16 rivals"
     )
