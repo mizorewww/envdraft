@@ -1,0 +1,94 @@
+{
+  "adapter": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+  "training": {
+    "n": 2452,
+    "totals": {
+      "recent": {
+        "kept": 11020,
+        "gain": 0,
+        "loss": 0
+      },
+      "blocks383": {
+        "kept": 11223,
+        "gain": 415,
+        "loss": 212
+      },
+      "blocks127": {
+        "kept": 11220,
+        "gain": 367,
+        "loss": 167
+      },
+      "blocks255": {
+        "kept": 11218,
+        "gain": 397,
+        "loss": 199
+      },
+      "blocks319": {
+        "kept": 11226,
+        "gain": 413,
+        "loss": 207
+      },
+      "blocks447": {
+        "kept": 11210,
+        "gain": 425,
+        "loss": 235
+      },
+      "blocks479": {
+        "kept": 11201,
+        "gain": 417,
+        "loss": 236
+      },
+      "blocks503": {
+        "kept": 11177,
+        "gain": 417,
+        "loss": 260
+      }
+    }
+  },
+  "allocation": "blocks319",
+  "held": {
+    "n": 1198,
+    "totals": {
+      "recent": {
+        "kept": 4892,
+        "gain": 0,
+        "loss": 0
+      },
+      "blocks383": {
+        "kept": 5071,
+        "gain": 292,
+        "loss": 113
+      },
+      "blocks127": {
+        "kept": 5070,
+        "gain": 264,
+        "loss": 86
+      },
+      "blocks255": {
+        "kept": 5085,
+        "gain": 281,
+        "loss": 88
+      },
+      "blocks319": {
+        "kept": 5092,
+        "gain": 296,
+        "loss": 96
+      },
+      "blocks447": {
+        "kept": 5083,
+        "gain": 296,
+        "loss": 105
+      },
+      "blocks479": {
+        "kept": 5074,
+        "gain": 303,
+        "loss": 121
+      },
+      "blocks503": {
+        "kept": 5071,
+        "gain": 312,
+        "loss": 133
+      }
+    }
+  }
+}
