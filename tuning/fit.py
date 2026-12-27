@@ -85,16 +85,41 @@ def objective(params, model, batch, alpha, measure=False, prefix_loss=False):
     return score(z, model, batch[1:], measure, prefix_loss)
 
 
-def score(z, model, labels, measure=False, prefix_loss=False, *, margin=False):
+def rival_pool(logits, y, k=16):
+    """Training only. Gold once, then the k highest scoring distinct rivals.
+
+    The last rival is the live top-k boundary even if gold is outside it.
+    Gather its logit from the differentiable input, not from a detached copy.
+    """
+    if not 0 < k < logits.shape[-1]:
+        raise ValueError("invalid rival count")
+    top = mx.argpartition(-mx.stop_gradient(logits), k, axis=-1)[..., : k + 1]
+    raw = mx.take_along_axis(mx.stop_gradient(logits), top, axis=-1)
+    order = mx.argsort(mx.where(top == y[..., None], mx.inf, -raw), axis=-1)
+    rivals = mx.take_along_axis(top, order[..., :k], axis=-1).astype(y.dtype)
+    pool = mx.concatenate([y[..., None], rivals], axis=-1)
+    cutoff = mx.take_along_axis(logits, rivals[..., -1:], axis=-1)[..., 0]
+    return pool, cutoff
+
+
+def score(
+    z, model, labels, measure=False, prefix_loss=False, *, margin=False, refresh=False
+):
     y, valid, prev, idx, path, pool, lookup = labels
     scores = (z @ model.head.T).astype(mx.float32)
     full, truth = nll(scores, y)
+    if refresh:
+        if measure or not prefix_loss:
+            raise ValueError("label-augmented candidates are for training only")
+        # Teacher-forced edge supervision continues after a miss. Padding
+        # receives zero loss, and labels never enter the draft forward pass.
+        pool, cutoff = rival_pool(scores, y)
+        idx, path = mx.zeros_like(y), valid
     conditional = mx.take_along_axis(scores, pool, axis=-1) + edges(
         model, z, prev, pool
     )
     edge, _ = nll(conditional, idx)
-    # Entire-vocabulary supervision even on candidate misses. The
-    # conditional auxiliary term only applies to reachable prefixes.
+    # The default pool supervises edges only along reachable prefixes.
     weight = mx.array([1.0, 0.93, 0.86, 0.80, 0.74, 0.69, 0.64])[None, :]
     weight = weight * mx.where(lookup[:, None], 0.65, 1.0)
 
@@ -112,10 +137,15 @@ def score(z, model, labels, measure=False, prefix_loss=False, *, margin=False):
                 else prefix_reward(edge, path)
             )
             bonus = avg(reward, weight[:, 0])
+            membership = 0.0
+            if refresh:
+                gap = cutoff - truth[..., 0] + 0.5
+                membership = avg(0.5 * mx.logaddexp(2 * gap, 0.0), weight * valid)
             return (
                 0.25 * avg(full, weight * valid)
                 + 0.65 * avg(edge, weight * path)
                 - 0.25 * bonus
+                + 0.10 * membership
             )
         return loss
     rank = (scores > truth).sum(axis=-1)

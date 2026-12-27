@@ -125,6 +125,8 @@ def train(a):
     )
     if a.margin:
         cfg["margin"] = True
+    if a.refresh:
+        cfg["refresh"] = True
     p = warm_start(a.initial, net, cfg) if a.initial else net.start.copy()
     print(cfg, flush=True)
     per = math.ceil(len(tr) / a.batch)
@@ -171,7 +173,7 @@ def train(a):
 
     def loss(p, inputs, ref, base, labels):
         z = net.output(p, inputs, ref, base)
-        return score(z, net, labels, prefix_loss=True, margin=a.margin)
+        return score(z, net, labels, prefix_loss=True, margin=a.margin, refresh=a.refresh)
 
     grad = mx.value_and_grad(loss)
     for i in range(state["step"], total):
@@ -233,6 +235,9 @@ if __name__ == "__main__":
     parser.add_argument("--lr", type=float, default=0.00045)
     parser.add_argument("--pause-at", type=int)
     parser.add_argument("--margin", action="store_true", help="reward consecutive greedy wins")
+    parser.add_argument(
+        "--refresh", action="store_true", help="train against the current top-16 rivals"
+    )
     args = parser.parse_args()
     if min(args.batch, args.lr, args.epochs) <= 0 or args.rank < 0:
         parser.error("invalid configuration")
