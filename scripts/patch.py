@@ -440,6 +440,9 @@ def file_patch(rel, changes):
     # Known, reproducible intermediate versions only. Never overwrite an
     # unrelated local edit in a shared Splash checkout.
     previous = {
+        "runtime/metal/MetalBackend.mm": {
+            "11163d9d7ea1c32b95dc5a9959940111005b8c336f345c59406ea8742d2ee414",
+        },
         "runtime/ops/DraftSelector.cpp": {
             "3926255a2c58b4405c000c74413644f422d3edd51acc467fd66e66ed36cd3412",
         },
@@ -1277,11 +1280,34 @@ file_patch(
     ],
 )
 
-# These two dispatches always use exactly the sizes given in Gguf.h.
-# No threadgroup size, resource lifetime or barrier changes at runtime.
+# ENVDRAFT_THREADS uses the sizes from Gguf.h. ENVDRAFT_SYNC compares
+# serial encoding to explicit inter-dispatch barriers on long command lists.
 file_patch(
     "runtime/metal/MetalBackend.mm",
     [
+        (
+            "                    auto step = events.begin();",
+            """                    static const auto sync = std::getenv("ENVDRAFT_SYNC");
+                    const bool explicitSync = sync && sync[0] == '1' && !sync[1] &&
+                                              dispatches.size() >= 256;
+                    auto step = events.begin();""",
+        ),
+        (
+            "                            encoder = [command computeCommandEncoder];",
+            """                            encoder = explicitSync
+                                ? [command computeCommandEncoderWithDispatchType:MTLDispatchTypeConcurrent]
+                                : [command computeCommandEncoder];""",
+        ),
+        (
+            """                            encoderResidency.begin(encoder);
+                        }
+                        [encoder setComputePipelineState:item.pipeline];""",
+            """                            encoderResidency.begin(encoder);
+                        } else if (explicitSync) {
+                            [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
+                        }
+                        [encoder setComputePipelineState:item.pipeline];""",
+        ),
         (
             "#include <cstring>",
             '#include <cstring>\n#include <cstdlib>\n#include "metal/abi/Gguf.h"',

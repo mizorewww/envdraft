@@ -85,3 +85,11 @@ compact+gate+direct16,0,16,1,72,True,31.133,6.74,1065
 compact+gate+direct16,1,16,0,72,True,30.969,6.74,1065
 compact+gate+direct16,2,16,0,72,True,30.254,6.74,1065
 compact+gate+direct16,3,16,1,72,True,32.324,6.74,1065
+sync+gate,0,8,0,64,True,21.439,5.44,1025
+sync+gate,1,8,1,64,True,21.727,5.44,1025
+sync+gate,2,8,1,64,True,21.787,5.44,1025
+sync+gate,3,8,0,64,True,21.705,5.44,1025
+sync+gate+direct16,0,16,1,64,True,31.014,6.75,1065
+sync+gate+direct16,1,16,0,64,True,30.055,6.75,1065
+sync+gate+direct16,2,16,0,64,True,29.753,6.75,1065
+sync+gate+direct16,3,16,1,64,True,30.273,6.75,1065
