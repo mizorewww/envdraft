@@ -178,6 +178,8 @@ def reaches_floor(scores, minimum):
 
 
 KERNELS = (
+    "archive32",
+    "ahead32",
     "confirmed",
     "direct32",
     "history",
@@ -242,6 +244,10 @@ def experiment_options(
         raise ValueError("unknown kernel")
     if names.intersection({"confirmed", "direct32"}) and chain32 is None:
         raise ValueError("confirmed and direct32 require --chain32")
+    if "archive32" in names and (chain32 is None or "history" not in names):
+        raise ValueError("archive32 needs history and --chain32")
+    if "ahead32" in names and "archive32" not in names:
+        raise ValueError("ahead32 needs archive32")
     if chain32 is not None and (
         mode != "toolwide" or not 1 <= chain32 <= 32768 or "long" in names
     ):

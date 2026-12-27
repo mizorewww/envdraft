@@ -196,6 +196,29 @@ def gdn_host(s):
 
 
 def runtime(s):
+    # A skipped tail may discard the packed view. It still must retire the
+    # accepted prefix so the next step can reuse the committed archive.
+    s = one(
+        s,
+        "std::span<const uint64_t> positions) {\n    historyReady = false;",
+        "std::span<const uint64_t> positions, uint32_t cap) {\n    historyReady = false;",
+    )
+    s = one(
+        s,
+        "saveDraftHistory(graph, entries, logicalPositions);",
+        "saveDraftHistory(graph, entries, logicalPositions, step.laneCap);",
+    )
+    s = one(
+        s,
+        "positions[0]+16>envdraft::History::limit",
+        "positions[0]+(envdraft::archive32() ? cap : 16u)>envdraft::History::limit",
+    )
+    s = one(s, "|| q.cap>16 ||", "|| q.cap>(envdraft::archive32() ? 32u : 16u) ||")
+    s = one(
+        s,
+        "p.position,{16,10,1}",
+        "p.position,{envdraft::archive32() ? q.cap : 16u,10,1}",
+    )
     s = one(
         s,
         "      impl_->encodeTargetDecodeForward(target, entries, items, step, *reads);",
@@ -277,14 +300,29 @@ def runtime(s):
     s = one(
         s,
         "  if (width == 1 && requests[0]->router.audit) {",
-        """  if (wideCopy && step.rows == 32) ahead = false;
+        """  if (wideCopy && step.rows == 32 && !std::getenv("ENVDRAFT_AHEAD32")) ahead = false;
   if (width == 1 && requests[0]->router.audit) {""",
     )
     return one(s, "tree[i] = {(2u << i) - 1u,", "tree[i] = {~0u >> (31 - i),")
 
 
+def history(s):
+    s = one(
+        s,
+        "struct HistoryParams {",
+        """inline bool archive32() {
+    static const bool on = std::getenv("ENVDRAFT_ARCHIVE32") != nullptr;
+    return on;
+}
+
+struct HistoryParams {""",
+    )
+    return one(s, "retained > 16 ||", "retained > (archive32() ? 32u : 16u) ||")
+
+
 def patches():
     return {
+        "model/History.hpp": history,
         "ops/LinearGguf.cpp": lambda s: one(
             s,
             "!envdraft::expert.turbo || (lanes != 1 && lanes != 2)",

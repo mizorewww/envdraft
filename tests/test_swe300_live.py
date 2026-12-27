@@ -213,6 +213,8 @@ class LiveSweepTests(unittest.TestCase):
         for mode, kernels, threshold in (
             ("toolwide", ["confirmed"], None),
             ("toolwide", ["direct32"], None),
+            ("toolwide", ["archive32"], 24),
+            ("toolwide", ["ahead32", "history"], 24),
             ("neural", [], 24),
             ("toolwide", ["long"], 24),
             ("toolwide", [], 0),

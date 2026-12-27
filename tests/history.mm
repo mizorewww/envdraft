@@ -1,7 +1,11 @@
 // Original Splash ring layout, non-contiguous history and equal-score ties.
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
+#ifdef TEST_CHAIN32
+#include "model/History.hpp"
+#else
 #include "../native/History.hpp"
+#endif
 #include <bit>
 #include <cassert>
 #include <cmath>
@@ -40,6 +44,16 @@ static void continuity() {
   assert(hist.append(64) && !hist.append(0));
   advance(16,false);
   assert(hist.append(64) && !hist.append(16));
+#ifdef TEST_CHAIN32
+  assert(envdraft::archive32());
+  advance(32,false);
+  assert(hist.append(64) && !hist.append(32));
+  const auto oldest=hist.tokens.size()-2047;
+  hist.commit(3,t.size()+32,32);
+  t.resize(t.size()+32);
+  assert(hist.prepare(t,3,0,false)==t.size()-32);
+  assert(!hist.append(128) && hist.valid[oldest]);
+#endif
   hist.invalidate();
   assert(!hist.append(64));
   advance(7,true);
@@ -99,7 +113,7 @@ int main(int argc,char **argv) {
     assert(b); return b;
   };
   auto archive=alloc(16384*5120),dst=alloc(2048*5120),ring=alloc(2048*5120);
-  auto scores=alloc(16*4096*4), bits=alloc(4), indices=alloc((envdraft::HistoryParams::maxBlocks+2)*4);
+  auto scores=alloc(32*4096*4), bits=alloc(4), indices=alloc((envdraft::HistoryParams::maxBlocks+2)*4);
   auto *s=static_cast<float *>(scores.contents);
   auto *a=static_cast<uint16_t *>(archive.contents);
   auto *r=static_cast<uint16_t *>(ring.contents);
@@ -118,10 +132,10 @@ int main(int argc,char **argv) {
     constexpr uint32_t sizes[] = {383,127,255,319,447,479,503,1};
     p.blocks=sizes[(rep+rep/8)%8];
     const uint32_t oldRows=4*p.blocks;
-    p.cap=rep%2?16:8;
+    p.cap=8u << (rep%3);
     p.stride=4096;
-    p.position=rep==0?16368:2600+rng()%13700;
-    const uint32_t mask=(rng()% (1u<<p.cap))|1;
+    p.position=rep==2?16352:2600+rng()%13700;
+    const uint32_t mask=rep==2?~0u:(rng() & (~0u>>(32-p.cap)))|1;
     *static_cast<uint32_t *>(bits.contents)=mask;
     const auto end=p.position+std::popcount(mask);
     const auto row=std::bit_width(mask)-1;
@@ -193,7 +207,7 @@ int main(int argc,char **argv) {
       ++ok;
     }
     const uint32_t pos=rep<16 ? 4095-rep : end;
-    const uint32_t next=rep<16 ? 65535 : mask;
+    const uint32_t next=rep<16 ? ~0u : mask;
     *static_cast<uint32_t *>(bits.contents)=next;
     std::vector<uint16_t> expected(o,o+dst.length/2);
     for (uint32_t n=0;n<uint32_t(std::popcount(next));++n) {
@@ -215,7 +229,7 @@ int main(int argc,char **argv) {
     [e setBuffer:dst offset:0 atIndex:1];
     [e setBytes:&pos length:4 atIndex:2];
     [e setBytes:addr length:sizeof(addr) atIndex:3];
-    [e dispatchThreadgroups:MTLSizeMake(16,10,1) threadsPerThreadgroup:MTLSizeMake(128,1,1)];
+    [e dispatchThreadgroups:MTLSizeMake(32,10,1) threadsPerThreadgroup:MTLSizeMake(128,1,1)];
     [e endEncoding];
     [cmd commit]; [cmd waitUntilCompleted];
     if (cmd.error) {NSLog(@"%@",cmd.error);return 1;}
