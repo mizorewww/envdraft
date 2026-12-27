@@ -31,7 +31,8 @@ budgetFeatures(Block history, uint32_t generated, Block proposal,
           distinct, changes, prior,     remaining};
 }
 
-// Training only. Narrow decisions are recorded when the anchor commits.
+// Record the actual width when the anchor commits. Training can force all
+// decisions narrow, while observation must leave routing unchanged.
 // Score the alternative contiguous lookup after the response is complete.
 // An early stop before a mismatch censors the rest of the proposed span.
 struct BudgetLog {
@@ -50,6 +51,14 @@ struct BudgetLog {
     }
   };
   const char *path = nullptr;
+  bool passive = false;
+  bool forceNarrow() const { return path && !passive; }
+  void open(const char *train, const char *observe) {
+    if (train && observe)
+      throw std::invalid_argument("choose budget training or width observation");
+    path = train ? train : observe;
+    passive = observe != nullptr;
+  }
   std::vector<Step> samples;
   void add(BudgetFeatures features, Block proposal) {
     if (proposal.size() != 15)

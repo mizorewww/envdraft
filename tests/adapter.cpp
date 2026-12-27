@@ -166,7 +166,8 @@ int main(int argc, char **argv) {
   {
     envdraft::Router r;
     r.mode = envdraft::Router::ToolWide;
-    r.budget.path = ".";
+    r.budget.open(".", nullptr);
+    assert(r.budget.forceNarrow());
     std::vector<uint32_t> seq = {envdraft::toolCall, 8, 9};
     std::vector<uint32_t> candidate(15, 33);
     envdraft::Tokens chain = candidate;
@@ -184,6 +185,26 @@ int main(int argc, char **argv) {
     assert(step.matched(seq) == 15);
     seq[10] = 0;
     assert(step.matched(seq) == 7);
+    envdraft::Router passive;
+    passive.mode = envdraft::Router::ToolWide;
+    passive.budget.open(nullptr, ".");
+    assert(!passive.budget.forceNarrow());
+    std::vector<uint32_t> history(42, 20), proposal(15, 90);
+    history[0] = envdraft::toolCall;
+    envdraft::Tokens observed = proposal;
+    uint32_t matchLength = 32;
+    passive.choose(history, 41, 15, observed, matchLength);
+    assert(passive.wide && passive.budget.samples.size() == 1);
+    passive.observe(observed, observed.first(12), 16);
+    assert(passive.budget.samples[0].retained == 13);
+    assert(passive.budget.samples[0].rows == 16);
+    bool rejected = false;
+    try {
+      passive.budget.open(".", ".");
+    } catch (const std::invalid_argument &) {
+      rejected = true;
+    }
+    assert(rejected);
     seq.resize(4);
     assert(step.matched(seq) == 1);
   }

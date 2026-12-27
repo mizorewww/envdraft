@@ -275,7 +275,8 @@ public:
     }
     audit = std::getenv("ENVDRAFT_AUDIT");
     if (audit && mode == ToolWide)
-      budget.path = std::getenv("ENVDRAFT_COLLECT_BUDGET");
+      budget.open(std::getenv("ENVDRAFT_COLLECT_BUDGET"),
+                  std::getenv("ENVDRAFT_OBSERVE_BUDGET"));
     if (audit)
       capture = std::getenv("ENVDRAFT_TREE_DIR");
     if (mode == Swe) {
@@ -352,7 +353,7 @@ public:
       const auto *s = std::getenv("ENVDRAFT_ALIGN");
       return s && s[0] == '1' && !s[1];
     }();
-    if (align && mode == ToolWide && !wide && !selected && !budget.path && cap == 15) {
+    if (align && mode == ToolWide && !wide && !selected && !budget.forceNarrow() && cap == 15) {
       const auto choice = alignSelect(alignOffers(hist, generated, chain));
       if (choice.start) {
         // Runtime copies the 15 tokens before the lookup index grows.
@@ -367,7 +368,7 @@ public:
         return;
       }
     }
-    if (mode == ToolWide && chain.empty() && cap == 15 && !budget.path &&
+    if (mode == ToolWide && chain.empty() && cap == 15 && !budget.forceNarrow() &&
         hist.size() > generated && longRoute())
       wide = longWide(longFeatures(hist.last(size_t(generated) + 1), lastKept,
                                    beforeKept, priorCopy));
@@ -380,7 +381,8 @@ public:
         tournament.state[0], tournament.state[1], wide, follow.size());
     if (budget.path) {
       budget.add(features, chain);
-      wide = false;
+      if (budget.forceNarrow())
+        wide = false;
     } else {
       wide = budgetWide(features);
     }
