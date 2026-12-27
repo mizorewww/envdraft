@@ -77,3 +77,11 @@ pack+gate+direct16,0,16,1,64,True,30.695,6.75,1065
 pack+gate+direct16,1,16,0,64,True,31.656,6.75,1065
 pack+gate+direct16,2,16,0,64,True,30.895,6.75,1065
 pack+gate+direct16,3,16,1,64,True,31.463,6.75,1065
+compact+gate,0,8,0,72,True,22.361,5.53,1025
+compact+gate,1,8,1,72,True,22.115,5.53,1025
+compact+gate,2,8,1,72,True,22.796,5.53,1025
+compact+gate,3,8,0,72,True,22.141,5.53,1025
+compact+gate+direct16,0,16,1,72,True,31.133,6.74,1065
+compact+gate+direct16,1,16,0,72,True,30.969,6.74,1065
+compact+gate+direct16,2,16,0,72,True,30.254,6.74,1065
+compact+gate+direct16,3,16,1,72,True,32.324,6.74,1065
