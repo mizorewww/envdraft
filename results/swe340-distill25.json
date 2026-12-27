@@ -1,0 +1,138 @@
+{
+  "teacher": {
+    "config": {
+      "rank": 64,
+      "seed": 318,
+      "lr": 0.000012,
+      "batch": 16,
+      "epochs": 1,
+      "source": "17e7787600321f0143c94a21a2cbacb2593b857f68554fb132674a600900afcf",
+      "training": 18424,
+      "dev": 158,
+      "parameters": 12229248,
+      "margin": true,
+      "refresh": true,
+      "interior": 14204,
+      "teacher_sha256": "9adbd14f6da19975ec89aae295350dd0fd0d0e426517b108196525cba655348e",
+      "teacher_loss": "runner-up-v1",
+      "initial_sha256": "fc84cb7b7ed574ee49744045d492314971661644e44d1c44c702c9a9be2c069c",
+      "base_sha256": "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1",
+      "train_dev_only": true
+    },
+    "history": [
+      {
+        "step": 0,
+        "n": 134,
+        "native": 618,
+        "kept": 654,
+        "different": 41
+      },
+      {
+        "step": 576,
+        "n": 134,
+        "native": 618,
+        "kept": 640,
+        "different": 51
+      },
+      {
+        "step": 1152,
+        "n": 134,
+        "native": 618,
+        "kept": 643,
+        "different": 50
+      }
+    ],
+    "external": {
+      "all": {
+        "positions": 1240,
+        "baseline": 4976,
+        "kept": 4983,
+        "gained": 129,
+        "lost": 122
+      },
+      "initial": {
+        "positions": 26,
+        "baseline": 140,
+        "kept": 134,
+        "gained": 0,
+        "lost": 6
+      },
+      "post_tool": {
+        "positions": 1214,
+        "baseline": 4836,
+        "kept": 4849,
+        "gained": 129,
+        "lost": 116
+      }
+    },
+    "draft_sha256": "2498318074c81532f4727b295e50691330c23a07e1a869364b2f3d9992740b82",
+    "adapter_sha256": "bd3e6d01ff417ccecd41d3e9f7ed3de0dbfcb3ea4a0ea32b63e4c7d05c9eefb3"
+  },
+  "control": {
+    "config": {
+      "rank": 64,
+      "seed": 318,
+      "lr": 0.000012,
+      "batch": 16,
+      "epochs": 1,
+      "source": "17e7787600321f0143c94a21a2cbacb2593b857f68554fb132674a600900afcf",
+      "training": 18424,
+      "dev": 158,
+      "parameters": 12229248,
+      "margin": true,
+      "refresh": true,
+      "interior": 14204,
+      "initial_sha256": "fc84cb7b7ed574ee49744045d492314971661644e44d1c44c702c9a9be2c069c",
+      "base_sha256": "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1",
+      "train_dev_only": true
+    },
+    "history": [
+      {
+        "step": 0,
+        "n": 134,
+        "native": 618,
+        "kept": 654,
+        "different": 41
+      },
+      {
+        "step": 576,
+        "n": 134,
+        "native": 618,
+        "kept": 641,
+        "different": 51
+      },
+      {
+        "step": 1152,
+        "n": 134,
+        "native": 618,
+        "kept": 641,
+        "different": 50
+      }
+    ],
+    "external": {
+      "all": {
+        "positions": 1240,
+        "baseline": 4976,
+        "kept": 4989,
+        "gained": 115,
+        "lost": 102
+      },
+      "initial": {
+        "positions": 26,
+        "baseline": 140,
+        "kept": 135,
+        "gained": 0,
+        "lost": 5
+      },
+      "post_tool": {
+        "positions": 1214,
+        "baseline": 4836,
+        "kept": 4854,
+        "gained": 115,
+        "lost": 97
+      }
+    },
+    "draft_sha256": "8b153aa07644da8e9a9b503c895dc7a23db84e1d3d130deb6d4a9c647013c30f",
+    "adapter_sha256": "4f850fd0cc1e12ceddd24f9e85d64e1ca0477a0f9bf2de34a4ff93b6bcfe43e2"
+  }
+}
