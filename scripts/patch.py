@@ -378,12 +378,14 @@ def file_patch(rel, changes):
             "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "ddfa03a0857ab92e6cdf4e00cd94695965c5c830debe24f68cfafc9edfe3a76f",
             "2c217d898f262a09a391fc790935dd438c1badf480167e81cfcd2b0a04bff64b",
             "50a1971e5f27f7c49fba703fc037acb778371d9b41e9fd957b173ada2e498af5",
             "38d9ec3bec2e57502e5b5183f09d3c8d55395da4533e9d3f455923fe44cef2be",
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "61786dc24f19931da66ba3f7dbb1e73a746592f1a658ab718f0bfc7a0f08a5b5",
             "c56b8c1de338f3aafcf7989af55591d7f6a4d18f69e59a80a1e215d55ad496eb",
             "14bc80cfffab51ccbd718e49a5fa7419462512652019458a42bd2a941c7daaa3",
             "dd7198dce3b8322b96c1f7f9f485a986b2c3bc8938ea950d5e3a4e644041a6cf",
@@ -558,6 +560,13 @@ file_patch(
             '  const std::string suffix = "_l" + std::to_string(lanes);\n  const auto [partials, counters] = splitScratch(b, config.splits);',
             """  const std::string suffix = "_l" + std::to_string(lanes);
   const auto [partials, counters] = splitScratch(b, config.splits);
+  const auto pairRows = [&](std::span<const QuantizedSegment> tensors) {
+    static const auto pair = std::getenv("ENVDRAFT_PAIR16");
+    return envdraft::expert.turbo && lanes == 2 && pair && pair[0] == '1' && !pair[1] &&
+           std::all_of(tensors.begin(), tensors.end(), [](const QuantizedSegment &s) {
+             return s.formatId == quant_affine_format_of(4, 64);
+           });
+  };
   const auto direct = [&](std::span<const QuantizedSegment> tensors) {
     if (!envdraft::expert.turbo || (lanes != 1 && lanes != 2)) return;
     if (std::any_of(tensors.begin(), tensors.end(), [](const QuantizedSegment &s) {
@@ -567,9 +576,17 @@ file_patch(
       static const auto fixed = std::getenv("ENVDRAFT_FIXED_SPLITS");
       if (fixed && fixed[0] == '1' && !fixed[1])
         graph.specialize({{6, config.splits}});
-      graph.specialize({{5, lanes == 1 && span && span[0] == '1' && !span[1] ? 2u : 1u}});
+      graph.specialize({{5, pairRows(tensors) ? 3u :
+                             lanes == 1 && span && span[0] == '1' && !span[1] ? 2u : 1u}});
     }
   };""",
+        ),
+        (
+            "{segmentColumns(p) / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});",
+            (
+                "{segmentColumns(p) / GGUF_TILE_COLUMNS, config.splits * (pairRows(segments) ? 2u : 1u), 1}, "
+                "{GGUF_REGISTER_THREADS, 1, 1});"
+            ),
         ),
         (
             "    specializeFormats(graph, order);\n    return;\n  }\n  const auto tensor =",
@@ -577,7 +594,8 @@ file_patch(
         ),
         (
             "              {s.outputSize / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});\n    specializeEpilogue(graph, epilogue, plan.destination());",
-            """              {s.outputSize / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});
+            """              {s.outputSize / GGUF_TILE_COLUMNS, config.splits * (pairRows({&s, 1}) ? 2u : 1u), 1},
+              {GGUF_REGISTER_THREADS, 1, 1});
     specializeEpilogue(graph, epilogue, plan.destination());
     direct({&s, 1});
     if (b.lowTable) {
@@ -599,7 +617,36 @@ file_patch(
 constant uint kEnvDirect [[function_constant(5)]];
 constant uint kEnvSplits [[function_constant(6)]];
 constant uint kEnvLow [[function_constant(7)]];
-constant bool kEnvRead = is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u;""",
+constant bool kEnvPair = is_function_constant_defined(kEnvDirect) && kEnvDirect == 3u;
+constant bool kEnvRead = kEnvPair || (is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u);""",
+        ),
+        (
+            "  const uint units = spans / S::UnitSpans;",
+            """  // Two adjacent y groups own disjoint eight-row lanes. Only the final
+  // group reduces all sixteen rows, in the original K-split order.
+  const bool paired = L == 2 && kEnvPair;
+  const uint tileRow = paired ? (tg.y & 1u) : 0u;
+  if (paired) {
+    tg.y >>= 1;
+    table += tileRow * 8 * K;
+    sums += tileRow * table16_sums_per_tile(K);
+  }
+  const uint units = spans / S::UnitSpans;""",
+        ),
+        (
+            "        for (uint r = 0; r < L; ++r) {\n          const vec<bfloat, 8> bq",
+            (
+                "        for (uint r = 0; r < L; ++r) {\n"
+                "          if (paired && r) continue;\n          const vec<bfloat, 8> bq"
+            ),
+        ),
+        (
+            "for (uint i = 0; i < 2; ++i) take(r * 8 + fn + i,",
+            "for (uint i = 0; i < 2; ++i) if (!paired || !r) take((tileRow + r) * 8 + fn + i,",
+        ),
+        (
+            "if (!split_arrive_last(counter, splits, tid, arrival)) return;",
+            "if (!split_arrive_last(counter, paired ? 2 * splits : splits, tid, arrival)) return;",
         ),
         (
             "template <class F, uint L>\ninline void decode",

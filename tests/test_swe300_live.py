@@ -32,6 +32,7 @@ class LiveSweepTests(unittest.TestCase):
         for args in (
             ("toolwide", ["long-route"]),
             ("toolwide", ["tile16", "reuse16"]),
+            ("toolwide", ["pair16"]),
             ("budget", ["long", "long-route"]),
             ("toolwide", ["gate", "separate"]),
             ("toolwide", ["column", "separate"]),
