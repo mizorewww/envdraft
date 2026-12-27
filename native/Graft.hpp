@@ -60,8 +60,9 @@ struct GraftWindow {
   float logLength;
   uint32_t tail[12];
   GraftStart start[64];
+  uint32_t applied;
 };
-static_assert(sizeof(GraftWindow) == 6456);
+static_assert(sizeof(GraftWindow) == 6460);
 
 inline bool selectGraft(GraftWindow &out, std::span<const uint32_t> history,
                         std::span<const float> scores, uint32_t chain) {
@@ -85,6 +86,7 @@ inline bool selectGraft(GraftWindow &out, std::span<const uint32_t> history,
       ++kept;
   }
   out.chain = chain;
+  out.applied = 0;
   out.logLength = float(std::log1p(double(history.size())));
   for (size_t j = 0; j < 12; ++j)
     out.tail[j] = history[history.size() - 1 - j];

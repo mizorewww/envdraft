@@ -212,6 +212,8 @@ public:
   const char *capture = nullptr;
   std::vector<uint32_t> trace;
   uint64_t draftSteps = 0, aheadSteps = 0;
+  uint64_t graftSteps = 0, graftChanges = 0, graftTokens = 0;
+  bool graftPending = false;
   double gpu = 0, wall = 0, target = 0, draft = 0, tail = 0;
   uint32_t seen = 0;
   void buffers(std::span<const double> seconds) {
@@ -575,6 +577,11 @@ public:
       for (auto id : trace)
         file << id << ' ';
       file << '\n';
+    }
+    if (graftSteps) {
+      std::ofstream details(std::string(path) + ".graft", std::ios::app);
+      details << serial << ' ' << graftSteps << ' ' << graftChanges << ' '
+              << graftTokens << '\n';
     }
     std::ofstream out(path, std::ios::app);
     out << serial << ' ' << mode << ' ' << cycles << ' ' << verifyRows << ' '

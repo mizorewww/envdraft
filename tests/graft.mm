@@ -118,6 +118,8 @@ int main(int argc, char **argv) {
              sizeof(s.edges));
     }
     for (unsigned pass = 0; pass < 3; ++pass) {
+      memcpy(blocks.contents, windows.data(),
+             n * sizeof(envdraft::GraftWindow));
       memcpy(results.contents, base.data(), n * sizeof(Output));
       auto cmd = [queue commandBuffer];
       auto enc = [cmd computeCommandEncoder];
@@ -150,7 +152,9 @@ int main(int argc, char **argv) {
       const auto *out = static_cast<const Output *>(results.contents);
       for (size_t i = 0; i < n; ++i) {
         const auto &r = out[i];
-        bool bad = r.count != 8, diff = false;
+        const auto applied =
+            static_cast<envdraft::GraftWindow *>(blocks.contents)[i].applied;
+        bool bad = r.count != 8, diff = applied != samples[i].length;
         for (uint32_t j = 0; j < 8; ++j) {
           const auto &row = r.rows[j];
           if ((!j && (row.ancestors != 1 || row.depth ||

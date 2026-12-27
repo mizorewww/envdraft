@@ -15,6 +15,7 @@ struct EnvGraftWindow {
   float logLength;
   uint tail[12];
   EnvGraftStart start[64];
+  uint applied;
 };
 
 kernel void envdraft_graft(
@@ -23,7 +24,7 @@ kernel void envdraft_graft(
     device SplashTreeRow *tree [[buffer(4)]], device float2 *scores [[buffer(5)]],
     device uint *size [[buffer(6)]], device float *caps [[buffer(7)]],
     device const EnvGraftModel &model [[buffer(8)]],
-    device const EnvGraftWindow &w [[buffer(9)]],
+    device EnvGraftWindow &w [[buffer(9)]],
     uint tid [[thread_index_in_threadgroup]]) {
   static_assert(SPLASH_DRAFT_CANDIDATES == 16);
   if (size[0] < 8) return;
@@ -136,4 +137,5 @@ kernel void envdraft_graft(
     caps[at] = 1.0f;
   }
   size[0] = 8;
+  w.applied = n;
 }

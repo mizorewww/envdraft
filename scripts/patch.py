@@ -63,6 +63,13 @@ sub(
     "      commitSelected(entry, {targetTokens, laneResult.retained});",
     """      commitSelected(entry, {targetTokens, laneResult.retained});
       entry.graftEnd = 0;
+      if (entry.router.graftPending) {
+        const auto *window = static_cast<const envdraft::GraftWindow *>(entry.graftWindow.contents());
+        ++entry.router.graftSteps;
+        entry.router.graftChanges += window->applied != 0;
+        entry.router.graftTokens += window->applied;
+        entry.router.graftPending = false;
+      }
       if (envdraft::graftPath() && items.size() == 1 && entry.router.mode == envdraft::Router::ToolWide &&
           entry.blockTrace.scores && !entry.router.capture) {
         // Consume the completed QSA view before another request can reuse the arena.
@@ -418,6 +425,7 @@ sub(
         }
         const auto &window = entries[0]->graftWindow;
         static_cast<envdraft::GraftWindow *>(window.contents())->chain = proposals[0].chain();
+        entries[0]->router.graftPending = true;
         graph.add("envdraft_graft",
                   {selection.candidates, selection.unary, selection.partialValues, selection.treeTokens, selection.trees,
                    selection.treeScores, selection.treeSizes, selection.treeCaps, graftModel, window},
@@ -541,6 +549,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     "a29ed87b1b9e20e02db4b04d16f42236e6408d52921dbf6daa385c99272bb804",
     "2705ecfbf300c720413ea4dc7295de4fd0f0dbe424c324a435ae64c294d31c93",
     "45279f498f2f6b3fcd6efff49f514a4861e2754b6e8152685883de23a0c17ae3",
+    "22b8eb120fce721b0fdbf815cb9eb7b46c5cf035b273442b45c7b6ccd584043c",
 ):
     sys.exit("Refusing to overwrite local Runtime.cpp changes")
 if p.read_text() != t:
@@ -595,6 +604,7 @@ def file_patch(rel, changes):
             "3926255a2c58b4405c000c74413644f422d3edd51acc467fd66e66ed36cd3412",
         },
         "runtime/metal/kernels/decode/sampling.metal": {
+            "d2fdb1decfabd191aa6617da984515c225b7d0f7f04fa6f71907012b42306b31",
             "0a9b178dca47e8cbf0340f51f88c026d9b664b2656cbc3e580ad70e14bf929e7",
             "07e4996444518d77f34aedb93c241b376cfcb13a4b021e3adbf472f8fd2b05e2",
             "cf971fe289f06dc80efcf4204b628054d240c4de31ebba8f780989a2d4a2e007",
