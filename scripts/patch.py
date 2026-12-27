@@ -216,7 +216,12 @@ sub(
 )
 sub(
     "      entry.generatedTokens += laneResult.retained;",
-    """      entry.router.observe(entry.lookupChain, {targetTokens, laneResult.retained-1},laneResult.rows.rows);
+    """      if (items.size() == 1 && entry.router.samples.path)
+        entry.router.samples.add(entry.router.cycles, items[lane].logicalPosition, laneResult.rows.rows,
+            laneResult.maximumRetained, laneResult.retained, laneResult.accepted, entry.lookupChain.size(),
+            entry.lookupLength, entry.router.selected, laneResult.drafted, entry.router.aheadSteps,
+            timing.gpuSeconds, timing.wallSeconds, timing.bufferSeconds);
+      entry.router.observe(entry.lookupChain, {targetTokens, laneResult.retained-1},laneResult.rows.rows);
       entry.generatedTokens += laneResult.retained;""",
 )
 sub(
@@ -560,6 +565,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "2acff9a773737f9fcf858a490ca272232b3acf9f4f4ddd9352c970f461d65f1b",
     "16b133891835036f9b920264b3f580fd43789befdc0d61754d7600be7688e725",
     "c10df636627e5572ea3859a10e0f321ed410fa4a117b3c26ff1588e9bad41a9c",
     "d0e658398ec9799d1c4163a6928f0e909dcd87e2ef1e988113deff9e79cde207",
@@ -611,6 +617,7 @@ for name in (
     "Teacher.hpp",
     "Graft.hpp",
     "History.hpp",
+    "CycleProfile.hpp",
     "Policy.inc",
     "Width.hpp",
     "Width.inc",

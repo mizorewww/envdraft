@@ -4,6 +4,7 @@
 // verification stays intact.
 #include "AlignPolicy.hpp"
 #include "Budget.hpp"
+#include "CycleProfile.hpp"
 #include "Expert.hpp"
 #include "Fusion.hpp"
 #include "SharedBank.hpp"
@@ -224,6 +225,7 @@ public:
   bool graftPending = false;
   double gpu = 0, wall = 0, target = 0, draft = 0, tail = 0;
   uint32_t seen = 0;
+  CycleProfile samples;
   void buffers(std::span<const double> seconds) {
     if (!audit || seconds.size() < 2)
       return;
@@ -282,6 +284,7 @@ public:
       return;
     }
     audit = std::getenv("ENVDRAFT_AUDIT");
+    if (audit) samples.path = std::getenv("ENVDRAFT_STEP_LOG");
     if (audit && mode == ToolWide)
       budget.open(std::getenv("ENVDRAFT_COLLECT_BUDGET"),
                   std::getenv("ENVDRAFT_OBSERVE_BUDGET"));
@@ -575,6 +578,7 @@ public:
     if (audit) {
       if (budget.path)
         budget.finish(serial, trace);
+      if (samples.path) samples.finish(serial);
       if (capture && std::getenv("ENVDRAFT_LIVE_TRAIN")) {
         if (aheadSteps)
           throw std::logic_error("live captures require lookahead to be off");
