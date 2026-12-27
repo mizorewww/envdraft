@@ -76,6 +76,12 @@ class LiveSweepTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             experiment_options("toolwide", ["stage-input", "low"])
+        with self.assertRaises(ValueError):
+            experiment_options("toolwide", ["stage-input", "mix"])
+        self.assertEqual(
+            experiment_options("toolwide", ["register-input", "mix"]),
+            {"ENVDRAFT_REGISTER_INPUT": "1", "ENVDRAFT_MIX": "1"},
+        )
         for count in (1, 383, 503):
             flags = experiment_options("toolwide", ["history"], history_blocks=count)
             self.assertEqual(flags["ENVDRAFT_HISTORY_BLOCKS"], str(count))

@@ -292,8 +292,8 @@ def experiment_options(
     inputs = names.intersection({"stage-input", "register-input"})
     if (
         len(inputs) > 1
-        or (inputs and names.intersection(layouts | {"narrow-sum", "hyper", "mix"}))
-        or {"stage-input", "low"} <= names
+        or (inputs and names.intersection(layouts | {"narrow-sum", "hyper"}))
+        or ("stage-input" in names and names.intersection({"low", "mix"}))
     ):
         raise ValueError("inline input staging needs the original unprepared input")
     if len(names.intersection(layouts)) > 1:
