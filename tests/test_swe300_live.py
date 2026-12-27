@@ -35,6 +35,8 @@ class LiveSweepTests(unittest.TestCase):
             ("toolwide", ["live-width"]),
             ("toolwide", ["span", "shuffle"]),
             ("toolwide", ["grid16", "grid32"]),
+            ("toolwide", ["grid16", "pack"]),
+            ("toolwide", ["direct16", "team16", "pack"]),
             ("toolwide", ["pointer", "long"]),
             ("budget", ["pointer"]),
             ("toolwide", ["long", "live-width", "long-route"]),

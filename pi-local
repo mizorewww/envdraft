@@ -25,6 +25,9 @@ if [[ ! -x "$SPLASH/build/splash" || ! -x "$SPLASH/.venv/bin/python" ||
       "$SPLASH/runtime/model/Fusion.inc" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/model/SharedBank.hpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/model/Expert.hpp" -nt "$SPLASH/build/splash" ||
+      "$SPLASH/runtime/model/Pack.hpp" -nt "$SPLASH/build/splash" ||
+      "$SPLASH/runtime/model/ModelFactory.cpp" -nt "$SPLASH/build/splash" ||
+      "$SPLASH/runtime/ops/Weights.hpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/ops/DraftSelector.cpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/metal/kernels/decode/envdraft_direct.metal" -nt "$SPLASH/build/splash.metallib" ||
       "$SPLASH/runtime/metal/kernels/decode/sampling.metal" -nt "$SPLASH/build/splash.metallib" ||

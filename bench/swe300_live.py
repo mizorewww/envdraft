@@ -155,6 +155,7 @@ KERNELS = (
     "shuffle",
     "grid32",
     "grid16",
+    "pack",
     "pointer",
     "fixed-splits",
     "hyper",
@@ -189,7 +190,7 @@ def experiment_options(mode, kernels, reach=None, grow=False):
         raise ValueError("this route does not use direct coefficients")
     if "separate" in names and names.intersection({"gate", "column"}):
         raise ValueError("gate and column require chained passes")
-    if len(names.intersection({"span", "shuffle", "grid16", "grid32"})) > 1:
+    if len(names.intersection({"span", "shuffle", "grid16", "grid32", "pack"})) > 1:
         raise ValueError("choose one 8-row coefficient layout")
     if "long-route" in names and ("long" not in names or mode != "toolwide"):
         raise ValueError("long-route needs toolwide with long drafts")
@@ -204,7 +205,7 @@ def experiment_options(mode, kernels, reach=None, grow=False):
     if "tile16" in names and "reuse16" in names:
         raise ValueError("choose a single expert tile for 16-row steps")
     row_modes = names.intersection({"pair16", "team16"})
-    if row_modes and ("direct16" not in names or len(row_modes) > 1):
+    if row_modes and ("direct16" not in names or len(row_modes) > 1 or "pack" in names):
         raise ValueError("choose one row layout with direct16")
     if (reach is not None or grow) and mode != "toolwide":
         raise ValueError("adaptive tree experiments require toolwide")

@@ -412,6 +412,7 @@ for name in (
     "Budget.inc",
     "Long.inc",
     "Expert.hpp",
+    "Pack.hpp",
     "EnvDraft.hpp",
     "Fusion.hpp",
     "Fusion.inc",
@@ -458,6 +459,7 @@ def file_patch(rel, changes):
             "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "75e5409dae71c2f27071cb4054a293fe6d606fbb0209443981c0b734b4bd2946",
             "6f069dc1e2f7f02f44eea1e8ac42b21b19f1f10b9674857ca1fbd813fee480c2",
             "12dfa53902fb3c2981bed80dd59c20fb2fabcb963d7d4dae5d28b2da16888a8c",
             "50bf686900f217c45afc9c6252082f603c1e980fc47836f93183c56d87cbe6b9",
@@ -468,6 +470,7 @@ def file_patch(rel, changes):
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "c7063c3208601c0a6ceb9dbb3021247be9f5790a3114da14e2084d22740703bc",
             "f7d939923e6463a26c8c0712ee961a66c5d36f2591f40750f56340043cbd2176",
             "4e7cf4699382af70a32ce5c31140487f6b02a14ab0ba912be68211d69fcce041",
             "a986a28bc68490df95502600114f95678cb2d28382f04fdfad86e466de647bd7",
@@ -660,6 +663,34 @@ file_patch(
     ],
 )
 file_patch(
+    "runtime/ops/Weights.hpp",
+    [
+        (
+            "  metal::MetalBuffer norms{};",
+            "  metal::MetalBuffer norms{};\n  metal::MetalBuffer sg16{};",
+        ),
+        (
+            "  [[nodiscard]] const BlockWeights &blocks() const noexcept { return weights_; }",
+            """  [[nodiscard]] BlockWeights &packingBlocks() noexcept { return weights_; }
+  [[nodiscard]] const BlockWeights &blocks() const noexcept { return weights_; }""",
+        ),
+    ],
+)
+file_patch(
+    "runtime/model/ModelFactory.cpp",
+    [
+        (
+            '#include "ModelFactory.hpp"',
+            '#include "ModelFactory.hpp"\n#include "Pack.hpp"\n#include <cstdio>\n#include <cstdlib>',
+        ),
+        (
+            "  result.draft = loadDFlashDraftWeights(backend, draft, result.descriptor.draft);",
+            (root / "native/Pack.inc").read_text()
+            + "  result.draft = loadDFlashDraftWeights(backend, draft, result.descriptor.draft);",
+        ),
+    ],
+)
+file_patch(
     "runtime/ops/LinearGguf.cpp",
     [
         ('#include "Linear.hpp"', '#include "Linear.hpp"\n#include "model/Expert.hpp"'),
@@ -674,6 +705,11 @@ file_patch(
     };
     static const auto mode = enabled("ENVDRAFT_TEAM16") ? 4u : enabled("ENVDRAFT_PAIR16") ? 3u : 0u;
     static const auto thin = enabled("ENVDRAFT_GRID16") ? 7u : enabled("ENVDRAFT_GRID32") ? 6u : 0u;
+    if (envdraft::expert.turbo && (lanes == 1 || lanes == 2) &&
+        std::any_of(tensors.begin(), tensors.end(), [](const auto &s) { return bool(s.sg16); }) &&
+        std::all_of(tensors.begin(), tensors.end(), [](const auto &s) {
+          return s.formatId != quant_affine_format_of(4, 64) || s.sg16;
+        })) return 8u;
     if (thin && envdraft::expert.turbo && lanes == 1 && !b.lowTable && tensors.size() == 1 &&
         tensors.front().outputSize <= 2048 && tensors.front().formatId == quant_affine_format_of(4, 64))
       return thin;
@@ -725,6 +761,19 @@ file_patch(
     }""",
         ),
         (
+            '    graph.add("gguf_decode_sg_fused" + suffix,',
+            """    if (rowMode(segments) == 8)
+      for (size_t i = 0; i < 3; ++i) {
+        const auto &s = *order[std::min(i, order.size() - 1)];
+        if (s.sg16) bindings[2 + 3 * i] = s.sg16;
+      }
+    graph.add("gguf_decode_sg_fused" + suffix,""",
+        ),
+        (
+            "{b.scratch.input, b.scratch.sums, s.plane0, s.plane1Slot(), s.meta, output, partials, counters, aux},",
+            "{b.scratch.input, b.scratch.sums, layout == 8 ? s.sg16 : s.plane0, s.plane1Slot(), s.meta, output, partials, counters, aux},",
+        ),
+        (
             '    graph.add(std::string("gguf_decode_sg_") + s.name() + suffix,',
             """    const auto layout = rowMode({&s, 1});
     const uint32_t grids = layout == 6 ? 2u : layout == 7 ? 4u : 1u;
@@ -746,8 +795,23 @@ constant bool kEnvTeam = is_function_constant_defined(kEnvDirect) && kEnvDirect 
 constant bool kEnvShuffle = is_function_constant_defined(kEnvDirect) && kEnvDirect == 5u;
 constant uint kEnvGrids = !is_function_constant_defined(kEnvDirect) ? 1u :
                           kEnvDirect == 6u ? 2u : kEnvDirect == 7u ? 4u : 1u;
-constant bool kEnvRead = kEnvPair || kEnvTeam || kEnvShuffle || kEnvGrids != 1u ||
+constant bool kEnvPacked = is_function_constant_defined(kEnvDirect) && kEnvDirect == 8u;
+constant bool kEnvRead = kEnvPair || kEnvTeam || kEnvShuffle || kEnvPacked || kEnvGrids != 1u ||
                          (is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u);""",
+        ),
+        (
+            "  const auto load = [&](thread typename F::Chunk (&ch)[2][2]) __attribute__((always_inline)) {",
+            """  uint packAt = ((base / 16u) * spans + span) * 32u + lane;
+  const auto load = [&](thread typename F::Chunk (&ch)[2][2]) __attribute__((always_inline)) {
+    if constexpr (is_same_v<F, FmtAF4G64>) {
+      if (kEnvPacked) {
+        const uint4 v = reinterpret_cast<device const uint4 *>(w0)[packAt];
+        packAt += 32u;
+        ch[0][0] = v.x; ch[0][1] = v.y;
+        ch[1][0] = v.z; ch[1][1] = v.w;
+        return;
+      }
+    }""",
         ),
         (
             "  const uint units = spans / S::UnitSpans;",

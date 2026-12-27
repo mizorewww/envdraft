@@ -2,6 +2,7 @@
 // Use real compiled kernels with identical random inputs and packed weights.
 #include "metal/abi/Gguf.h"
 #include "metal/abi/HyperConnection.h"
+#include "../native/Pack.hpp"
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #include <bit>
@@ -57,13 +58,13 @@ int main(int argc, char **argv) {
           Case{1, 1, 2}, Case{1, 1, 4}, Case{1, 1, 8}, Case{2, 1, 1},
           Case{2, 1, 2}, Case{2, 1, 4}, Case{2, 1, 8}, Case{2, 3, 0},
           Case{2, 3, 4}, Case{2, 4, 0}, Case{2, 4, 4}, Case{1, 5, 0},
-          Case{1, 5, 4}, Case{1, 6, 0}, Case{1, 7, 0}})
+          Case{1, 5, 4}, Case{1, 6, 0}, Case{1, 7, 0}, Case{1, 8, 0}, Case{2, 8, 0}})
       for (uint32_t kind = 0; kind <= 6; ++kind) {
         const bool pack = kind == 6;
         if ((pack && (lanes != 1 || fixed == 1)) || (kind == 5 && variant == 4))
           continue;
         const bool fused = kind == 4 || kind == 5;
-        if (variant >= 6 && (pack || fused))
+        if ((variant == 6 || variant == 7) && (pack || fused))
           continue;
         const bool mixed = kind == 5;
         const uint32_t first = mixed ? quant_affine_format_of(4, 32) : fmt;
@@ -134,6 +135,9 @@ int main(int argc, char **argv) {
                     float(int(rng() % 4096) - 2048) / 32;
               for (NSUInteger i = 0; i < payload.length / 4; ++i)
                 static_cast<uint32_t *>(payload.contents)[i] = rng();
+              auto reordered = variant == 8 ? allocate(payload.length) : nil;
+              if (reordered)
+                envdraft::pack16(reordered.contents, payload.contents, cols, k);
               id<MTLBuffer> out[2];
               for (int direct = 0; direct < 2; ++direct) {
                 out[direct] = allocate(bytes);
@@ -145,7 +149,8 @@ int main(int argc, char **argv) {
                 [enc setBuffer:sums offset:0 atIndex:1];
                 int index = 2;
                 for (int s = 0; s < (fused ? 3 : 1); ++s) {
-                  [enc setBuffer:payload offset:s * k * 32 atIndex:index++];
+                  auto plane = direct && variant == 8 && (!mixed || s == 1) ? reordered : payload;
+                  [enc setBuffer:plane offset:s * k * 32 atIndex:index++];
                   [enc setBuffer:payload offset:0 atIndex:index++];
                   [enc setBuffer:meta offset:s * metaStride atIndex:index++];
                 }
