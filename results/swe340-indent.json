@@ -1,0 +1,62 @@
+{
+  "repo": {
+    "train": {
+      "calls": 22,
+      "tokens": 6753,
+      "edits": 3,
+      "edit_hunks": 3,
+      "raw": 1022.36,
+      "json": 1164.0,
+      "dedent": 1164.0,
+      "shift": 1164.0,
+      "edit_raw": 191.16,
+      "edit_json": 332.8,
+      "edit_dedent": 332.8,
+      "edit_shift": 332.8
+    },
+    "dev": {
+      "calls": 5,
+      "tokens": 775,
+      "edits": 1,
+      "edit_hunks": 1,
+      "raw": 48.88,
+      "json": 70.2,
+      "dedent": 70.2,
+      "shift": 70.2,
+      "edit_raw": 27.72,
+      "edit_json": 49.04,
+      "edit_dedent": 49.04,
+      "edit_shift": 49.04
+    }
+  },
+  "stdlib": {
+    "train": {
+      "calls": 81,
+      "tokens": 20555,
+      "edits": 17,
+      "edit_hunks": 30,
+      "raw": 1709.96,
+      "json": 2170.32,
+      "dedent": 2178.0,
+      "shift": 2197.24,
+      "edit_raw": 944.76,
+      "edit_json": 1405.12,
+      "edit_dedent": 1405.12,
+      "edit_shift": 1423.36
+    },
+    "dev": {
+      "calls": 27,
+      "tokens": 10676,
+      "edits": 6,
+      "edit_hunks": 11,
+      "raw": 1349.4,
+      "json": 1630.8,
+      "dedent": 1630.8,
+      "shift": 1643.44,
+      "edit_raw": 766.72,
+      "edit_json": 1048.12,
+      "edit_dedent": 1048.12,
+      "edit_shift": 1060.76
+    }
+  }
+}

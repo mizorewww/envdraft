@@ -1,0 +1,111 @@
+{
+  "jobs": [
+    {
+      "tag": "module-batchorder",
+      "split": "train",
+      "seconds": 19.33,
+      "tools": 9,
+      "passed": false,
+      "requests": 10,
+      "tokens": 2837
+    },
+    {
+      "tag": "module-cancelgroup",
+      "split": "train",
+      "seconds": 17.157,
+      "tools": 11,
+      "passed": true,
+      "requests": 12,
+      "tokens": 2315
+    },
+    {
+      "tag": "module-descending",
+      "split": "train",
+      "timeout": true,
+      "passed": false
+    },
+    {
+      "tag": "module-filedetail",
+      "split": "dev",
+      "seconds": 55.09,
+      "tools": 20,
+      "passed": true,
+      "requests": 20,
+      "tokens": 8816
+    },
+    {
+      "tag": "module-linerange",
+      "split": "train",
+      "seconds": 11.034,
+      "tools": 5,
+      "passed": true,
+      "requests": 6,
+      "tokens": 1222
+    },
+    {
+      "tag": "module-palette",
+      "split": "train",
+      "seconds": 28.402,
+      "tools": 16,
+      "passed": true,
+      "requests": 17,
+      "tokens": 4175
+    },
+    {
+      "tag": "module-quoteall",
+      "split": "train",
+      "seconds": 12.674,
+      "tools": 6,
+      "passed": true,
+      "requests": 7,
+      "tokens": 1500
+    },
+    {
+      "tag": "module-renderdict",
+      "split": "train",
+      "seconds": 13.738,
+      "tools": 7,
+      "passed": true,
+      "requests": 8,
+      "tokens": 1747
+    },
+    {
+      "tag": "module-templatego",
+      "split": "dev",
+      "seconds": 14.609,
+      "tools": 6,
+      "passed": true,
+      "requests": 7,
+      "tokens": 1887
+    },
+    {
+      "tag": "module-wildcards",
+      "split": "train",
+      "seconds": 44.856,
+      "tools": 20,
+      "passed": true,
+      "requests": 21,
+      "tokens": 6840
+    }
+  ],
+  "steps": {
+    "train": {
+      "requests": 81,
+      "output": 20636,
+      "valid": 30781,
+      "pool": 25057,
+      "path": 21612,
+      "states": 4437,
+      "copy": 1896
+    },
+    "dev": {
+      "requests": 27,
+      "output": 10703,
+      "valid": 15918,
+      "pool": 12929,
+      "path": 11068,
+      "states": 2286,
+      "copy": 1046
+    }
+  }
+}
