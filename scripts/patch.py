@@ -30,7 +30,7 @@ def sub(a, b):
 
 sub(
     '#include "model/Runtime.hpp"',
-    '#include "model/Runtime.hpp"\n#include "model/EnvDraft.hpp"',
+    '#include "model/Runtime.hpp"\n#include "model/EnvDraft.hpp"\n#include "model/Teacher.hpp"',
 )
 sub(
     "    if (value.verifyRows == VerifyRows::All) {",
@@ -145,6 +145,20 @@ sub(
     "      if (laneResult.captureLengths.targetTokens <= nextLength) {",
     """      if (entry.router.capture && items.size() == 1) {
         const auto &r = entry.router;
+        if (std::getenv("ENVDRAFT_TEACHER")) {
+          const auto &buffer = decodeArena->all(DecodeTensor::Logits);
+          const auto vocab = geometry.target.vocabularySize;
+          const auto first = size_t(laneResult.rows.first) * vocab;
+          const auto size = size_t(laneResult.rows.rows) * vocab;
+          if (first + size > buffer.sizeBytes() / sizeof(float))
+            throw std::runtime_error("short target logits");
+          std::ofstream teacher(std::string(r.capture) + "/" + std::to_string(r.serial) + ".top",
+                                std::ios::binary | std::ios::app);
+          envdraft::writeTeacher(teacher, uint32_t(r.trace.size()), laneResult.currentAnchor,
+                                 {targetTokens, laneResult.retained}, laneResult.retainedRows,
+                                 {contents<float>(buffer, "teacher") + first, size}, vocab);
+          if (!teacher.flush()) throw std::runtime_error("failed to save target scores");
+        }
         std::ofstream out(std::string(r.capture) + "/" + std::to_string(r.serial) + ".bin",
                           std::ios::binary | std::ios::app);
         const auto write = [&](const auto *p, size_t n) {
@@ -403,6 +417,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     "18bd4b10b92bb9ff4555f691fd31bb1b060e39a4fa4ee6628a644b725e38b12d",
     "9c5e7dd7b7f506feb67f7964061e44d7dd314c1a52d399942fe40094e97503ce",
     "3628357d64874be7e32cf926ff1ee440156ca21c51511f286d83984ef5cc5950",
+    "76a48439b776fe82692a15e07c5701f120dbca3f1b1a467aa62d0124c363e1dd",
 ):
     sys.exit("Refusing to overwrite local Runtime.cpp changes")
 if p.read_text() != t:
@@ -421,6 +436,7 @@ for name in (
     "Fusion.hpp",
     "Fusion.inc",
     "SharedBank.hpp",
+    "Teacher.hpp",
     "Policy.inc",
     "Width.hpp",
     "Width.inc",
