@@ -30,7 +30,7 @@ def sub(a, b):
 
 sub(
     '#include "model/Runtime.hpp"',
-    '#include "model/Runtime.hpp"\n#include "model/EnvDraft.hpp"\n#include "model/Teacher.hpp"',
+    '#include "model/Runtime.hpp"\n#include "model/EnvDraft.hpp"\n#include "model/Teacher.hpp"\n#include "model/Graft.hpp"',
 )
 sub(
     "    if (value.verifyRows == VerifyRows::All) {",
@@ -38,16 +38,17 @@ sub(
 )
 sub(
     "  MetalBuffer penaltyTable;",
-    "  MetalBuffer penaltyTable, ancestryModel;",
+    "  MetalBuffer penaltyTable, ancestryModel, graftModel;",
 )
 sub(
     "    LookupIndex lookup;",
-    "    LookupIndex lookup;\n    envdraft::Router router;\n    MetalBuffer trainingRows, trainingKV;\n    QwenTargetDecodeBuffers::BlockTrace blockTrace;\n    uint32_t trainingPosition = 0, trainingStart = 0;",
+    "    LookupIndex lookup;\n    envdraft::Router router;\n    MetalBuffer trainingRows, trainingKV, graftWindow;\n    size_t graftEnd = 0;\n    QwenTargetDecodeBuffers::BlockTrace blockTrace;\n    uint32_t trainingPosition = 0, trainingStart = 0;",
 )
 sub(
     "    decode.step = step;",
     """    decode.step = step;
-    if (lanes == 1 && entries[0]->router.capture && std::getenv("ENVDRAFT_QSA")) {
+    if (lanes == 1 && ((entries[0]->router.capture && std::getenv("ENVDRAFT_QSA")) ||
+                       (envdraft::graftPath() && entries[0]->router.mode == envdraft::Router::ToolWide))) {
       entries[0]->blockTrace = {};
       decode.blockTrace = &entries[0]->blockTrace;
     }""",
@@ -55,7 +56,28 @@ sub(
 sub(
     "  entry.id = request.id;",
     """  entry.id = request.id;
+  entry.graftEnd = 0;
   entry.router.load(impl_->geometry.target.vocabularySize);""",
+)
+sub(
+    "      commitSelected(entry, {targetTokens, laneResult.retained});",
+    """      commitSelected(entry, {targetTokens, laneResult.retained});
+      entry.graftEnd = 0;
+      if (envdraft::graftPath() && items.size() == 1 && entry.router.mode == envdraft::Router::ToolWide &&
+          entry.blockTrace.scores && !entry.router.capture) {
+        // Consume the completed QSA view before another request can reuse the arena.
+        const auto &q = entry.blockTrace;
+        const size_t end = size_t(q.position) + laneResult.retained;
+        const size_t row = laneResult.rows.first + std::bit_width(laneResult.retainedRows) - 1;
+        if (end == entry.tokens.size() && end / 4 < q.stride &&
+            row * q.stride + end / 4 <= q.scores.sizeBytes() / sizeof(float)) {
+          if (!entry.graftWindow)
+            entry.graftWindow = backend.allocateBuffer(sizeof(envdraft::GraftWindow), BufferStorage::Shared, "QSA window");
+          auto *window = static_cast<envdraft::GraftWindow *>(entry.graftWindow.contents());
+          const auto *at = contents<float>(q.scores, "QSA scores") + row*q.stride;
+          if (envdraft::selectGraft(*window, entry.tokens, {at, end/4}, 0)) entry.graftEnd = end;
+        }
+      }""",
 )
 sub(
     "  impl_->releaseImages(found->second);",
@@ -382,6 +404,25 @@ sub(
       }
       envdraft::BranchScope scorer(rerank ? &ancestryModel : nullptr);
       draftModel.addSelection(graph, selection, draft);
+      if (envdraft::graftPath() && lanes == 1 && step.rows == 8 && step.laneCap == 8 && floor == 0 &&
+          !verifyBudget && !forcedStep && !proposals[0].forced && depths[0] >= 7 && draftModel.blockRows(1) == 8 &&
+          entries[0]->router.mode == envdraft::Router::ToolWide && !entries[0]->router.capture &&
+          entries[0]->graftEnd && entries[0]->graftEnd == entries[0]->tokens.size() &&
+          entries[0]->graftEnd == logicalPositions[0] && entries[0]->constraint == ConstraintMode::None &&
+          !samplingPolicy(*entries[0]).samples() && !samplingPolicy(*entries[0]).thinkingCutoff &&
+          !envdraft::grow && !envdraft::window && !rerank && geometry.target.vocabularySize == 248320) {
+        if (!graftModel) {
+          auto bytes = backend.allocateBuffer(sizeof(envdraft::GraftModel), BufferStorage::Shared, "graft forest");
+          envdraft::readGraft(envdraft::graftPath(), *static_cast<envdraft::GraftModel *>(bytes.contents()));
+          graftModel = std::move(bytes);
+        }
+        const auto &window = entries[0]->graftWindow;
+        static_cast<envdraft::GraftWindow *>(window.contents())->chain = proposals[0].chain();
+        graph.add("envdraft_graft",
+                  {selection.candidates, selection.unary, selection.partialValues, selection.treeTokens, selection.trees,
+                   selection.treeScores, selection.treeSizes, selection.treeCaps, graftModel, window},
+                  {1,1,1}, {64,1,1});
+      }
       if (lanes == 1 && entries[0]->router.mode == envdraft::Router::Tree &&
           !verifyBudget && step.rows == 8 && step.laneCap == 8 && floor == 0 &&
           !proposals[0].forced && !samplingPolicy(*entries[0]).samples() &&
@@ -499,6 +540,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     "902e4804f908025efc3b7df21fdb4bb7f5b21398e989569f2962337af98e25a4",
     "a29ed87b1b9e20e02db4b04d16f42236e6408d52921dbf6daa385c99272bb804",
     "2705ecfbf300c720413ea4dc7295de4fd0f0dbe424c324a435ae64c294d31c93",
+    "45279f498f2f6b3fcd6efff49f514a4861e2754b6e8152685883de23a0c17ae3",
 ):
     sys.exit("Refusing to overwrite local Runtime.cpp changes")
 if p.read_text() != t:
@@ -518,6 +560,7 @@ for name in (
     "Fusion.inc",
     "SharedBank.hpp",
     "Teacher.hpp",
+    "Graft.hpp",
     "Policy.inc",
     "Width.hpp",
     "Width.inc",
@@ -552,6 +595,7 @@ def file_patch(rel, changes):
             "3926255a2c58b4405c000c74413644f422d3edd51acc467fd66e66ed36cd3412",
         },
         "runtime/metal/kernels/decode/sampling.metal": {
+            "0a9b178dca47e8cbf0340f51f88c026d9b664b2656cbc3e580ad70e14bf929e7",
             "07e4996444518d77f34aedb93c241b376cfcb13a4b021e3adbf472f8fd2b05e2",
             "cf971fe289f06dc80efcf4204b628054d240c4de31ebba8f780989a2d4a2e007",
         },
@@ -825,6 +869,7 @@ file_patch(
             (root / "native/Pointer.inc").read_text()
             + (root / "native/Pointer.metal").read_text()
             + (root / "native/Ancestors.metal").read_text()
+            + (root / "native/Graft.metal").read_text()
             + "\nkernel void draft_select_tree(",
         )
     ],
