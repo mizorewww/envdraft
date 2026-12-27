@@ -10,6 +10,7 @@ from pathlib import Path
 
 from bench.commit_jobs import jobs
 from bench.fusion_live import isolated, measure
+from bench.loops import read_lines, runs
 from bench.swe300 import PROJECTS
 from bench.width_pair import command, engine, root
 from router.bank import MODES
@@ -48,6 +49,34 @@ STAGES = [
     "draft_ms",
     "tail_ms",
 ]
+
+
+REPETITIONS = [
+    "complete_calls",
+    "distinct_call_result_pairs",
+    "repeated_runs",
+    "adjacent_duplicates",
+    "most_repeated_tool",
+    "longest_run",
+    "block_start",
+    "block_period",
+    "repeats",
+    "block_calls",
+    "block_turn_tokens",
+]
+
+
+def repetition_totals(trial, timeout):
+    """Keep the timed run intact. Count complete (action, observation) pairs."""
+    if timeout:
+        return dict.fromkeys(REPETITIONS)
+    return dict(
+        zip(
+            REPETITIONS,
+            runs(read_lines(trial / "pi.jsonl"), extended=True),
+            strict=True,
+        )
+    )
 
 
 def command_totals(state, tag, row):
@@ -205,7 +234,11 @@ def experiment_options(mode, kernels, reach=None, grow=False):
     if "pointer" in names and (mode != "toolwide" or grow or reach or "long" in names):
         raise ValueError("pointer requires the 7-position toolwide draft")
     if "live-width" in names and (
-        "long" not in names or mode != "toolwide" or "long-route" in names or grow or reach
+        "long" not in names
+        or mode != "toolwide"
+        or "long-route" in names
+        or grow
+        or reach
     ):
         raise ValueError("live-width requires the unpruned long toolwide draft")
     if "tile16" in names and "reuse16" in names:
@@ -232,6 +265,11 @@ def experiment_options(mode, kernels, reach=None, grow=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--save", type=Path, required=True)
+    parser.add_argument(
+        "--repetitions",
+        action="store_true",
+        help="report repeated Pi actions without excluding any turns",
+    )
     parser.add_argument("--repo", action="store_true", help="run EnvDraft commit tasks")
     parser.add_argument("--kernel", choices=KERNELS, action="append", default=[])
     parser.add_argument("--reach", type=int, help="per-mille minimum estimated reach")
@@ -269,7 +307,11 @@ def main():
     tasks = dict(jobs()) if args.repo else maintenance()
     scores = []
     with args.save.open("x", newline="") as out:
-        fields = COLUMNS + (STAGES if args.costs else [])
+        fields = (
+            COLUMNS
+            + (STAGES if args.costs else [])
+            + (REPETITIONS if args.repetitions else [])
+        )
         writer = csv.DictWriter(out, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
         for rep, names in enumerate(schedule(tasks)):
@@ -301,6 +343,10 @@ def main():
                             public = report(row)
                             if args.costs:
                                 public.update(command_totals(state, tag, row))
+                            if args.repetitions:
+                                public.update(
+                                    repetition_totals(state / tag, row["timeout"])
+                                )
                             writer.writerow(public)
                             out.flush()
                             print(

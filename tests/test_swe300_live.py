@@ -10,6 +10,41 @@ from bench.swe300_live import TASKS, maintenance, report, schedule, summarize
 
 
 class LiveSweepTests(unittest.TestCase):
+    def test_repetition_counts_preserve_failures_and_turn_boundaries(self):
+        from bench.swe300_live import repetition_totals
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            self.assertTrue(
+                all(x is None for x in repetition_totals(path, True).values())
+            )
+            with (path / "pi.jsonl").open("w") as fp:
+                for i, obs in enumerate(["bad", "bad", "new"]):
+                    for e in [
+                        {
+                            "type": "message_end",
+                            "message": {"role": "assistant", "usage": {"output": 8}},
+                        },
+                        {
+                            "type": "tool_execution_start",
+                            "toolCallId": i,
+                            "toolName": "edit",
+                            "args": {"a": "x"},
+                        },
+                        {
+                            "type": "tool_execution_end",
+                            "toolCallId": i,
+                            "isError": True,
+                            "result": obs,
+                        },
+                    ]:
+                        print(json.dumps(e), file=fp)
+            stats = repetition_totals(path, False)
+            self.assertEqual(stats["complete_calls"], 3)
+            self.assertEqual(stats["longest_run"], 2)
+            self.assertEqual(stats["block_turn_tokens"], 16)
+            self.assertNotIn("bad", json.dumps(stats))
+
     def test_live_experiments_are_explicit_and_nonconflicting(self):
         from bench.swe300_live import experiment_options
 
