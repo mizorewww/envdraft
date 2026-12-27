@@ -7,6 +7,31 @@ import numpy as np
 from bench.lattice import EOS
 
 
+def capped_positions(owners, meta, extra_cases, cap, seed):
+    """Keep the original mix and draw at most cap anchors per extra reply."""
+    if cap < 1 or not extra_cases:
+        raise ValueError("expected positive cap and extra cases")
+    groups = {case: [] for case in sorted(extra_cases)}
+    selected = []
+    for i, owner in enumerate(owners):
+        row = meta[owner]
+        if row["split"] != "train":
+            raise ValueError("evaluation row in training sample")
+        case = row["case"]
+        if case in groups:
+            groups[case].append(i)
+        else:
+            selected.append(i)
+    primary = len(selected)
+    rng = np.random.default_rng(seed)
+    for ids in groups.values():
+        if ids:
+            selected.extend(rng.choice(ids, size=min(len(ids), cap), replace=False))
+    if not primary or len(selected) == primary:
+        raise ValueError("both training populations must contribute")
+    return np.asarray(sorted(selected), dtype=np.int32), len(selected) - primary
+
+
 def interiors(offsets, totals, ends, retained, segments):
     """Return (base row, advance) for strict interiors of observed steps.
 

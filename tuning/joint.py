@@ -137,6 +137,25 @@ def train(a):
         augmented = Shifted(data, a.source, a.extra)
         train_indices = np.arange(len(augmented.owner), dtype=np.int32)
         cfg.update(interior=augmented.added, training=len(train_indices))
+    if getattr(a, "extra_cap", None) is not None:
+        from bench.lattice import records
+        from tuning.shifts import capped_positions
+
+        if augmented is None or a.extra is None:
+            raise ValueError("extra-cap requires interiors and extra data")
+        train_indices, extra_count = capped_positions(
+            np.asarray(augmented.owner),
+            data.meta,
+            {m["case"] for m, _ in records(a.extra)},
+            a.extra_cap,
+            a.seed,
+        )
+        cfg.update(
+            extra_cap=a.extra_cap,
+            extra_selected=extra_count,
+            training=len(train_indices),
+            interior=int(np.count_nonzero(np.asarray(augmented.shift)[train_indices])),
+        )
     teacher = None
     if getattr(a, "teacher", False):
         if augmented is None or a.extra is not None or not a.initial:
@@ -260,6 +279,9 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("dest", type=Path)
     parser.add_argument("--extra", type=Path)
+    parser.add_argument(
+        "--extra-cap", type=int, help="maximum training anchors per extra reply"
+    )
     parser.add_argument(
         "--initial", type=Path, help="compatible exported initial adapter"
     )
