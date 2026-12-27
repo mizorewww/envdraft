@@ -1414,8 +1414,10 @@ file_patch(
         ),
         (
             "                        const ComputeDispatch &dispatch = *item.source;\n                        if (!encoder) {",
-            "                        const ComputeDispatch &dispatch = *item.source;\n"
-            "                        const bool continuing = encoder != nil;\n                        if (!encoder) {",
+            (
+                "                        const ComputeDispatch &dispatch = *item.source;\n"
+                "                        const bool continuing = encoder != nil;\n                        if (!encoder) {"
+            ),
         ),
         (
             "                            encoder = [command computeCommandEncoder];",
