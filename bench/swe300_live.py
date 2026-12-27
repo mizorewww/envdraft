@@ -183,6 +183,7 @@ KERNELS = (
     "heavy16",
     "tiers16",
     "route-scores",
+    "gdn-pair",
     "direct16",
     "gate",
     "compact",

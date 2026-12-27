@@ -630,6 +630,10 @@ def file_patch(rel, changes):
     # Known, reproducible intermediate versions only. Never overwrite an
     # unrelated local edit in a shared Splash checkout.
     previous = {
+        "runtime/ops/GDN.cpp": {
+            "5cb879dbe3ac3b331a54403c57c0f25c6597d482836325332d099d78b583e7f2",
+            "eebf978ee6c071244c5844279a32be702ef28239ee57044a908155c6ee2eab98",
+        },
         "runtime/metal/kernels/shared/moe.metal": {
             "db05e9abee617949a5b9b776e36f0887b2736fb7f29f8bf9b3568014f70c58b6",
             "30ae49c7c5ba276db9f1300ed6220112fc3c7a207d1e4973f4e9d9e576a255b8",
@@ -2082,6 +2086,71 @@ file_patch(
     const bool experiment = extend && extend[0] == '1' && !extend[1];
     return lanes == 1 && (experiment || calibration().matmulLanes == MatmulLanes::Quads)
                ? longest : SPLASH_DRAFT_QUERY_ROWS;""",
+        ),
+    ],
+)
+
+# Pair adjacent lanes with one 128-bit state access each, keeping sgmatrix
+# fragment layout and every FP32 recurrence exactly as in the original scan.
+file_patch(
+    "runtime/ops/GDN.cpp",
+    [
+        ("#include <cstddef>", "#include <cstddef>\n#include <cstdlib>"),
+        (
+            "  graph.addresses(buffers.states, true);",
+            """  static const auto pair = std::getenv("ENVDRAFT_GDN_PAIR");
+  // Apple9 calibrates this path at 8 simdgroups. Keep the other
+  // geometry unchanged for the upstream bitwise equivalence test.
+  const bool paired = pair && pair[0] == '1' && !pair[1] && simdgroups == 8 && shape.headDimension == 128 &&
+      state.format == GdnStateFormat::Float32 &&
+      ((state.convolutionStateBytes | state.recurrentLayerBytes) & 15) == 0;
+  graph.specialize({{7, paired ? 1u : 0u}});
+  graph.addresses(buffers.states, true);""",
+        ),
+    ],
+)
+file_patch(
+    "runtime/metal/kernels/common/gdn_decode.h",
+    [
+        (
+            '#include "metal/kernels/common/state_codec.h"',
+            """#include "metal/kernels/common/state_codec.h"
+constant uint kEnvGdnPath [[function_constant(7)]];
+constant bool kEnvGdnPair = is_function_constant_defined(kEnvGdnPath) && kEnvGdnPath == 1u;""",
+        ),
+        (
+            """    for (uint step = 0; step < Steps; ++step)
+      state[step] = float2(*reinterpret_cast<device const vec<State, 2> *>(state_in + first(batch) + 8 * step));""",
+            """    // Lane 2j reads both fragments of the even step, 2j+1 those of
+    // the odd step. Exchange only the off-diagonal fragments.
+    const bool odd = (lane & 1u) != 0;
+    const uint base = first(batch) + (odd ? 6u : 0u);
+    if (kEnvGdnPair) {
+      for (uint step = 0; step < Steps; step += 2) {
+        const float4 v = *reinterpret_cast<device const packed_float4 *>(state_in + base + 8 * step);
+        const float2 peer = simd_shuffle_xor(odd ? v.xy : v.zw, 1);
+        state[step] = odd ? peer : v.xy;
+        state[step + 1] = odd ? v.zw : peer;
+      }
+    } else {
+      for (uint step = 0; step < Steps; ++step)
+        state[step] = float2(*reinterpret_cast<device const vec<State, 2> *>(state_in + first(batch) + 8 * step));
+    }""",
+        ),
+        (
+            """    for (uint step = 0; step < Steps; ++step)
+      *reinterpret_cast<device vec<State, 2> *>(state_out + first(batch) + 8 * step) = vec<State, 2>(state[step]);""",
+            """    if (kEnvGdnPair) {
+      for (uint step = 0; step < Steps; step += 2) {
+        const float2 evenStep = state[step], oddStep = state[step + 1];
+        const float2 peer = simd_shuffle_xor(odd ? evenStep : oddStep, 1);
+        const float4 v = odd ? float4(peer, oddStep) : float4(evenStep, peer);
+        *reinterpret_cast<device packed_float4 *>(state_out + base + 8 * step) = packed_float4(v);
+      }
+    } else {
+      for (uint step = 0; step < Steps; ++step)
+        *reinterpret_cast<device vec<State, 2> *>(state_out + first(batch) + 8 * step) = vec<State, 2>(state[step]);
+    }""",
         ),
     ],
 )

@@ -71,6 +71,9 @@ class LiveSweepTests(unittest.TestCase):
 
         self.assertEqual(experiment_options("toolwide", []), {})
         self.assertEqual(
+            experiment_options("toolwide", ["gdn-pair"]), {"ENVDRAFT_GDN_PAIR": "1"}
+        )
+        self.assertEqual(
             experiment_options("toolwide", ["local-sum"]), {"ENVDRAFT_LOCAL_SUM": "1"}
         )
         self.assertEqual(
