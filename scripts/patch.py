@@ -282,10 +282,9 @@ sub(
 )
 sub(
     "      draftModel.addSelection(graph, selection, draft);",
-    """      const auto mode = entries[0]->router.mode;
-      envdraft::GrowScope grow(lanes == 1 && !verifyBudget && step.rows == 8 &&
+    """      envdraft::GrowScope grow(lanes == 1 && !verifyBudget && step.rows == 8 &&
           step.laneCap == 8 && floor == 0 && !proposals[0].forced && !proposals[0].chain() &&
-          (mode == envdraft::Router::Direct || mode == envdraft::Router::DirectWide) &&
+          entries[0]->router.growDirect() &&
           entries[0]->constraint == ConstraintMode::None && !samplingPolicy(*entries[0]).samples());
       draftModel.addSelection(graph, selection, draft);
       if (lanes == 1 && entries[0]->router.mode == envdraft::Router::Tree &&
@@ -310,6 +309,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "8c38bc31dd50ef1b81ba3b5c62e8089e8bac3e282338d959d28a2450284bc90e",
     "d7c70033326ff33b8f601922792137973507bde134004fcf8258a67b8aeeb691",
     "c72276026c25a7ee8bcd1e9fa60830b8fa1a50d735706642c7584008a7a745a8",
     "dde60cb2be0fdfb307cb5e18568321348e202342de7aad4a956cc78b07feeb3d",

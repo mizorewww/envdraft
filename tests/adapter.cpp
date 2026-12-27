@@ -17,8 +17,12 @@ int main(int argc, char **argv) {
   setenv("ENVDRAFT_REACH", "250", 1);
   envdraft::Router priced;
   assert(priced.draftFloor() == 0);
+  setenv("ENVDRAFT_GROW", "1", 1);
+  assert(!priced.growDirect());
   priced.mode = envdraft::Router::ToolWide;
   assert(priced.draftFloor() == 0.25F);
+  assert(priced.growDirect());
+  unsetenv("ENVDRAFT_GROW");
   unsetenv("ENVDRAFT_REACH");
   setenv("ENVDRAFT_BANK", argv[1], 1);
   for (unsigned m = 0; m <= 6; m++) {

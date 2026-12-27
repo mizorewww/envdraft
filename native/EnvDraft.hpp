@@ -101,6 +101,14 @@ public:
     static const float value = reachFloor(std::getenv("ENVDRAFT_REACH"));
     return value;
   }
+  bool growDirect() const {
+    if (mode == Direct || mode == DirectWide)
+      return true;
+    if (mode != ToolWide)
+      return false;
+    static const char *setting = std::getenv("ENVDRAFT_GROW");
+    return setting && std::string_view(setting) == "1";
+  }
   bool toolsEnabled() const { return mode == ToolWide || mode == Budget || mode == Segments || mode == Ast; }
   bool integrated() const {
     return (mode >= Fusion && mode <= Stack) || mode == FusionFast ||
