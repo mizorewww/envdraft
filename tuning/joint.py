@@ -137,6 +137,16 @@ def train(a):
         augmented = Shifted(data, a.source, a.extra)
         train_indices = np.arange(len(augmented.owner), dtype=np.int32)
         cfg.update(interior=augmented.added, training=len(train_indices))
+    teacher = None
+    if getattr(a, "teacher", False):
+        if augmented is None or a.extra is not None or not a.initial:
+            raise ValueError(
+                "teacher labels require one source, a warm start and interiors"
+            )
+        from tuning.distill import TeacherLabels
+
+        teacher = TeacherLabels(a.source, augmented)
+        cfg.update(teacher_sha256=teacher.digest, teacher_loss="runner-up-v1")
     p = warm_start(a.initial, net, cfg) if a.initial else net.start.copy()
     print(cfg, flush=True)
     per = math.ceil(len(train_indices) / a.batch)
@@ -181,10 +191,16 @@ def train(a):
 
     checkpoint()
 
-    def loss(p, inputs, ref, base, labels):
+    def loss(p, inputs, ref, base, labels, targets):
         z = net.output(p, inputs, ref, base)
         return score(
-            z, net, labels, prefix_loss=True, margin=a.margin, refresh=a.refresh
+            z,
+            net,
+            labels,
+            prefix_loss=True,
+            margin=a.margin,
+            refresh=a.refresh,
+            teacher=targets,
         )
 
     grad = mx.value_and_grad(loss)
@@ -200,7 +216,8 @@ def train(a):
         if augmented is not None:
             # Only native anchors have an observed reference hidden state.
             ref = mx.where(synthetic[:, None, None], base, ref)
-        l, g = grad(p, inputs, ref, base, labels)
+        targets = teacher.batch(batch) if teacher is not None else None
+        l, g = grad(p, inputs, ref, base, labels, targets)
         step = i + 1
         lr = a.lr * min(1, step / 10) * (0.6 + 0.4 * math.cos(math.pi * i / total))
         norm = adam(p, m, v, g, step, lr)
@@ -252,6 +269,11 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=318)
     parser.add_argument("--lr", type=float, default=0.00045)
     parser.add_argument("--pause-at", type=int)
+    parser.add_argument(
+        "--teacher",
+        action="store_true",
+        help="use target runner-up logits during training only",
+    )
     parser.add_argument(
         "--interiors",
         action="store_true",

@@ -103,8 +103,18 @@ def rival_pool(logits, y, k=16):
 
 
 def score(
-    z, model, labels, measure=False, prefix_loss=False, *, margin=False, refresh=False
+    z,
+    model,
+    labels,
+    measure=False,
+    prefix_loss=False,
+    *,
+    margin=False,
+    refresh=False,
+    teacher=None,
 ):
+    if teacher is not None and (measure or not prefix_loss or not refresh):
+        raise ValueError("teacher scores require a refreshed training objective")
     y, valid, prev, idx, path, pool, lookup = labels
     scores = (z @ model.head.T).astype(mx.float32)
     full, truth = nll(scores, y)
@@ -141,11 +151,17 @@ def score(
             if refresh:
                 gap = cutoff - truth[..., 0] + 0.5
                 membership = avg(0.5 * mx.logaddexp(2 * gap, 0.0), weight * valid)
+            extra = 0.0
+            if teacher is not None:
+                from tuning.distill import auxiliary
+
+                extra = auxiliary(model, z, scores, prev, valid, weight, teacher)
             return (
                 0.25 * avg(full, weight * valid)
                 + 0.65 * avg(edge, weight * path)
                 - 0.25 * bonus
                 + 0.10 * membership
+                + extra
             )
         return loss
     rank = (scores > truth).sum(axis=-1)
