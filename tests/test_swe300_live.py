@@ -129,6 +129,19 @@ class LiveSweepTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 experiment_options(*args)
 
+    def test_indexed_gate_requires_sixteen_input_rows_in_eight_row_tiles(self):
+        from bench.swe300_live import experiment_options
+
+        self.assertEqual(
+            experiment_options("toolwide", ["direct16", "indexed"]),
+            {"ENVDRAFT_DIRECT16": "1", "ENVDRAFT_INDEXED": "1"},
+        )
+        with self.assertRaises(ValueError):
+            experiment_options("toolwide", ["indexed"])
+        for flag in ("reuse16", "tile16", "compact", "separate"):
+            with self.assertRaises(ValueError):
+                experiment_options("toolwide", ["direct16", "indexed", flag])
+
     def test_kernel_override_stays_in_the_run(self):
         import os
 

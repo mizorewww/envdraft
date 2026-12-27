@@ -181,6 +181,7 @@ KERNELS = (
     "direct16",
     "gate",
     "compact",
+    "indexed",
     "align",
     "span",
     "shuffle",
@@ -230,6 +231,11 @@ def experiment_options(
         raise ValueError("gate, column and compact require chained passes")
     if "compact" in names and names.intersection({"reuse16", "tile16"}):
         raise ValueError("compact requires the eight-row expert tile")
+    if "indexed" in names and (
+        "direct16" not in names
+        or names.intersection({"reuse16", "tile16", "compact", "separate"})
+    ):
+        raise ValueError("indexed requires direct16 and chained eight-row expert tiles")
     if "align" in names and (mode != "toolwide" or "long" in names):
         raise ValueError("shifted matches use the standard toolwide draft")
     if len(names.intersection({"span", "shuffle", "grid16", "grid32", "pack"})) > 1:
