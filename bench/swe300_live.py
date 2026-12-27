@@ -182,6 +182,7 @@ KERNELS = (
     "history-drop",
     "heavy16",
     "tiers16",
+    "route-scores",
     "direct16",
     "gate",
     "compact",

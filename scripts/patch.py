@@ -631,6 +631,7 @@ def file_patch(rel, changes):
     # unrelated local edit in a shared Splash checkout.
     previous = {
         "runtime/metal/kernels/shared/moe.metal": {
+            "db05e9abee617949a5b9b776e36f0887b2736fb7f29f8bf9b3568014f70c58b6",
             "30ae49c7c5ba276db9f1300ed6220112fc3c7a207d1e4973f4e9d9e576a255b8",
             "8c024de72d9db88282f095129cf314e5c173eaf5f30e3b9bcb53138427411a8f",
         },
@@ -661,6 +662,7 @@ def file_patch(rel, changes):
             "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
         },
         "runtime/ops/MoE.cpp": {
+            "c0c39283946e41d57949e870338409a2ce2370fba5e81512ce7d07e509da9f1a",
             "21e7cec8dc78952fb917f197eb14e44ff78688b9fa9ebbb5cf6b347c9c702c85",
             "fd0059bcbd93a9335577c9f6dea9e5302577cf069c3742d4209b257f5a63b8db",
             "c73bbe119e705dc13d510739ebd8b5aa7a1517cafcfac37789fb39b7ee2ebd24",
@@ -798,12 +800,21 @@ void addExperts(metal::CommandGraph &graph,""",
                  scratch.groupedInput, scratch.selectedExperts, scratch.routingWeights, rows, shape,
                  plan.configuration().router);""",
             """  static const auto join = std::getenv("ENVDRAFT_ROUTE");
-  const bool fusedRoute = join && join[0] == '1' && !join[1] && lanes == 1 &&
+  static const auto scores = std::getenv("ENVDRAFT_ROUTE_SCORES");
+  const bool scoreEnabled = scores && scores[0] == '1' && !scores[1] &&
+      weights.router.formatId == GGUF_FMT_BF16;
+  const bool fusedRoute = (scoreEnabled || (join && join[0] == '1' && !join[1])) && lanes == 1 &&
       (rows == 8 || rows == 16) && group.chained && !group.streamed && !group.shared_apart &&
       shape.router == MoeRouter::Softmax && !shape.selectionBias && shape.sharedGate &&
       shape.sharedSlices == 1 && shape.expertsPerToken == 8 && shape.routerWidth() == 256 &&
       shape.hiddenSize == 2048 && shape.experts == 256;
-  if (fusedRoute)
+  const bool scored = scoreEnabled && fusedRoute;
+  if (scored)
+    graph.add("envdraft_route_scores", {buffers.input, weights.router.plane0, scratch.groupedInput,
+        weights.sharedScalarGate.plane0, scratch.routingWeights},
+        GgufFloatParams{rows, 2048, {256,0}, {256,0}, {0,0}, 0},
+        {32+rows,1,1}, {256,1,1});
+  else if (fusedRoute)
     addGgufFloat(graph, buffers.input, weights.router, scratch.groupedInput, rows, 256, 0,
                  FloatOutput::Float32, plan.configuration().router);
   else
@@ -893,7 +904,8 @@ void addExperts(metal::CommandGraph &graph,""",
         group.tile_rows == 8 && group.chained && !group.streamed && !group.shared_apart &&
         shape.hiddenSize == 2048 && shape.expertIntermediateSize == 512 &&
         shape.sharedSlices == 1 && shape.expertsPerToken == 8 && shape.experts == 256;
-    graph.specialize({{0, reorder ? envdraft::expert.order : wide ? wideOrder : 1u}});
+    const uint32_t order = reorder ? envdraft::expert.order : wide ? wideOrder : 1u;
+    graph.specialize({{0, order | (scored ? 256u : 0u)}});
   }
   if (lanes && envdraft::expert.histogram)
     graph.host([path = envdraft::expert.histogram, count = scratch.tileCount,
@@ -901,6 +913,16 @@ void addExperts(metal::CommandGraph &graph,""",
       envdraft::recordTiles<MoeTileDescriptor>(path, count, desc, experts);
     });""",
         ),
+    ],
+)
+file_patch(
+    "runtime/metal/kernels/shared/gguf_float.metal",
+    [
+        (
+            "GGUF_FLOAT_KERNEL(gguf_float_bf16_f32, bfloat, float)",
+            "GGUF_FLOAT_KERNEL(gguf_float_bf16_f32, bfloat, float)\n"
+            + (root / "native/RouteScores.inc").read_text(),
+        )
     ],
 )
 # Use the otherwise unused w component of the resident-only prefix scan.
@@ -917,7 +939,8 @@ file_patch(
             '#include "metal/abi/KernelABI.h"',
             """#include "metal/abi/KernelABI.h"
 constant uint kEnvOrder [[function_constant(0)]];
-constant uint kEnvSchedule = is_function_constant_defined(kEnvOrder) ? kEnvOrder : 0u;""",
+constant uint kEnvSchedule = is_function_constant_defined(kEnvOrder) ? kEnvOrder & 255u : 0u;
+constant bool kEnvScored = is_function_constant_defined(kEnvOrder) && (kEnvOrder & 256u);""",
         ),
         (
             "  const uint4 own = absent ? uint4(0, expert_tiles, 0, count) : uint4(expert_tiles, 0, count, 0);",

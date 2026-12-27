@@ -24,7 +24,7 @@ kernel void envdraft_route_verified(
   for (uint row = simd_group; row < params.rows; row += 8) {
     const uint base = row * 9;
     float total = 0;
-    for (uint part = 0; part < 8; ++part) {
+    if (!kEnvScored) for (uint part = 0; part < 8; ++part) {
       float scalar = 0;
       for (uint i = 32 * part + simd_lane; i < 2048; i += 256)
         scalar += float(input[row * 2048 + i]) * shared_gate[i];
@@ -32,7 +32,7 @@ kernel void envdraft_route_verified(
     }
     if (!simd_lane) {
       selected[base + 8] = params.experts;
-      routing_weights[base + 8] = splash_sigmoid(total);
+      if (!kEnvScored) routing_weights[base + 8] = splash_sigmoid(total);
     }
     float lane_scores[8];
     for (uint slot = 0; slot < 8; ++slot) {

@@ -1,6 +1,7 @@
 // Compare the same scratch buffers consumed by the chained experts. Atomic
 // arrival order can change the permutation within a tile, so verify its
 // inverse.
+#include "metal/abi/Gguf.h"
 #include "metal/abi/MoE.h"
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
@@ -30,7 +31,7 @@ int main(int argc, char **argv) {
     }
     auto pipeline = [&](NSString *name, uint32_t order = 1) {
       auto values = [MTLFunctionConstantValues new];
-      if (![name isEqualToString:@"moe_route_select_f32"])
+      if (order && ![name isEqualToString:@"moe_route_select_f32"])
         [values setConstantValue:&order type:MTLDataTypeUInt atIndex:0];
       NSError *error = nil;
       auto fn = [lib newFunctionWithName:name
@@ -50,6 +51,9 @@ int main(int argc, char **argv) {
     auto select = pipeline(@"moe_route_select_f32");
     auto group = pipeline(@"moe_group_routes_verified");
     auto fused = pipeline(@"envdraft_route_verified");
+    auto routed = pipeline(@"envdraft_route_verified", 257);
+    auto scores = pipeline(@"envdraft_route_scores", 0);
+    auto stock = pipeline(@"gguf_float_bf16_f32", 0);
     auto heavy = pipeline(@"moe_group_routes_verified", 2);
     auto tiers = pipeline(@"moe_group_routes_verified", 4);
     auto make = [&]() {
@@ -63,12 +67,18 @@ int main(int argc, char **argv) {
     }
     std::mt19937 rng(209);
     std::uniform_real_distribution<float> dist(-1.f, 1.f);
+    auto router = [device newBufferWithLength:256 * 2048 * sizeof(uint16_t)
+                                      options:MTLResourceStorageModeShared];
+    auto projected = make();
+    unsigned logits = 0;
     int compared = 0;
     unsigned split = 0;
-    for (unsigned order : {1u, 2u, 4u})
+    for (unsigned variant : {1u, 2u, 4u, 257u})
       for (unsigned rows : {8u, 16u})
         for (unsigned t = 0; t < 64; ++t)
           @autoreleasepool {
+            const unsigned order = variant & 255;
+            const bool precompute = variant == 257;
             const unsigned valid = 1 + t % rows;
             const MoeRouteParams route{rows, 2048, 256, 8};
             const MoeGroupParams params{rows, 8, 8, 256, 16, 32, 0, 1, 1, 0};
@@ -92,6 +102,25 @@ int main(int argc, char **argv) {
               [enc dispatchThreadgroups:MTLSizeMake(n, 1, 1)
                   threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
             };
+            if (precompute) {
+              if (!t)
+                for (unsigned i = 0; i < 256 * 2048; ++i)
+                  static_cast<uint16_t *>(router.contents)[i] =
+                      std::bit_cast<uint32_t>(dist(rng)) >> 16;
+              const GgufFloatParams p{rows,     2048,   {256, 0},
+                                      {256, 0}, {0, 0}, 0};
+              for (int j = 0; j < 2; ++j) {
+                [enc setComputePipelineState:j ? scores : stock];
+                [enc setBuffer:buf[0][9] offset:0 atIndex:0];
+                [enc setBuffer:router offset:0 atIndex:1];
+                [enc setBuffer:j ? projected : buf[0][8] offset:0 atIndex:2];
+                [enc setBuffer:j ? buf[0][10] : router offset:0 atIndex:3];
+                [enc setBuffer:buf[j][11] offset:0 atIndex:4];
+                [enc setBytes:&p length:sizeof(p) atIndex:5];
+                launch(32 + (j ? rows : 0));
+              }
+              buf[1][8] = projected;
+            }
             [enc setComputePipelineState:select];
             unsigned slot = 0;
             for (int k : {8, 9, 10, 0, 11})
@@ -99,7 +128,10 @@ int main(int argc, char **argv) {
             [enc setBytes:&route length:sizeof(route) atIndex:5];
             launch(rows);
             for (unsigned j = 0; j < 2; ++j) {
-              auto alternate = order == 1 ? fused : order == 2 ? heavy : tiers;
+              auto alternate = precompute   ? routed
+                               : order == 1 ? fused
+                               : order == 2 ? heavy
+                                            : tiers;
               [enc setComputePipelineState:j ? alternate : group];
               const unsigned n = j && order == 1 ? 12 : 8;
               for (unsigned k = 0; k < n; ++k)
@@ -119,6 +151,11 @@ int main(int argc, char **argv) {
             auto words = [&](unsigned j, unsigned k) {
               return static_cast<uint32_t *>(buf[j][k].contents);
             };
+            if (precompute) {
+              if (memcmp(words(0, 8), words(1, 8), rows * 256 * sizeof(float)))
+                return 10;
+              logits += rows * 256;
+            }
             if (order == 1)
               for (int k : {0, 11})
                 for (unsigned r = 0; r < 9 * rows; ++r) {
@@ -183,8 +220,8 @@ int main(int argc, char **argv) {
     if (!split)
       return 9;
     printf("256 reordered tile maps, %u 9/10-row split experts\n", split);
-    printf(
-        "128 route pairs, %d exact IDs and FP32 weights, checked tile maps\n",
-        compared);
+    printf("256 route pairs, %d exact IDs and FP32 weights, %u exact scores, "
+           "checked tile maps\n",
+           compared, logits);
   }
 }
