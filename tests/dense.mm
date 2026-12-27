@@ -40,8 +40,11 @@ int main(int argc, char **argv) {
     };
     constexpr uint32_t fmt = quant_affine_format_of(4, 64);
     uint32_t tests = 0;
-    struct Case { uint32_t lanes, variant; };
-    for (const auto [lanes, variant] : {Case{1, 1}, Case{2, 1}, Case{1, 2}})
+    struct Case { uint32_t lanes, variant, fixed; };
+    for (const auto [lanes, variant, fixed] : {
+             Case{1, 1, 0}, Case{2, 1, 0}, Case{1, 2, 0},
+             Case{1, 1, 1}, Case{1, 1, 2}, Case{1, 1, 4}, Case{1, 1, 8},
+             Case{2, 1, 1}, Case{2, 1, 2}, Case{2, 1, 4}, Case{2, 1, 8}})
     for (uint32_t kind = 0; kind <= 5; ++kind) {
       const bool fused = kind >= 4;
       const bool mixed = kind == 5;
@@ -62,6 +65,8 @@ int main(int argc, char **argv) {
           set(GGUF_CONSTANT_DECODE_EPILOGUE, kind);
         if (direct)
           set(5, variant);
+        if (direct && fixed)
+          set(6, fixed);
         auto name = [NSString stringWithFormat:@"gguf_decode_sg_%@_l%u",
                                                fused ? @"fused" : @"af4g64", lanes];
         auto fn = [lib newFunctionWithName:name
@@ -80,7 +85,7 @@ int main(int argc, char **argv) {
                     size_t(kernels[1].staticThreadgroupMemoryLength));
       for (uint32_t k : {512u, 2048u, 4096u, 8192u})
         for (uint32_t splits : {1u, 2u, 4u, 8u}) {
-          if (k / 256 < splits)
+          if ((fixed && fixed != splits) || k / 256 < splits)
             continue;
           @autoreleasepool {
             const uint32_t n = 8 * cols * lanes;

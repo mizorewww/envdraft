@@ -355,17 +355,27 @@ def file_patch(rel, changes):
         if modified.count(a) != 1:
             raise ValueError(a)
         modified = modified.replace(a, b)
+    # Known, reproducible intermediate versions only. Never overwrite an
+    # unrelated local edit in a shared Splash checkout.
     previous = {
-        "runtime/ops/MoE.cpp": "b7cb17d7201d84e0e3867453fbde31cee7adaa482ff446dd46db4ac26d21faaa",
-        "runtime/ops/LinearGguf.cpp": "50a1971e5f27f7c49fba703fc037acb778371d9b41e9fd957b173ada2e498af5",
-        "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": "4a2838c0434fd40ed30bac601d353ddf5cd4d5de2448d36711070aba248796b6",
+        "runtime/ops/MoE.cpp": {
+            "b7cb17d7201d84e0e3867453fbde31cee7adaa482ff446dd46db4ac26d21faaa",
+        },
+        "runtime/ops/LinearGguf.cpp": {
+            "50a1971e5f27f7c49fba703fc037acb778371d9b41e9fd957b173ada2e498af5",
+            "38d9ec3bec2e57502e5b5183f09d3c8d55395da4533e9d3f455923fe44cef2be",
+            "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
+        },
+        "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "4a2838c0434fd40ed30bac601d353ddf5cd4d5de2448d36711070aba248796b6",
+            "7f87ebd33d11ca9664bb0dcadae08d3f0abf2e58f4b681b313ca0dbc0514cad3",
+            "d70e5b20754a52ba72e2a95e942a8a2646fe6d25b896b9376fc7a357307b7da9",
+        },
     }
-    upgrade = {
-        "runtime/ops/LinearGguf.cpp": "38d9ec3bec2e57502e5b5183f09d3c8d55395da4533e9d3f455923fe44cef2be",
-        "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": "7f87ebd33d11ca9664bb0dcadae08d3f0abf2e58f4b681b313ca0dbc0514cad3",
-    }
-    if (path.read_text() not in (original, modified)
-        and hashlib.sha256(path.read_bytes()).hexdigest() not in (previous.get(rel), upgrade.get(rel))):
+    if (
+        path.read_text() not in (original, modified)
+        and hashlib.sha256(path.read_bytes()).hexdigest() not in previous.get(rel, ())
+    ):
         sys.exit("Refusing to overwrite " + rel)
     if path.read_text() != modified:
         path.write_text(modified)
@@ -505,6 +515,9 @@ file_patch(
           return s.formatId == quant_affine_format_of(4, 64);
         })) {
       static const auto span = std::getenv("ENVDRAFT_SPAN");
+      static const auto fixed = std::getenv("ENVDRAFT_FIXED_SPLITS");
+      if (fixed && fixed[0] == '1' && !fixed[1])
+        graph.specialize({{6, config.splits}});
       graph.specialize({{5, lanes == 1 && span && span[0] == '1' && !span[1] ? 2u : 1u}});
     }
   };""",
@@ -526,7 +539,13 @@ file_patch(
             "namespace gguf_sg {",
             """namespace gguf_sg {
 constant uint kEnvDirect [[function_constant(5)]];
+constant uint kEnvSplits [[function_constant(6)]];
 constant bool kEnvRead = is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u;""",
+        ),
+        (
+            "groups = K / 32, splits = p.splits;",
+            "groups = K / 32, splits = is_function_constant_defined(kEnvSplits) ? "
+            "kEnvSplits : p.splits;",
         ),
         (
             "  float2 acc[L][2];\n#pragma unroll",
