@@ -126,7 +126,7 @@ def conv(x, d, base, stage, residual=None):
     return y.bfloat16()
 
 
-def forward(inputs, w):
+def forward(inputs, w, *, layers=None):
     x, kv, pos = inputs
     b = len(x)
     width = x.shape[1]
@@ -177,6 +177,8 @@ def forward(inputs, w):
         x = conv(
             linear((F.silu(gate) * up).bfloat16(), "mlp.down_proj"), dynamic, base, 1, x
         )
+        if layers is not None:
+            layers.append(x)
     return x
 
 
