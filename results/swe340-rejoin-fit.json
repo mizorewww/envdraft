@@ -1,0 +1,115 @@
+{
+  "train": {
+    "states": 10143,
+    "offered": 306,
+    "offers": 487,
+    "retained": 46282,
+    "either_net": 980.3
+  },
+  "base": {
+    "states": 168,
+    "offered": 8,
+    "offers": 13,
+    "retained": 754,
+    "either_net": 0,
+    "cpu": {
+      "6": {
+        "selected": 4,
+        "wide": 4,
+        "net": -21.16,
+        "gain": 0,
+        "loss": 21.16
+      },
+      "9": {
+        "selected": 4,
+        "wide": 3,
+        "net": -22.18,
+        "gain": 0,
+        "loss": 22.18
+      },
+      "12": {
+        "selected": 4,
+        "wide": 0,
+        "net": -13.0,
+        "gain": 0,
+        "loss": 13.0
+      }
+    },
+    "draft": {
+      "6": {
+        "selected": 4,
+        "wide": 3,
+        "net": -19.12,
+        "gain": 0,
+        "loss": 19.12
+      },
+      "9": {
+        "selected": 4,
+        "wide": 1,
+        "net": -16.06,
+        "gain": 0,
+        "loss": 16.06
+      },
+      "12": {
+        "selected": 4,
+        "wide": 0,
+        "net": -13.0,
+        "gain": 0,
+        "loss": 13.0
+      }
+    }
+  },
+  "other": {
+    "states": 2329,
+    "offered": 143,
+    "offers": 244,
+    "retained": 10631,
+    "either_net": 420.24,
+    "cpu": {
+      "6": {
+        "selected": 34,
+        "wide": 31,
+        "net": 198.76,
+        "gain": 239.04,
+        "loss": 40.28
+      },
+      "9": {
+        "selected": 29,
+        "wide": 21,
+        "net": 127.74,
+        "gain": 163.1,
+        "loss": 35.36
+      },
+      "12": {
+        "selected": 29,
+        "wide": 6,
+        "net": 96.52,
+        "gain": 116.52,
+        "loss": 20.0
+      }
+    },
+    "draft": {
+      "6": {
+        "selected": 55,
+        "wide": 51,
+        "net": 246.96,
+        "gain": 308.44,
+        "loss": 61.48
+      },
+      "9": {
+        "selected": 55,
+        "wide": 38,
+        "net": 218.72,
+        "gain": 264.9,
+        "loss": 46.18
+      },
+      "12": {
+        "selected": 54,
+        "wide": 26,
+        "net": 161.92,
+        "gain": 203.0,
+        "loss": 41.08
+      }
+    }
+  }
+}

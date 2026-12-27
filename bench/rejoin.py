@@ -13,10 +13,10 @@ from bench.lattice import records
 from router.rejoin import Rejoin
 
 
-def audit(path, tokenizer, train, price):
+def audit(path, tokenizer, train, price, *, split="dev", collect=None):
     totals = Counter()
     for m, steps in records(path):
-        if m["split"] != "dev" or m["digest"] in train or m.get("draft") == 0:
+        if m["split"] != split or m["digest"] in train or m.get("draft") == 0:
             continue
         file = (path / f"{m['serial']}.ids").resolve(strict=True)
         request = file.parent / "agent" / "requests" / file.with_suffix(".json").name
@@ -35,10 +35,14 @@ def audit(path, tokenizer, train, price):
             if not paths:
                 continue
             totals.update(offered=1, offers=len(paths))
+            if collect is not None:
+                record = collect(visible, paths, s.chain, s.candidates, s.prob)
             # Decisions up to this point access the committed prefix only.
             # From here the reference is for counting the optimistic gain.
             reference = ids[stop : stop + 15]
             matches = [hits(p, reference) for p in paths]
+            if collect is not None:
+                record(matches, s.retained)
             best = max(matches)
             gain = min(best, 7) + 1 - s.retained
             wide = best + 1 - s.retained - price
