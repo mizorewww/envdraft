@@ -2,10 +2,25 @@ import unittest
 
 import numpy as np
 
-from tuning.walk import walk
+from tuning.walk import frontiers, walk
 
 
 class WalkTest(unittest.TestCase):
+    def test_only_reachable_parents(self):
+        ids = np.broadcast_to(np.arange(16), (3, 7, 16))
+        probs = np.ones((3, 7, 16, 16), dtype=np.float32) / 16
+        # Row zero has rank-2 gold, then a rank-1 child of that specific ID.
+        probs[0, 1, 1, 11] += 1
+        probs /= probs.sum(-1, keepdims=True)
+        gold = np.full((3, 7), -1)
+        gold[0, :3] = [1, 11, 12]
+        gold[1, :3] = [0, 18, 0]
+        gold[2, :3] = [0, 0, 0]
+        f = frontiers(ids, probs, np.zeros(3), gold)
+        np.testing.assert_array_equal(f["spine"], [1, 2, 4])
+        np.testing.assert_array_equal(f["top4"], [3, 2, 4])
+        np.testing.assert_array_equal(f["top16"], [4, 2, 4])
+
     def test_greedy_and_oracle(self):
         self.assertEqual(walk([2, 3, 1, 1]), ([0, 2, 3], 2))
         self.assertEqual(walk([8, 2, 1]), ([0], 1))

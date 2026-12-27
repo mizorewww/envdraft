@@ -16,7 +16,7 @@ from tuning.contexts import frames
 from tuning.data import normalize
 from tuning.export import digest
 from tuning.network import Network
-from tuning.prefix import replay_hidden
+from tuning.prefix import distribution, keep
 from tuning.shifts import committed, embeddings
 
 
@@ -68,6 +68,27 @@ def trajectories(folder, seen):
         yield raw[:n], first, tape, captures, len(raw) - n
 
 
+def frontiers(ids, probs, anchor, gold):
+    """Position-wise conditional top-k coverage is an oracle after the first rank."""
+    match = (ids == gold[:, :, None]) & ~np.isin(gold[:, :, None], list(EOS))
+    parent = np.zeros_like(gold, dtype=int)
+    parent[:, 1:] = match[:, :-1].argmax(axis=-1)
+    q = probs[np.arange(len(ids))[:, None], np.arange(ids.shape[1])[None], parent]
+    order = np.argsort(-q, axis=-1, kind="stable")
+    hit = np.take_along_axis(match, order, axis=-1)
+    out = {}
+    for k, name in [(1, "spine"), (4, "top4"), (16, "top16")]:
+        out[name] = 1 + np.cumprod(hit[:, :, :k].any(axis=-1), axis=1).sum(1)
+    # A fixed, causal ablation. Penalize immediately repeating the parent token.
+    previous = np.empty_like(ids)
+    previous[:, 0] = anchor[:, None]
+    previous[:, 1:] = ids[:, :-1]
+    repeated = ids[:, :, None, :] == previous[:, :, :, None]
+    adjusted = probs * np.where(repeated, np.float32(0.5), np.float32(1))
+    out["penalty"] = keep(ids, adjusted / adjusted.sum(-1, keepdims=True), gold)
+    return out
+
+
 def infer(net, weights, ids, first, tape, captures, batch):
     # All models, including at old anchors, run the same MLX approximation.
     # Never feed the native future tree, logits or saved last-layer activations.
@@ -82,11 +103,11 @@ def infer(net, weights, ids, first, tape, captures, batch):
         or not mx.all(check[:, 1:] == mask).item()
     ):
         raise ValueError("input disagreement")
-    # Gold is used exclusively by replay_hidden to score the predicted tree.
+    # Gold scores a predicted tree or an explicitly hypothetical coverage bound.
     future = np.lib.stride_tricks.sliding_window_view(
         np.pad(ids.astype(np.int32), (0, 7), constant_values=-1), 8
     )[:, 1:]
-    result = {k: [] for k in weights}
+    result = {k: {} for k in weights}
     for start in range(0, len(ids), batch):
         end = min(start + batch, len(ids))
         ix = mx.arange(start, end)
@@ -97,8 +118,17 @@ def infer(net, weights, ids, first, tape, captures, batch):
         for name, w in weights.items():
             h = net.forward((inputs, window, pos), w)
             z = normalize(h[:, 1:], w["norm.weight"])
-            result[name].extend(replay_hidden(z, anchors[ix], future[start:end], net))
-    return {k: np.asarray(v) for k, v in result.items()}
+            pool, prob = distribution(z, anchors[ix], net)
+            gold = future[start:end]
+            retained = keep(pool, prob, gold)
+            alternatives = frontiers(pool, prob, np.asarray(anchors[ix]), gold)
+            if (retained > alternatives["top4"]).any():
+                raise ValueError("tree exceeded per-parent top-four coverage")
+            for k, counts in {"stock_tree": retained, **alternatives}.items():
+                result[name].setdefault(k, []).extend(counts)
+    return {
+        k: {key: np.asarray(v) for key, v in cols.items()} for k, cols in result.items()
+    }
 
 
 def evaluate(source, external, adapters, batch):
@@ -125,7 +155,8 @@ def evaluate(source, external, adapters, batch):
     mx.eval(weights)
     rows = []
     for ids, first, tape, captures, omitted in trajectories(external, seen):
-        values = infer(net, weights, ids, first, tape, captures, batch)
+        paths = infer(net, weights, ids, first, tape, captures, batch)
+        values = {k: opts.pop("stock_tree") for k, opts in paths.items()}
         anchor = [
             s
             for s, *_ in captures
@@ -154,6 +185,8 @@ def evaluate(source, external, adapters, batch):
                 "dense_kept": int(r.sum()),
                 "original_kept": int(r[original].sum()),
                 "common_with_stock": len(set(trace["stock"]).intersection(trace[name])),
+                **{f"{k}_cycles": len(walk(v)[0]) for k, v in paths[name].items()},
+                **{f"{k}_kept": int(v.sum()) for k, v in paths[name].items()},
             }
         # An unattainable oracle selects the best model and length *after*
         # seeing the correct continuation, with zero selection cost.
