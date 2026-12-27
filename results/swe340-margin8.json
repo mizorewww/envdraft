@@ -1,0 +1,102 @@
+{
+  "gpu": "A6000",
+  "paired": {
+    "test.post_tool": {
+      "requests": 11,
+      "states": 244,
+      "native": 1031,
+      "v5": 1090,
+      "v5_base": 1031,
+      "v5_mismatch": 0,
+      "v8": 1082,
+      "v8_base": 1031,
+      "v8_mismatch": 0
+    },
+    "external.initial": {
+      "requests": 4,
+      "states": 107,
+      "native": 466,
+      "v5": 493,
+      "v5_base": 466,
+      "v5_mismatch": 0,
+      "v8": 494,
+      "v8_base": 466,
+      "v8_mismatch": 0
+    },
+    "external.post_tool": {
+      "requests": 12,
+      "states": 414,
+      "native": 1866,
+      "v5": 1922,
+      "v5_base": 1868,
+      "v5_mismatch": 3,
+      "v8": 1902,
+      "v8_base": 1868,
+      "v8_mismatch": 3
+    },
+    "external.generation": {
+      "requests": 4,
+      "states": 455,
+      "native": 1716,
+      "v5": 1716,
+      "v5_base": 1715,
+      "v5_mismatch": 1,
+      "v8": 1726,
+      "v8_base": 1717,
+      "v8_mismatch": 1
+    }
+  },
+  "v5": {
+    "adapter_sha256": "fc84cb7b7ed574ee49744045d492314971661644e44d1c44c702c9a9be2c069c",
+    "draft_sha256": "3dabfb3016275e27da23d4bfd3e77d87b69db26e140bcb01eae1112283811293",
+    "config": {
+      "rank": 64,
+      "seed": 318,
+      "training_source": "172e3c14636b32be5dd2f0f28c7e02a29bb323a64e87a9bca5ebee5548a10ddf",
+      "base_sha256": "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1",
+      "training": 4220,
+      "dev": 158,
+      "parameters": 12229248,
+      "lr": 0.00012,
+      "batch": 24,
+      "epochs": 5,
+      "backend": "cuda",
+      "smoke": false,
+      "source": "3da34773e51efdcc301f7ad41b5e4125bbdf7732a0ff71fddaf65e7ad17e4f20"
+    },
+    "metrics": {
+      "step": 352,
+      "dev": -0.029912590980529785,
+      "full": 1.7979341745376587,
+      "prefix": 3.199580669403076,
+      "relative_hidden_max": 0.04947342351078987
+    }
+  },
+  "v8": {
+    "adapter_sha256": "91445be777266070a629b991439bb1fc3156553967afa560b7fc72424b636a23",
+    "draft_sha256": "627259d1a9799a404143b4a917113bdf1433f10e72d9be35c0b2840f041c30c0",
+    "config": {
+      "rank": 64,
+      "seed": 318,
+      "training_source": "172e3c14636b32be5dd2f0f28c7e02a29bb323a64e87a9bca5ebee5548a10ddf",
+      "base_sha256": "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1",
+      "training": 4220,
+      "dev": 158,
+      "parameters": 12229248,
+      "lr": 0.00012,
+      "batch": 24,
+      "epochs": 5,
+      "backend": "cuda",
+      "smoke": false,
+      "margin": true,
+      "source": "3da34773e51efdcc301f7ad41b5e4125bbdf7732a0ff71fddaf65e7ad17e4f20"
+    },
+    "metrics": {
+      "step": 352,
+      "dev": -0.024272382259368896,
+      "full": 1.7864114046096802,
+      "prefix": 3.1414639949798584,
+      "relative_hidden_max": 0.04947342351078987
+    }
+  }
+}
