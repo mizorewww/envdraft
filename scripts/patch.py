@@ -686,6 +686,7 @@ def file_patch(rel, changes):
             "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "de21b01a5c0e560504e9729b0dd31265c42a3f6aa0de7de1324ad812ff435806",
             "75e5409dae71c2f27071cb4054a293fe6d606fbb0209443981c0b734b4bd2946",
             "6f069dc1e2f7f02f44eea1e8ac42b21b19f1f10b9674857ca1fbd813fee480c2",
             "12dfa53902fb3c2981bed80dd59c20fb2fabcb963d7d4dae5d28b2da16888a8c",
@@ -697,6 +698,8 @@ def file_patch(rel, changes):
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "405f9ec8e2eade17a108fafd402320ad4f228c8b35603b38ac73b4ffa385cc7f",
+            "82e4a17c29ccb285370bd52b6133b83082a59c2b679f1c2959e3eab3ea2248ac",
             "c7063c3208601c0a6ceb9dbb3021247be9f5790a3114da14e2084d22740703bc",
             "f7d939923e6463a26c8c0712ee961a66c5d36f2591f40750f56340043cbd2176",
             "4e7cf4699382af70a32ce5c31140487f6b02a14ab0ba912be68211d69fcce041",
@@ -1067,10 +1070,16 @@ file_patch(
       static const auto span = std::getenv("ENVDRAFT_SPAN");
       static const auto shuffle = std::getenv("ENVDRAFT_SHUFFLE");
       static const auto fixed = std::getenv("ENVDRAFT_FIXED_SPLITS");
+      static const auto local = std::getenv("ENVDRAFT_LOCAL_SUM");
       if (fixed && fixed[0] == '1' && !fixed[1])
         graph.specialize({{6, config.splits}});
       const auto mode = rowMode(tensors);
       graph.specialize({{5, mode ? mode :
+                             lanes == 1 && !b.lowTable && config.splits == 2 &&
+                             local && local[0] == '1' && !local[1] &&
+                             std::all_of(tensors.begin(), tensors.end(), [](const auto &s) {
+                               return s.formatId == quant_affine_format_of(4, 64);
+                             }) ? 9u :
                              lanes == 1 && shuffle && shuffle[0] == '1' && !shuffle[1] ? 5u :
                              lanes == 1 && span && span[0] == '1' && !span[1] ? 2u : 1u}});
     }
@@ -1137,7 +1146,8 @@ constant bool kEnvShuffle = is_function_constant_defined(kEnvDirect) && kEnvDire
 constant uint kEnvGrids = !is_function_constant_defined(kEnvDirect) ? 1u :
                           kEnvDirect == 6u ? 2u : kEnvDirect == 7u ? 4u : 1u;
 constant bool kEnvPacked = is_function_constant_defined(kEnvDirect) && kEnvDirect == 8u;
-constant bool kEnvRead = kEnvPair || kEnvTeam || kEnvShuffle || kEnvPacked || kEnvGrids != 1u ||
+constant bool kEnvLocal = is_function_constant_defined(kEnvDirect) && kEnvDirect == 9u;
+constant bool kEnvRead = kEnvLocal || kEnvPair || kEnvTeam || kEnvShuffle || kEnvPacked || kEnvGrids != 1u ||
                          (is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u);""",
         ),
         (
@@ -1156,7 +1166,16 @@ constant bool kEnvRead = kEnvPair || kEnvTeam || kEnvShuffle || kEnvPacked || kE
         ),
         (
             "  const uint units = spans / S::UnitSpans;",
-            """  // Each smaller group owns a distinct set of 16-column fragments.
+            """  // Both K partitions of 32 columns run together. Grid Y now
+  // selects the half tile, while each pair of SIMD groups owns one split.
+  const bool localSum = kEnvLocal && L == 1 && !Mix && is_same_v<F, FmtAF4G64> && splits == 2 &&
+                        !(is_function_constant_defined(kEnvLow) && kEnvLow == 1u);
+  if (localSum) {
+    const uint halfTile = tg.y;
+    tg.y = sg >> 1;
+    sg = halfTile * 2u + (sg & 1u);
+  }
+  // Each smaller group owns a distinct set of 16-column fragments.
   // Keep the original partial layout, split count, and one counter per 64 columns.
   if (kEnvGrids > 1) {
     sg += (tg.x % kEnvGrids) * (4u / kEnvGrids);
@@ -1184,6 +1203,24 @@ constant bool kEnvRead = kEnvPair || kEnvTeam || kEnvShuffle || kEnvPacked || kE
         (
             "for (uint i = 0; i < 2; ++i) take(r * 8 + fn + i,",
             "for (uint i = 0; i < 2; ++i) if (!paired || !r) take((tileRow + r) * 8 + fn + i,",
+        ),
+        (
+            "  if (splits == 1) {",
+            """  if (localSum) {
+    // Direct AF4 reads leave the entire coefficient array unused. Only the
+    // high partition spills. Keep split_sums' FP32 order, including +0.
+    static_assert(kCoefs<FmtAF4G64> * sizeof(Coef<FmtAF4G64>) >= 256 * sizeof(float));
+    threadgroup float *high = reinterpret_cast<threadgroup float *>(coefs);
+    if (tg.y) each([&](uint row, uint column, float v) {
+      high[row * 32 + (column & 31u)] = v;
+    });
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (!tg.y) each([&](uint row, uint column, float v) {
+      store(row, column, (0.0f + v) + high[row * 32 + (column & 31u)]);
+    });
+    return;
+  }
+  if (splits == 1) {""",
         ),
         (
             "if (!split_arrive_last(counter, splits, tid, arrival)) return;",

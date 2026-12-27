@@ -54,7 +54,7 @@ int main(int argc, char **argv) {
       uint32_t lanes, variant, fixed;
     };
     for (const auto [lanes, variant, fixed] :
-         {Case{1, 1, 0}, Case{2, 1, 0}, Case{1, 2, 0}, Case{1, 1, 1},
+         {Case{1, 9, 0}, Case{1, 9, 2}, Case{1, 1, 0}, Case{2, 1, 0}, Case{1, 2, 0}, Case{1, 1, 1},
           Case{1, 1, 2}, Case{1, 1, 4}, Case{1, 1, 8}, Case{2, 1, 1},
           Case{2, 1, 2}, Case{2, 1, 4}, Case{2, 1, 8}, Case{2, 3, 0},
           Case{2, 3, 4}, Case{2, 4, 0}, Case{2, 4, 4}, Case{1, 5, 0},

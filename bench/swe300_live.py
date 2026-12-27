@@ -191,6 +191,7 @@ KERNELS = (
     "pack",
     "pointer",
     "fixed-splits",
+    "local-sum",
     "hyper",
     "low",
     "separate",
@@ -248,7 +249,8 @@ def experiment_options(
         raise ValueError("indexed requires direct16 and chained eight-row expert tiles")
     if "align" in names and (mode != "toolwide" or "long" in names):
         raise ValueError("shifted matches use the standard toolwide draft")
-    if len(names.intersection({"span", "shuffle", "grid16", "grid32", "pack"})) > 1:
+    layouts = {"span", "shuffle", "grid16", "grid32", "pack", "local-sum"}
+    if len(names.intersection(layouts)) > 1:
         raise ValueError("choose one 8-row coefficient layout")
     if "long-route" in names and ("long" not in names or mode != "toolwide"):
         raise ValueError("long-route needs toolwide with long drafts")

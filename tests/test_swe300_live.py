@@ -70,6 +70,9 @@ class LiveSweepTests(unittest.TestCase):
         from bench.swe300_live import experiment_options
 
         self.assertEqual(experiment_options("toolwide", []), {})
+        self.assertEqual(
+            experiment_options("toolwide", ["local-sum"]), {"ENVDRAFT_LOCAL_SUM": "1"}
+        )
         for options in ({"grow": True}, {"reach": 125}, {}):
             with self.assertRaises(ValueError):
                 experiment_options("toolwide", [], ancestors=Path("missing"), **options)
@@ -98,6 +101,7 @@ class LiveSweepTests(unittest.TestCase):
             ("toolwide", ["wait-only"]),
             ("toolwide", ["live-width"]),
             ("toolwide", ["span", "shuffle"]),
+            ("toolwide", ["local-sum", "grid16"]),
             ("toolwide", ["grid16", "grid32"]),
             ("toolwide", ["grid16", "pack"]),
             ("toolwide", ["direct16", "team16", "pack"]),
