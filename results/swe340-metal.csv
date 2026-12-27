@@ -113,3 +113,11 @@ overlap16+direct16,0,16,1,48,True,26.534,6.75,1065
 overlap16+direct16,1,16,0,48,True,25.223,6.75,1065
 overlap16+direct16,2,16,0,48,True,25.956,6.75,1065
 overlap16+direct16,3,16,1,48,True,27.350,6.75,1065
+independent+gate,0,8,0,48,True,19.538,5.48,1025
+independent+gate,1,8,1,48,True,19.968,5.48,1025
+independent+gate,2,8,1,48,True,19.596,5.48,1025
+independent+gate,3,8,0,48,True,19.409,5.48,1025
+readonly+gate,0,8,1,48,True,19.751,5.48,1025
+readonly+gate,1,8,0,48,True,18.239,5.48,1025
+readonly+gate,2,8,0,48,True,18.166,5.48,1025
+readonly+gate,3,8,1,48,True,18.349,5.48,1025
