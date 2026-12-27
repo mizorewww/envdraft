@@ -1,0 +1,4 @@
+kernel,static_threadgroup_bytes,execution_width,max_threads
+moe_expert_gguf_m8_chained,8464,32,1024
+moe_expert_gguf_m8_lean,5392,32,1024
+moe_expert_gguf_m8_compact,1296,32,1024
