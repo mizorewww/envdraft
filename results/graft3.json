@@ -1,0 +1,40 @@
+{
+  "cost_tokens": 2.72,
+  "min_match": 3,
+  "sets": {
+    "train": {
+      "states": 4247,
+      "retained": 18983,
+      "tree_extra": 2190,
+      "tree_net": 253.4,
+      "narrow_gain": 970,
+      "narrow_wins": 394,
+      "full": 842,
+      "perfect_extension": 1738.0,
+      "offered": 2391,
+      "graft_net": 1363.56,
+      "graft_wins": 402,
+      "new_net": 621.68,
+      "requests": 157,
+      "chosen": 1337,
+      "policy_net": -3912.64
+    },
+    "dev": {
+      "states": 238,
+      "retained": 1079,
+      "tree_extra": 131,
+      "tree_net": 14.64,
+      "narrow_gain": 35,
+      "narrow_wins": 14,
+      "full": 46,
+      "offered": 87,
+      "graft_net": 31.08,
+      "graft_wins": 11,
+      "new_net": 11.4,
+      "perfect_extension": 113.24,
+      "chosen": 44,
+      "policy_net": -152.68,
+      "requests": 15
+    }
+  }
+}
