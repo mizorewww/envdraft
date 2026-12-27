@@ -153,6 +153,8 @@ KERNELS = (
     "gate",
     "span",
     "shuffle",
+    "grid32",
+    "grid16",
     "fixed-splits",
     "hyper",
     "low",
@@ -186,7 +188,7 @@ def experiment_options(mode, kernels, reach=None, grow=False):
         raise ValueError("this route does not use direct coefficients")
     if "separate" in names and names.intersection({"gate", "column"}):
         raise ValueError("gate and column require chained passes")
-    if {"span", "shuffle"} <= names:
+    if len(names.intersection({"span", "shuffle", "grid16", "grid32"})) > 1:
         raise ValueError("choose one 8-row coefficient layout")
     if "long-route" in names and ("long" not in names or mode != "toolwide"):
         raise ValueError("long-route needs toolwide with long drafts")

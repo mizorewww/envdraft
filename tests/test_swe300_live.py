@@ -34,6 +34,7 @@ class LiveSweepTests(unittest.TestCase):
             ("toolwide", ["wait-only"]),
             ("toolwide", ["live-width"]),
             ("toolwide", ["span", "shuffle"]),
+            ("toolwide", ["grid16", "grid32"]),
             ("toolwide", ["long", "live-width", "long-route"]),
             ("toolwide", ["tile16", "reuse16"]),
             ("toolwide", ["pair16"]),

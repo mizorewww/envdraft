@@ -449,6 +449,7 @@ def file_patch(rel, changes):
             "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "6f069dc1e2f7f02f44eea1e8ac42b21b19f1f10b9674857ca1fbd813fee480c2",
             "12dfa53902fb3c2981bed80dd59c20fb2fabcb963d7d4dae5d28b2da16888a8c",
             "50bf686900f217c45afc9c6252082f603c1e980fc47836f93183c56d87cbe6b9",
             "ddfa03a0857ab92e6cdf4e00cd94695965c5c830debe24f68cfafc9edfe3a76f",
@@ -458,6 +459,7 @@ def file_patch(rel, changes):
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "f7d939923e6463a26c8c0712ee961a66c5d36f2591f40750f56340043cbd2176",
             "4e7cf4699382af70a32ce5c31140487f6b02a14ab0ba912be68211d69fcce041",
             "a986a28bc68490df95502600114f95678cb2d28382f04fdfad86e466de647bd7",
             "61786dc24f19931da66ba3f7dbb1e73a746592f1a658ab718f0bfc7a0f08a5b5",
@@ -641,6 +643,10 @@ file_patch(
       return value && value[0] == '1' && !value[1];
     };
     static const auto mode = enabled("ENVDRAFT_TEAM16") ? 4u : enabled("ENVDRAFT_PAIR16") ? 3u : 0u;
+    static const auto thin = enabled("ENVDRAFT_GRID16") ? 7u : enabled("ENVDRAFT_GRID32") ? 6u : 0u;
+    if (thin && envdraft::expert.turbo && lanes == 1 && !b.lowTable && tensors.size() == 1 &&
+        tensors.front().outputSize <= 2048 && tensors.front().formatId == quant_affine_format_of(4, 64))
+      return thin;
     return envdraft::expert.turbo && lanes == 2 && mode &&
            std::all_of(tensors.begin(), tensors.end(), [](const QuantizedSegment &s) {
              return s.formatId == quant_affine_format_of(4, 64);
@@ -676,8 +682,8 @@ file_patch(
         ),
         (
             "              {s.outputSize / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});\n    specializeEpilogue(graph, epilogue, plan.destination());",
-            """              {s.outputSize / GGUF_TILE_COLUMNS, config.splits * (rowMode({&s, 1}) == 3 ? 2u : 1u), 1},
-              {GGUF_REGISTER_THREADS * (rowMode({&s, 1}) == 4 ? 2u : 1u), 1, 1});
+            """              {s.outputSize / GGUF_TILE_COLUMNS * grids, config.splits * (layout == 3 ? 2u : 1u), 1},
+              {GGUF_REGISTER_THREADS * (layout == 4 ? 2u : 1u) / grids, 1, 1});
     specializeEpilogue(graph, epilogue, plan.destination());
     direct({&s, 1});
     if (b.lowTable) {
@@ -687,6 +693,12 @@ file_patch(
                    "hyper low table and sums");
       graph.specialize({{7, 1u}});
     }""",
+        ),
+        (
+            '    graph.add(std::string("gguf_decode_sg_") + s.name() + suffix,',
+            """    const auto layout = rowMode({&s, 1});
+    const uint32_t grids = layout == 6 ? 2u : layout == 7 ? 4u : 1u;
+    graph.add(std::string("gguf_decode_sg_") + s.name() + suffix,""",
         ),
     ],
 )
@@ -702,12 +714,20 @@ constant uint kEnvLow [[function_constant(7)]];
 constant bool kEnvPair = is_function_constant_defined(kEnvDirect) && kEnvDirect == 3u;
 constant bool kEnvTeam = is_function_constant_defined(kEnvDirect) && kEnvDirect == 4u;
 constant bool kEnvShuffle = is_function_constant_defined(kEnvDirect) && kEnvDirect == 5u;
-constant bool kEnvRead = kEnvPair || kEnvTeam || kEnvShuffle ||
+constant uint kEnvGrids = !is_function_constant_defined(kEnvDirect) ? 1u :
+                          kEnvDirect == 6u ? 2u : kEnvDirect == 7u ? 4u : 1u;
+constant bool kEnvRead = kEnvPair || kEnvTeam || kEnvShuffle || kEnvGrids != 1u ||
                          (is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u);""",
         ),
         (
             "  const uint units = spans / S::UnitSpans;",
-            """  // The upper eight rows can run on a second y group, or on the
+            """  // Each smaller group owns a distinct set of 16-column fragments.
+  // Keep the original partial layout, split count, and one counter per 64 columns.
+  if (kEnvGrids > 1) {
+    sg += (tg.x % kEnvGrids) * (4u / kEnvGrids);
+    tg.x /= kEnvGrids;
+  }
+  // The upper eight rows can run on a second y group, or on the
   // second four simdgroups of the same group. Keep the K-split order.
   const bool paired = L == 2 && (kEnvPair || kEnvTeam);
   const uint tileRow = !paired ? 0u : kEnvTeam ? sg >> 2 : (tg.y & 1u);
@@ -732,7 +752,17 @@ constant bool kEnvRead = kEnvPair || kEnvTeam || kEnvShuffle ||
         ),
         (
             "if (!split_arrive_last(counter, splits, tid, arrival)) return;",
-            "if (!split_arrive_last(counter, kEnvPair ? 2 * splits : splits, tid, arrival)) return;",
+            """if (!split_arrive_last(counter, (kEnvPair ? 2u : kEnvGrids) * splits, tid, arrival)) return;
+  if constexpr (L == 1) {
+    if (kEnvGrids > 1) {
+      // The last group reduces both halves of the original tile in split order.
+      const auto at = [&](uint s, uint row, uint col, uint) { return partial(s, row, col); };
+      if (kEnvGrids == 2) split_add<64, 8, 64>(splits, 8, tid, at, store);
+      else split_add<64, 8, 32>(splits, 8, tid, at, store);
+      split_release(counter, tid);
+      return;
+    }
+  }""",
         ),
         (
             "template <class F, uint L>\ninline void decode",
