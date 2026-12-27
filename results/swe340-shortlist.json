@@ -1,0 +1,157 @@
+{
+  "pairs": 3908,
+  "rows": [
+    8,
+    16
+  ],
+  "base": {
+    "n": 140,
+    "oracle": {
+      "native": [
+        {
+          "total": 911,
+          "mean": 6.5071
+        },
+        {
+          "total": 1152,
+          "mean": 8.2286
+        }
+      ],
+      "context": [
+        {
+          "total": 930,
+          "mean": 6.6429
+        },
+        {
+          "total": 1214,
+          "mean": 8.6714
+        }
+      ],
+      "both": [
+        {
+          "total": 997,
+          "mean": 7.1214
+        },
+        {
+          "total": 1454,
+          "mean": 10.3857
+        }
+      ],
+      "all": [
+        {
+          "total": 1005,
+          "mean": 7.1786
+        },
+        {
+          "total": 1521,
+          "mean": 10.8643
+        }
+      ],
+      "context_bigram": [
+        {
+          "total": 932,
+          "mean": 6.6571
+        },
+        {
+          "total": 1246,
+          "mean": 8.9
+        }
+      ],
+      "available": [
+        {
+          "total": 1106,
+          "mean": 7.9
+        },
+        {
+          "total": 2130,
+          "mean": 15.2143
+        }
+      ],
+      "top64": [
+        {
+          "total": 992,
+          "mean": 7.0857
+        },
+        {
+          "total": 1416,
+          "mean": 10.1143
+        }
+      ]
+    }
+  },
+  "other": {
+    "n": 1233,
+    "oracle": {
+      "native": [
+        {
+          "total": 7037,
+          "mean": 5.7072
+        },
+        {
+          "total": 8517,
+          "mean": 6.9075
+        }
+      ],
+      "context": [
+        {
+          "total": 7631,
+          "mean": 6.189
+        },
+        {
+          "total": 10827,
+          "mean": 8.781
+        }
+      ],
+      "both": [
+        {
+          "total": 8411,
+          "mean": 6.8216
+        },
+        {
+          "total": 12849,
+          "mean": 10.4209
+        }
+      ],
+      "all": [
+        {
+          "total": 8601,
+          "mean": 6.9757
+        },
+        {
+          "total": 13711,
+          "mean": 11.12
+        }
+      ],
+      "context_bigram": [
+        {
+          "total": 7749,
+          "mean": 6.2847
+        },
+        {
+          "total": 11258,
+          "mean": 9.1306
+        }
+      ],
+      "available": [
+        {
+          "total": 9858,
+          "mean": 7.9951
+        },
+        {
+          "total": 19605,
+          "mean": 15.9002
+        }
+      ],
+      "top64": [
+        {
+          "total": 7942,
+          "mean": 6.4412
+        },
+        {
+          "total": 10649,
+          "mean": 8.6367
+        }
+      ]
+    }
+  }
+}
