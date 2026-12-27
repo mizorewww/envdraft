@@ -9,6 +9,27 @@ using View = Plan::View;
 using Group = std::vector<View>;
 
 int main() {
+  {
+    const char *pipeline[] = {"before",
+                              "gguf_float_af4g64_f32",
+                              "block_indexer_pool_tree",
+                              "block_indexer_score_tree",
+                              "block_indexer_select_tree",
+                              "gguf_decode_sg_fused_l2",
+                              "after"};
+    auto run = [&](size_t blocker) {
+      return Plan::qkvOrder(
+          7, [&](size_t i) { return pipeline[i]; },
+          [&](size_t i, size_t prior) {
+            assert(i == 5);
+            return prior != blocker;
+          });
+    };
+    assert((run(0) == std::vector<size_t>{0, 1, 5, 2, 3, 4, 6}));
+    assert((run(2) == std::vector<size_t>{0, 1, 2, 3, 5, 4, 6}));
+    assert((run(3) == std::vector<size_t>{0, 1, 2, 3, 4, 5, 6}));
+    assert((run(4) == std::vector<size_t>{0, 1, 2, 3, 4, 5, 6}));
+  }
   int a{}, b{};
   Plan p;
   const auto emit = [&](const Group &g) {
