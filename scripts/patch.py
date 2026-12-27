@@ -372,6 +372,7 @@ def file_patch(rel, changes):
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "dd7198dce3b8322b96c1f7f9f485a986b2c3bc8938ea950d5e3a4e644041a6cf",
             "e76ca936b4f228cf883ad09e0aa0c02ff59dc49d93f5253b57712ca44a5c7dea",
             "4a2838c0434fd40ed30bac601d353ddf5cd4d5de2448d36711070aba248796b6",
             "7f87ebd33d11ca9664bb0dcadae08d3f0abf2e58f4b681b313ca0dbc0514cad3",
@@ -585,7 +586,7 @@ constant bool kEnvRead = is_function_constant_defined(kEnvDirect) && kEnvDirect 
         (
             "groups = K / 32, splits = p.splits;",
             (
-                "groups = K / 32, splits = is_function_constant_defined(kEnvSplits) ? "
+                "groups = K / 32, splits = is_function_constant_defined(kEnvSplits) && kEnvSplits > 0 ? "
                 "kEnvSplits : p.splits;"
             ),
         ),

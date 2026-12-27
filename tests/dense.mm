@@ -77,8 +77,12 @@ int main(int argc, char **argv) {
             set(GGUF_CONSTANT_FORMAT2, last);
           } else
             set(GGUF_CONSTANT_DECODE_EPILOGUE, pack ? 0 : kind);
-          if (direct && pack)
+          if (direct && pack) {
+            // CommandGraph specializes a dense range, filling skipped indices
+            // with zero even when no fixed split count was requested.
+            set(6, 0);
             set(7, 1);
+          }
           if (direct)
             set(5, variant);
           if (direct && fixed)
