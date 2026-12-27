@@ -69,3 +69,11 @@ grid16+gate,0,8,1,64,True,22.462,5.44,1025
 grid16+gate,1,8,0,64,True,22.247,5.44,1025
 grid16+gate,2,8,0,64,True,22.452,5.44,1025
 grid16+gate,3,8,1,64,True,22.349,5.44,1025
+pack+gate,0,8,0,64,True,22.036,5.44,1025
+pack+gate,1,8,1,64,True,22.164,5.44,1025
+pack+gate,2,8,1,64,True,21.898,5.44,1025
+pack+gate,3,8,0,64,True,22.010,5.44,1025
+pack+gate+direct16,0,16,1,64,True,30.695,6.75,1065
+pack+gate+direct16,1,16,0,64,True,31.656,6.75,1065
+pack+gate+direct16,2,16,0,64,True,30.895,6.75,1065
+pack+gate+direct16,3,16,1,64,True,31.463,6.75,1065
