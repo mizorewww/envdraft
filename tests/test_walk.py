@@ -2,10 +2,26 @@ import unittest
 
 import numpy as np
 
-from tuning.walk import frontiers, walk
+from tuning.walk import frontiers, priced, walk
 
 
 class WalkTest(unittest.TestCase):
+    def test_late_paths_and_causal_price(self):
+        pool = np.broadcast_to(np.arange(16), (2, 15, 16))
+        prob = np.full((2, 15, 16, 16), 1 / 16, dtype=np.float32)
+        prob[0] = 0
+        prob[0, :, :, 2] = 1
+        gold = np.full((2, 15), 2)
+        large, short, mixed, wide = priced(pool, prob, gold)
+        np.testing.assert_array_equal(wide, [True, False])
+        self.assertEqual((large[0], short[0], mixed[0]), (16, 8, 16))
+        self.assertEqual(mixed[1], short[1])
+        gold.fill(-1)
+        missed, _, _, unchanged = priced(pool, prob, gold)
+        np.testing.assert_array_equal(unchanged, wide)
+        np.testing.assert_array_equal(missed, [1, 1])
+        self.assertEqual(walk([16] + [1] * 16, width=16), ([0, 16], 2))
+
     def test_only_reachable_parents(self):
         ids = np.broadcast_to(np.arange(16), (3, 7, 16))
         probs = np.ones((3, 7, 16, 16), dtype=np.float32) / 16

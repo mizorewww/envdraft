@@ -1,4 +1,4 @@
-"""Counterfactual 8-row neural tree walks over captured target trajectories.
+"""Counterfactual neural tree walks over captured target trajectories.
 
 An offline test of anchor drift only. There are no tool or lookup candidates,
 interactive responses, target re-execution or measurements of serving speed.
@@ -15,15 +15,22 @@ from bench.lattice import EOS, records
 from tuning.contexts import frames
 from tuning.data import normalize
 from tuning.export import digest
+from tuning.longblock import extend
 from tuning.network import Network
 from tuning.prefix import distribution, keep
 from tuning.shifts import committed, embeddings
 
 
-def walk(lengths):
+def walk(lengths, width=8):
     """Greedy trajectory, plus hindsight bound if allowed to stop one path early."""
     r = np.asarray(lengths, dtype=int)
-    if r.ndim != 1 or not len(r) or (r < 1).any() or (r > 8).any():
+    if (
+        width not in (8, 16)
+        or r.ndim != 1
+        or not len(r)
+        or (r < 1).any()
+        or (r > width).any()
+    ):
         raise ValueError("invalid retained counts")
     n = len(r)
     best = np.zeros(n + 1, dtype=int)
@@ -85,11 +92,23 @@ def frontiers(ids, probs, anchor, gold):
     previous[:, 1:] = ids[:, :-1]
     repeated = ids[:, :, None, :] == previous[:, :, :, None]
     adjusted = probs * np.where(repeated, np.float32(0.5), np.float32(1))
-    out["penalty"] = keep(ids, adjusted / adjusted.sum(-1, keepdims=True), gold)
+    out["penalty"] = keep(
+        ids, adjusted / adjusted.sum(-1, keepdims=True), gold, slots=ids.shape[1]
+    )
     return out
 
 
-def infer(net, weights, ids, first, tape, captures, batch):
+def priced(pool, prob, gold):
+    """Measure extra work at the native currentWide threshold without lookup."""
+    trace = np.empty((len(pool), 15, 2), dtype=np.float32)
+    large = keep(pool, prob, gold, slots=15, trace=trace)
+    small = keep(pool, prob, gold)
+    # The anchor has no edge in trace. Rows 8-15 are slots 7-14.
+    wide = np.cumsum(trace[:, 7:, 1], axis=1)[:, -1] > np.float32(2.72)
+    return large, small, np.where(wide, large, small), wide
+
+
+def infer(net, weights, ids, first, tape, captures, batch, width=8):
     # All models, including at old anchors, run the same MLX approximation.
     # Never feed the native future tree, logits or saved last-layer activations.
     kv = mx.array(tape).view(mx.bfloat16)
@@ -105,7 +124,7 @@ def infer(net, weights, ids, first, tape, captures, batch):
         raise ValueError("input disagreement")
     # Gold scores a predicted tree or an explicitly hypothetical coverage bound.
     future = np.lib.stride_tricks.sliding_window_view(
-        np.pad(ids.astype(np.int32), (0, 7), constant_values=-1), 8
+        np.pad(ids.astype(np.int32), (0, width - 1), constant_values=-1), width
     )[:, 1:]
     result = {k: {} for k in weights}
     for start in range(0, len(ids), batch):
@@ -115,13 +134,20 @@ def infer(net, weights, ids, first, tape, captures, batch):
             [x[ix, None], mx.broadcast_to(mask, (len(ix), 7, 2048))], axis=1
         )
         window, pos = committed(kv, min(first, 2047) + ix, first + ix)
+        sample = (inputs, window, pos)
+        if width == 16:
+            sample = extend(sample)
         for name, w in weights.items():
-            h = net.forward((inputs, window, pos), w)
+            h = net.forward(sample, w)
             z = normalize(h[:, 1:], w["norm.weight"])
             pool, prob = distribution(z, anchors[ix], net)
             gold = future[start:end]
-            retained = keep(pool, prob, gold)
             alternatives = frontiers(pool, prob, np.asarray(anchors[ix]), gold)
+            if width == 16:
+                retained, short, mixed, wide = priced(pool, prob, gold)
+                alternatives.update(short=short, mixed=mixed, wide=wide)
+            else:
+                retained = keep(pool, prob, gold)
             if (retained > alternatives["top4"]).any():
                 raise ValueError("tree exceeded per-parent top-four coverage")
             for k, counts in {"stock_tree": retained, **alternatives}.items():
@@ -131,7 +157,7 @@ def infer(net, weights, ids, first, tape, captures, batch):
     }
 
 
-def evaluate(source, external, adapters, batch):
+def evaluate(source, external, adapters, batch, width=8):
     reference = [m for m, _ in records(source)]
     seen = {m["digest"] for m in reference}
     tasks = {m["task"] for m in reference}
@@ -155,7 +181,7 @@ def evaluate(source, external, adapters, batch):
     mx.eval(weights)
     rows = []
     for ids, first, tape, captures, omitted in trajectories(external, seen):
-        paths = infer(net, weights, ids, first, tape, captures, batch)
+        paths = infer(net, weights, ids, first, tape, captures, batch, width)
         values = {k: opts.pop("stock_tree") for k, opts in paths.items()}
         anchor = [
             s
@@ -172,25 +198,33 @@ def evaluate(source, external, adapters, batch):
             "covered": len(ids),
             "omitted_tail": omitted,
             "native_steps": len(original),
-            "stock_mismatches": int((values["stock"][original] != native).sum()),
         }
+        if width == 8:
+            row["stock_mismatches"] = int((values["stock"][original] != native).sum())
         trace = {}
         for name, r in values.items():
+            mask = paths[name].pop("wide", None)
             if (r > (len(ids) - np.arange(len(ids)))).any():
                 raise ValueError("walk used a token beyond recorded coverage")
-            trace[name], oracle = walk(r)
+            trace[name], oracle = walk(r, width)
             row[name] = {
                 "cycles": len(trace[name]),
                 "shorten_oracle": oracle,
                 "dense_kept": int(r.sum()),
                 "original_kept": int(r[original].sum()),
                 "common_with_stock": len(set(trace["stock"]).intersection(trace[name])),
-                **{f"{k}_cycles": len(walk(v)[0]) for k, v in paths[name].items()},
+                **{
+                    f"{k}_cycles": len(walk(v, width)[0])
+                    for k, v in paths[name].items()
+                },
                 **{f"{k}_kept": int(v.sum()) for k, v in paths[name].items()},
             }
+            if mask is not None:
+                visited, _ = walk(paths[name]["mixed"], width)
+                row[name]["mixed_wide"] = int(mask[visited].sum())
         # An unattainable oracle selects the best model and length *after*
         # seeing the correct continuation, with zero selection cost.
-        row["joint_oracle"] = walk(np.maximum.reduce(list(values.values())))[1]
+        row["joint_oracle"] = walk(np.maximum.reduce(list(values.values())), width)[1]
         rows.append(row)
         print(
             "interval",
@@ -207,7 +241,7 @@ def evaluate(source, external, adapters, batch):
         else sum(r[k] for r in rows)
         for k in rows[0]
     }
-    return {"adapters": hashes, "intervals": rows, "total": totals}
+    return {"width": width, "adapters": hashes, "intervals": rows, "total": totals}
 
 
 if __name__ == "__main__":
@@ -221,9 +255,14 @@ if __name__ == "__main__":
         "--adapter", action="append", nargs=2, required=True, metavar=("NAME", "FILE")
     )
     p.add_argument("--batch", type=int, default=32)
+    p.add_argument("--width", type=int, choices=(8, 16), default=8)
     args = p.parse_args()
     report = evaluate(
-        args.source, args.external, [(k, Path(v)) for k, v in args.adapter], args.batch
+        args.source,
+        args.external,
+        [(k, Path(v)) for k, v in args.adapter],
+        args.batch,
+        args.width,
     )
     with args.out.open("x") as f:
         print(json.dumps(report, indent=2), file=f)
