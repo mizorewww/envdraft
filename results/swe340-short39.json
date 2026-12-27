@@ -1,0 +1,134 @@
+{
+  "adapter": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+  "training": {
+    "n": 2452,
+    "totals": {
+      "recent": {
+        "kept": 11020,
+        "gain": 0,
+        "loss": 0
+      },
+      "full": {
+        "kept": 11223,
+        "gain": 415,
+        "loss": 212
+      },
+      "recent512": {
+        "kept": 10438,
+        "gain": 268,
+        "loss": 850
+      },
+      "ring512_64": {
+        "kept": 10824,
+        "gain": 196,
+        "loss": 392
+      },
+      "ring512_96": {
+        "kept": 10831,
+        "gain": 224,
+        "loss": 413
+      },
+      "archive512_96": {
+        "kept": 10919,
+        "gain": 466,
+        "loss": 567
+      },
+      "random512": {
+        "kept": 10161,
+        "gain": 282,
+        "loss": 1141
+      },
+      "recent1024": {
+        "kept": 10790,
+        "gain": 207,
+        "loss": 437
+      },
+      "ring1024_128": {
+        "kept": 10959,
+        "gain": 139,
+        "loss": 200
+      },
+      "ring1024_192": {
+        "kept": 10962,
+        "gain": 136,
+        "loss": 194
+      },
+      "archive1024_192": {
+        "kept": 11139,
+        "gain": 421,
+        "loss": 302
+      },
+      "random1024": {
+        "kept": 10693,
+        "gain": 222,
+        "loss": 549
+      }
+    }
+  },
+  "ring": "ring1024_192",
+  "held": {
+    "n": 1198,
+    "totals": {
+      "recent": {
+        "kept": 4892,
+        "gain": 0,
+        "loss": 0
+      },
+      "full": {
+        "kept": 5071,
+        "gain": 292,
+        "loss": 113
+      },
+      "recent512": {
+        "kept": 4634,
+        "gain": 137,
+        "loss": 395
+      },
+      "ring512_64": {
+        "kept": 4840,
+        "gain": 110,
+        "loss": 162
+      },
+      "ring512_96": {
+        "kept": 4850,
+        "gain": 122,
+        "loss": 164
+      },
+      "archive512_96": {
+        "kept": 5003,
+        "gain": 328,
+        "loss": 217
+      },
+      "random512": {
+        "kept": 4524,
+        "gain": 146,
+        "loss": 514
+      },
+      "recent1024": {
+        "kept": 4784,
+        "gain": 101,
+        "loss": 209
+      },
+      "ring1024_128": {
+        "kept": 4903,
+        "gain": 87,
+        "loss": 76
+      },
+      "ring1024_192": {
+        "kept": 4888,
+        "gain": 84,
+        "loss": 88
+      },
+      "archive1024_192": {
+        "kept": 5051,
+        "gain": 311,
+        "loss": 152
+      },
+      "random1024": {
+        "kept": 4732,
+        "gain": 117,
+        "loss": 277
+      }
+    }
+  }
+}

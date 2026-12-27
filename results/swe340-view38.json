@@ -1,0 +1,247 @@
+{
+  "training": {
+    "n": 2452,
+    "native": 11020,
+    "adapter": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+    "raw": {
+      "moved": 3747180,
+      "changed": 2452,
+      "hindsight": {
+        "kept": 11344,
+        "gain": 324,
+        "loss": 0
+      },
+      "0": {
+        "kept": 11020,
+        "gain": 0,
+        "loss": 0
+      },
+      "0.125": {
+        "kept": 11029,
+        "gain": 70,
+        "loss": 61
+      },
+      "0.25": {
+        "kept": 11005,
+        "gain": 142,
+        "loss": 157
+      },
+      "0.5": {
+        "kept": 10763,
+        "gain": 232,
+        "loss": 489
+      },
+      "0.75": {
+        "kept": 10253,
+        "gain": 303,
+        "loss": 1070
+      },
+      "1": {
+        "kept": 9344,
+        "gain": 324,
+        "loss": 2000
+      }
+    },
+    "virtual": {
+      "moved": 3747180,
+      "changed": 2452,
+      "hindsight": {
+        "kept": 11435,
+        "gain": 415,
+        "loss": 0
+      },
+      "0": {
+        "kept": 11020,
+        "gain": 0,
+        "loss": 0
+      },
+      "0.125": {
+        "kept": 11079,
+        "gain": 82,
+        "loss": 23
+      },
+      "0.25": {
+        "kept": 11131,
+        "gain": 156,
+        "loss": 45
+      },
+      "0.5": {
+        "kept": 11193,
+        "gain": 279,
+        "loss": 106
+      },
+      "0.75": {
+        "kept": 11228,
+        "gain": 361,
+        "loss": 153
+      },
+      "1": {
+        "kept": 11223,
+        "gain": 415,
+        "loss": 212
+      }
+    },
+    "random": {
+      "moved": 3755004,
+      "changed": 2452,
+      "hindsight": {
+        "kept": 11343,
+        "gain": 323,
+        "loss": 0
+      },
+      "0": {
+        "kept": 11020,
+        "gain": 0,
+        "loss": 0
+      },
+      "0.125": {
+        "kept": 11050,
+        "gain": 60,
+        "loss": 30
+      },
+      "0.25": {
+        "kept": 11079,
+        "gain": 119,
+        "loss": 60
+      },
+      "0.5": {
+        "kept": 11097,
+        "gain": 223,
+        "loss": 146
+      },
+      "0.75": {
+        "kept": 11021,
+        "gain": 275,
+        "loss": 274
+      },
+      "1": {
+        "kept": 10937,
+        "gain": 323,
+        "loss": 406
+      }
+    }
+  },
+  "virtual_weight": "0.75",
+  "held": {
+    "n": 1198,
+    "native": 4892,
+    "adapter": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+    "raw": {
+      "moved": 1832948,
+      "changed": 1198,
+      "hindsight": {
+        "kept": 5115,
+        "gain": 223,
+        "loss": 0
+      },
+      "0": {
+        "kept": 4892,
+        "gain": 0,
+        "loss": 0
+      },
+      "0.125": {
+        "kept": 4906,
+        "gain": 36,
+        "loss": 22
+      },
+      "0.25": {
+        "kept": 4901,
+        "gain": 76,
+        "loss": 67
+      },
+      "0.5": {
+        "kept": 4846,
+        "gain": 143,
+        "loss": 189
+      },
+      "0.75": {
+        "kept": 4697,
+        "gain": 198,
+        "loss": 393
+      },
+      "1": {
+        "kept": 4406,
+        "gain": 223,
+        "loss": 709
+      }
+    },
+    "virtual": {
+      "moved": 1832948,
+      "changed": 1198,
+      "hindsight": {
+        "kept": 5184,
+        "gain": 292,
+        "loss": 0
+      },
+      "0": {
+        "kept": 4892,
+        "gain": 0,
+        "loss": 0
+      },
+      "0.125": {
+        "kept": 4935,
+        "gain": 52,
+        "loss": 9
+      },
+      "0.25": {
+        "kept": 4998,
+        "gain": 124,
+        "loss": 18
+      },
+      "0.5": {
+        "kept": 5047,
+        "gain": 200,
+        "loss": 45
+      },
+      "0.75": {
+        "kept": 5071,
+        "gain": 256,
+        "loss": 77
+      },
+      "1": {
+        "kept": 5071,
+        "gain": 292,
+        "loss": 113
+      }
+    },
+    "random": {
+      "moved": 1834976,
+      "changed": 1198,
+      "hindsight": {
+        "kept": 5078,
+        "gain": 186,
+        "loss": 0
+      },
+      "0": {
+        "kept": 4892,
+        "gain": 0,
+        "loss": 0
+      },
+      "0.125": {
+        "kept": 4912,
+        "gain": 36,
+        "loss": 16
+      },
+      "0.25": {
+        "kept": 4934,
+        "gain": 77,
+        "loss": 35
+      },
+      "0.5": {
+        "kept": 4946,
+        "gain": 132,
+        "loss": 78
+      },
+      "0.75": {
+        "kept": 4919,
+        "gain": 168,
+        "loss": 141
+      },
+      "1": {
+        "kept": 4854,
+        "gain": 186,
+        "loss": 224
+      }
+    }
+  }
+}
