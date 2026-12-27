@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <span>
@@ -30,6 +31,71 @@ budgetFeatures(Block history, uint32_t generated, Block proposal,
           last,     calls,   generated, static_cast<uint32_t>(history.size()),
           distinct, changes, prior,     remaining};
 }
+
+// The only labels available before choosing at position p come from earlier
+// proposals whose entire comparison window has been committed by p.
+struct WidthFeedback {
+  struct Observation {
+    uint32_t end, bucket, retained = 0, rows = 0;
+    std::array<uint32_t, 15> proposal;
+  };
+  struct Stats {
+    double sum = 0, squares = 0;
+    unsigned n = 0;
+    void add(double x) {
+      ++n;
+      sum += x;
+      squares += x * x;
+    }
+    bool choose(bool prior) const {
+      if (n < 6)
+        return prior;
+      constexpr double price = 2.72;
+      const double diff = (sum - n * price) / (n + 8);
+      const double se =
+          std::sqrt(std::max(0., squares - sum * sum / n) / (n * (n - 1.)));
+      return std::abs(diff) > 1.5 * se ? diff > 0 : prior;
+    }
+  };
+  Stats stats[3];
+  std::vector<Observation> pending;
+  bool choose(Block history, Block proposal, unsigned length, bool prior) {
+    if (proposal.size() != 15)
+      throw std::invalid_argument("feedback needs fifteen proposed tokens");
+    if (!pending.empty() && !pending.back().rows)
+      pending.pop_back();
+    const auto done =
+        std::find_if(pending.begin(), pending.end(),
+                     [&](const auto &r) { return r.end > history.size(); });
+    for (auto it = pending.begin(); it != done; ++it) {
+      if (it->rows != 8 && it->rows != 16)
+        continue;
+      const auto first = it->proposal.begin();
+      const auto matched = std::mismatch(first, it->proposal.end(),
+                                         history.begin() + it->end - 15)
+                               .first -
+                           first;
+      // The unobserved narrow tree is not a truncation of the wide tree.
+      // For wide steps charge only observed progress beyond eight rows.
+      const double delta = it->rows == 8
+                               ? double(matched + 1) - it->retained
+                               : std::max(0., double(it->retained) - 8.);
+      stats[it->bucket].add(delta);
+    }
+    pending.erase(pending.begin(), done);
+    const unsigned bin = length <= 4 ? 0 : length <= 8 ? 1 : 2;
+    pending.push_back({uint32_t(history.size() + 15), bin, 0, 0, {}});
+    std::copy(proposal.begin(), proposal.end(),
+              pending.back().proposal.begin());
+    return stats[bin].choose(prior);
+  }
+  void commit(uint32_t retained, uint32_t rows) {
+    if (!pending.empty() && !pending.back().rows) {
+      pending.back().retained = retained;
+      pending.back().rows = rows;
+    }
+  }
+};
 
 // Record the actual width when the anchor commits. Training can force all
 // decisions narrow, while observation must leave routing unchanged.

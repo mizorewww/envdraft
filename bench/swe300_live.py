@@ -194,6 +194,7 @@ KERNELS = (
     "local-sum",
     "local-eight",
     "narrow-sum",
+    "feedback",
     "hyper",
     "low",
     "separate",
@@ -251,6 +252,8 @@ def experiment_options(
         raise ValueError("indexed requires direct16 and chained eight-row expert tiles")
     if "align" in names and (mode != "toolwide" or "long" in names):
         raise ValueError("shifted matches use the standard toolwide draft")
+    if "feedback" in names and mode != "toolwide":
+        raise ValueError("width feedback requires toolwide")
     layouts = {"span", "shuffle", "grid16", "grid32", "pack", "local-sum"}
     if len(names.intersection(layouts)) > 1:
         raise ValueError("choose one 8-row coefficient layout")

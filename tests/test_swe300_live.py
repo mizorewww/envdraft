@@ -108,6 +108,7 @@ class LiveSweepTests(unittest.TestCase):
             ("toolwide", ["local-sum", "grid16"]),
             ("toolwide", ["local-eight", "pack"]),
             ("toolwide", ["narrow-sum", "grid16"]),
+            ("turbo", ["feedback"]),
             ("toolwide", ["grid16", "grid32"]),
             ("toolwide", ["grid16", "pack"]),
             ("toolwide", ["direct16", "team16", "pack"]),

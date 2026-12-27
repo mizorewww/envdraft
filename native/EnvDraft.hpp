@@ -209,6 +209,14 @@ public:
   }
   const char *audit = nullptr;
   BudgetLog budget;
+  WidthFeedback feedback;
+  static bool useFeedback() {
+    static const bool enabled = [] {
+      const auto flag = std::getenv("ENVDRAFT_FEEDBACK");
+      return flag && flag[0] == '1' && !flag[1];
+    }();
+    return enabled;
+  }
   const char *capture = nullptr;
   std::vector<uint32_t> trace;
   uint64_t draftSteps = 0, aheadSteps = 0;
@@ -372,13 +380,17 @@ public:
         hist.size() > generated && longRoute())
       wide = longWide(longFeatures(hist.last(size_t(generated) + 1), lastKept,
                                    beforeKept, priorCopy));
+    const bool priorWide = wide;
+    if (mode == ToolWide && useFeedback() && !budget.forceNarrow() &&
+        chain.size() == 15)
+      wide = feedback.choose(hist, chain, length, wide);
     if ((!budget.path && mode != Budget) || chain.size() != 15)
       return;
     const bool tool = hist.size() > generated &&
                       hist[hist.size() - 1 - generated] == toolCall;
     const auto features = budgetFeatures(
         hist, generated, chain, length, selected, fullCopies, tool,
-        tournament.state[0], tournament.state[1], wide, follow.size());
+        tournament.state[0], tournament.state[1], priorWide, follow.size());
     if (budget.path) {
       budget.add(features, chain);
       if (budget.forceNarrow())
@@ -526,6 +538,8 @@ public:
     beforeKept = lastKept;
     lastKept = 1 + committed.size();
     priorCopy = !chain.empty();
+    if (mode == ToolWide && useFeedback())
+      feedback.commit(1 + committed.size(), rows);
     if (budget.path)
       budget.commit(1 + committed.size(), rows);
     ++cycles;

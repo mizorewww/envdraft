@@ -4,6 +4,35 @@
 int main(int argc, char **argv) {
   assert(argc == 2);
   {
+    envdraft::WidthFeedback f;
+    std::vector<uint32_t> history(20, 10), chain(15, 10);
+    assert(!f.choose(history, chain, 12, false));
+    f.commit(8, 8);
+    chain[0] = 0;
+    history.resize(34, 10);
+    assert(!f.choose(history, chain, 12, false));
+    assert(f.stats[2].n == 0); // one word short
+    history.push_back(10);
+    chain[0] = 10;
+    assert(!f.choose(history, chain, 12, false));
+    // The pending but uncommitted decision was replaced. We kept a copy
+    // of the first proposal even though its source has changed.
+    assert(f.stats[2].n == 1 && f.stats[2].sum == 8);
+    for (int i = 0; i < 5; ++i) {
+      f.commit(8, 8);
+      history.resize(history.size() + 15, 10);
+      assert(f.choose(history, chain, 12, false) == (i == 4));
+    }
+    assert(!f.choose(history, chain, 3, false));
+    for (int i = 0; i < 6; ++i) {
+      f.commit(4, 16);
+      history.resize(history.size() + 15, 5);
+      assert(f.choose(history, chain, 3, true) == (i < 5));
+    }
+    assert(f.stats[0].n == 6 && f.stats[2].n == 6);
+    assert(envdraft::WidthFeedback().choose(history, chain, 3, true));
+  }
+  {
     setenv("ENVDRAFT_POINTER", "1", 1);
     std::array<uint32_t,1400> tokens{};
     for (unsigned i=0; i<tokens.size(); ++i) tokens[i]=i;
