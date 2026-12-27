@@ -3,6 +3,21 @@
 #include <cstdio>
 int main(int argc, char **argv) {
   assert(argc == 2);
+  {
+    std::vector<uint32_t> output{envdraft::toolCall, 198, 15, 15, 90, 700, 15};
+    const auto x = envdraft::longFeatures(output, 7, 5, true);
+    assert((x == envdraft::LongFeatures{1, 6, 7, 5, 1, 5, 3, 3, 1, 1, 4}));
+    assert(envdraft::longWide(x));
+    output.resize(50, 700);
+    const auto y = envdraft::longFeatures(output, 3, 8, false);
+    assert((y == envdraft::LongFeatures{1, 32, 3, 8, 0, 1, 32, 0, 0, 0, 0}));
+    assert(!envdraft::longWide(y));
+    envdraft::Router r;
+    r.observe(output, envdraft::Tokens(output).first(3), 8);
+    assert(r.priorCopy && r.lastKept == 4 && !r.beforeKept);
+    r.observe({}, envdraft::Tokens(output).first(6), 8);
+    assert(!r.priorCopy && r.lastKept == 7 && r.beforeKept == 4);
+  }
   assert(envdraft::Router::reachFloor(nullptr) == 0);
   assert(envdraft::Router::reachFloor("0") == 0);
   assert(envdraft::Router::reachFloor("125") == 0.125F);

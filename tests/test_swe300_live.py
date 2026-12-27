@@ -15,6 +15,10 @@ class LiveSweepTests(unittest.TestCase):
 
         self.assertEqual(experiment_options("toolwide", []), {})
         self.assertEqual(
+            experiment_options("toolwide", ["long", "long-route"]),
+            {"ENVDRAFT_LONG": "1", "ENVDRAFT_LONG_ROUTE": "1"},
+        )
+        self.assertEqual(
             experiment_options("toolwide", ["direct16", "fixed-splits"], reach=60),
             {
                 "ENVDRAFT_DIRECT16": "1",
@@ -26,6 +30,8 @@ class LiveSweepTests(unittest.TestCase):
             experiment_options("toolwide", [], grow=True), {"ENVDRAFT_GROW": "1"}
         )
         for args in (
+            ("toolwide", ["long-route"]),
+            ("budget", ["long", "long-route"]),
             ("toolwide", ["gate", "separate"]),
             ("toolwide", ["column", "separate"]),
             ("stock", ["low"]),

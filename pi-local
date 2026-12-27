@@ -19,6 +19,7 @@ if [[ ! -x "$SPLASH/build/splash" || ! -x "$SPLASH/.venv/bin/python" ||
       "$SPLASH/runtime/model/Runtime.cpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/model/EnvDraft.hpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/model/Budget.inc" -nt "$SPLASH/build/splash" ||
+      "$SPLASH/runtime/model/Long.inc" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/model/Budget.hpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/model/Fusion.hpp" -nt "$SPLASH/build/splash" ||
       "$SPLASH/runtime/model/Fusion.inc" -nt "$SPLASH/build/splash" ||

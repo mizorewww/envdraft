@@ -333,6 +333,7 @@ if p.read_text() != t:
 for name in (
     "Budget.hpp",
     "Budget.inc",
+    "Long.inc",
     "Expert.hpp",
     "EnvDraft.hpp",
     "Fusion.hpp",

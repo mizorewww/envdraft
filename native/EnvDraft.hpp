@@ -25,6 +25,31 @@ namespace envdraft {
 #include "Width.inc"
 #include "Budget.inc"
 using Tokens = std::span<const uint32_t>;
+using LongFeatures = std::array<uint32_t, 11>;
+#include "Long.inc"
+
+// Restrict counts to the generated prefix through the pending anchor.
+// The prompt must never enter the local window, even on the first step.
+inline LongFeatures longFeatures(Tokens out, unsigned last, unsigned before,
+                                 bool priorCopy) {
+  if (out.empty())
+    throw std::invalid_argument("missing pending anchor");
+  const auto recent = out.last(std::min<size_t>(32, out.size()));
+  LongFeatures x{out.front() == toolCall,
+                 uint32_t(std::min<size_t>(32, out.size() - 1)), last, before,
+                 priorCopy};
+  for (size_t i = 0; i < recent.size(); ++i) {
+    const auto prefix = recent.first(i);
+    const auto token = recent[i];
+    x[5] += std::find(prefix.begin(), prefix.end(), token) == prefix.end();
+    x[6] += token == recent.back();
+    x[7] += token >= 15 && token <= 24;
+    x[8] += token == 198 || token == 271;
+    x[9] += token == 58 || token == 60 || token == 90 || token == 92;
+    x[10] += token < 94;
+  }
+  return x;
+}
 
 class Router {
   struct Pos {
@@ -79,6 +104,18 @@ public:
   uint32_t pendingVocab = 0, waited = 0;
   bool wide = false, sweWide = false, sweHost = false;
   uint32_t rows = 0, fullCopies = 0;
+  uint32_t lastKept = 0, beforeKept = 0;
+  bool priorCopy = false;
+  static bool longRoute() {
+    static const bool enabled = [] {
+      const auto flag = [](const char *key) {
+        const auto value = std::getenv(key);
+        return value && value[0] == '1' && !value[1];
+      };
+      return flag("ENVDRAFT_LONG") && flag("ENVDRAFT_LONG_ROUTE");
+    }();
+    return enabled;
+  }
   static constexpr uint32_t minMatch = 24;
   Tournament tournament;
   Tokens follow;
@@ -284,6 +321,10 @@ public:
               uint32_t &length) {
     const auto pos = mode == Segments ? segmentPosition(hist, generated) : generated;
     propose(hist, pos, cap, chain, length);
+    if (mode == ToolWide && chain.empty() && cap == 15 && !budget.path &&
+        hist.size() > generated && longRoute())
+      wide = longWide(longFeatures(hist.last(size_t(generated) + 1), lastKept,
+                                   beforeKept, priorCopy));
     if ((!budget.path && mode != Budget) || chain.size() != 15)
       return;
     const bool tool = hist.size() > generated &&
@@ -434,6 +475,9 @@ public:
     }
   }
   void observe(Tokens chain, Tokens committed, unsigned rows) {
+    beforeKept = lastKept;
+    lastKept = 1 + committed.size();
+    priorCopy = !chain.empty();
     if (budget.path)
       budget.commit(1 + committed.size(), rows);
     ++cycles;

@@ -159,6 +159,7 @@ KERNELS = (
     "column",
     "mix",
     "long",
+    "long-route",
 )
 
 
@@ -177,6 +178,8 @@ def experiment_options(mode, kernels, reach=None, grow=False):
         raise ValueError("this route does not use direct coefficients")
     if "separate" in names and names.intersection({"gate", "column"}):
         raise ValueError("gate and column require chained passes")
+    if "long-route" in names and ("long" not in names or mode != "toolwide"):
+        raise ValueError("long-route needs toolwide with long drafts")
     if (reach is not None or grow) and mode != "toolwide":
         raise ValueError("adaptive tree experiments require toolwide")
     if reach is not None and not 0 <= reach <= 1000:
