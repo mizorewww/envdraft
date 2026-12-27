@@ -147,6 +147,22 @@ class LiveSweepTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 experiment_options(*args)
 
+    def test_wide_schedules_need_eight_row_chained_tiles(self):
+        from bench.swe300_live import experiment_options
+
+        for mode in ("heavy16", "tiers16"):
+            flags = ["direct16", mode]
+            self.assertEqual(
+                experiment_options("toolwide", flags)["ENVDRAFT_" + mode.upper()], "1"
+            )
+            for flag in ("reuse16", "tile16", "separate"):
+                with self.assertRaises(ValueError):
+                    experiment_options("toolwide", flags + [flag])
+            with self.assertRaises(ValueError):
+                experiment_options("toolwide", [mode])
+        with self.assertRaises(ValueError):
+            experiment_options("toolwide", ["heavy16", "tiers16", "direct16"])
+
     def test_indexed_gate_requires_sixteen_input_rows_in_eight_row_tiles(self):
         from bench.swe300_live import experiment_options
 

@@ -631,6 +631,7 @@ def file_patch(rel, changes):
     # unrelated local edit in a shared Splash checkout.
     previous = {
         "runtime/metal/kernels/shared/moe.metal": {
+            "30ae49c7c5ba276db9f1300ed6220112fc3c7a207d1e4973f4e9d9e576a255b8",
             "8c024de72d9db88282f095129cf314e5c173eaf5f30e3b9bcb53138427411a8f",
         },
         "runtime/metal/MetalBackend.mm": {
@@ -660,6 +661,7 @@ def file_patch(rel, changes):
             "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
         },
         "runtime/ops/MoE.cpp": {
+            "21e7cec8dc78952fb917f197eb14e44ff78688b9fa9ebbb5cf6b347c9c702c85",
             "fd0059bcbd93a9335577c9f6dea9e5302577cf069c3742d4209b257f5a63b8db",
             "c73bbe119e705dc13d510739ebd8b5aa7a1517cafcfac37789fb39b7ee2ebd24",
             "2d6cb09eeca4d55a1080d9de1374fc776615de213648ae81adea975a3b9d37a1",
@@ -881,7 +883,17 @@ void addExperts(metal::CommandGraph &graph,""",
   if (lanes) {
     const bool reorder = group.chained && !group.streamed && !group.shared_apart &&
         group.rows <= 8 && group.tile_rows >= group.rows && envdraft::expert.active;
-    graph.specialize({{0, reorder ? envdraft::expert.order : 1u}});
+    static const auto first = std::getenv("ENVDRAFT_HEAVY16");
+    static const auto tiers = std::getenv("ENVDRAFT_TIERS16");
+    const uint32_t wideOrder = tiers && tiers[0]=='1' && !tiers[1] ? 4u :
+        first && first[0]=='1' && !first[1] ? 2u : 1u;
+    // Order whole experts. A second tile must stay adjacent to its first
+    // tile, even if it has only one or two rows.
+    const bool wide = envdraft::expert.turbo && lanes == 1 && group.rows == 16 &&
+        group.tile_rows == 8 && group.chained && !group.streamed && !group.shared_apart &&
+        shape.hiddenSize == 2048 && shape.expertIntermediateSize == 512 &&
+        shape.sharedSlices == 1 && shape.expertsPerToken == 8 && shape.experts == 256;
+    graph.specialize({{0, reorder ? envdraft::expert.order : wide ? wideOrder : 1u}});
   }
   if (lanes && envdraft::expert.histogram)
     graph.host([path = envdraft::expert.histogram, count = scratch.tileCount,
@@ -909,7 +921,7 @@ constant uint kEnvSchedule = is_function_constant_defined(kEnvOrder) ? kEnvOrder
         ),
         (
             "  const uint4 own = absent ? uint4(0, expert_tiles, 0, count) : uint4(expert_tiles, 0, count, 0);",
-            """  // Only specialized by the host for resident, single-tile experts in a chained pass.
+            """  // Resident chained passes only. Prefix sums count tiles per expert.
   // Reuse the absent-expert counters for the two-row and first partitions.
   const bool ordered = Verified && kEnvSchedule >= 2;
   const bool tiers = ordered && kEnvSchedule == 4;

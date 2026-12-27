@@ -180,6 +180,8 @@ def reaches_floor(scores, minimum):
 KERNELS = (
     "history",
     "history-drop",
+    "heavy16",
+    "tiers16",
     "direct16",
     "gate",
     "compact",
@@ -252,6 +254,15 @@ def experiment_options(
         raise ValueError("gate, column and compact require chained passes")
     if "compact" in names and names.intersection({"reuse16", "tile16"}):
         raise ValueError("compact requires the eight-row expert tile")
+    schedule = names.intersection({"heavy16", "tiers16"})
+    if schedule and (
+        len(schedule) > 1
+        or "direct16" not in names
+        or names.intersection({"reuse16", "tile16", "separate"})
+    ):
+        raise ValueError(
+            "choose one 16-row schedule with direct16 and chained eight-row tiles"
+        )
     if "indexed" in names and (
         "direct16" not in names
         or names.intersection({"reuse16", "tile16", "compact", "separate"})
