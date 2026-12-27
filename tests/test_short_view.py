@@ -2,10 +2,26 @@ import unittest
 
 import numpy as np
 
-from tuning.short_view import compress
+from tuning.short_view import allocations, compress
 
 
 class ShortViewTest(unittest.TestCase):
+    def test_allocation_chronology_with_missing_archive(self):
+        end = 4097
+        valid = np.ones(end, dtype=bool)
+        valid[:19] = False
+        scores = -np.arange(end // 4)
+        selected = allocations(valid, scores, end, None)
+        self.assertEqual(next(iter(selected)), "blocks383")
+        for key, idx in selected.items():
+            count = int(key.removeprefix("blocks"))
+            self.assertEqual(len(idx), 2047)
+            self.assertTrue(valid[idx].all())
+            self.assertTrue((np.diff(idx) > 0).all())
+            self.assertEqual(idx[0], 20)
+            tail = 2047 - 4 * count
+            np.testing.assert_array_equal(idx[-tail:], np.arange(end - tail, end))
+
     def test_window_limit_and_chronology(self):
         for end in (2047, 2048, 4095, 4096, 4097, 4098):
             valid = np.ones(end, dtype=bool)

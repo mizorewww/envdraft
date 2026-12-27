@@ -54,6 +54,14 @@ def views(valid, scores, end, random):
     return res
 
 
+def allocations(valid, scores, end, random):
+    """Keep 2,047 KV positions, varying only the retrieved/recent split."""
+    return {
+        f"blocks{count}": packed(valid, scores, end, count)
+        for count in (383, 127, 255, 319, 447, 479, 503)
+    }
+
+
 def evaluate(folder, split, deny, model, w, *, select=views):
     result = defaultdict(list)
     for cache, rows in sequences(
@@ -93,6 +101,7 @@ def evaluate(folder, split, deny, model, w, *, select=views):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--allocation", action="store_true")
     for key in ["train", "held", "source", "adapter", "out"]:
         p.add_argument(key, type=Path)
     a = p.parse_args()
@@ -100,19 +109,21 @@ if __name__ == "__main__":
     model = Network(64, 318)
     w = model.weights(warm_start(a.adapter, model, {"rank": 64}))
     mx.eval(w)
-    tr = evaluate(a.train, "train", set(), model, w)
+    select = allocations if a.allocation else views
+    prefix = "blocks" if a.allocation else "ring"
+    tr = evaluate(a.train, "train", set(), model, w, select=select)
     best = max(
-        (k for k in tr["totals"] if k.startswith("ring")),
+        (k for k in tr["totals"] if k.startswith(prefix)),
         key=lambda k: tr["totals"][k]["kept"],
     )
-    held = evaluate(a.held, "dev", deny, model, w)
+    held = evaluate(a.held, "dev", deny, model, w, select=select)
     with a.out.open("x") as f:
         print(
             json.dumps(
                 {
                     "adapter": digest(a.adapter),
                     "training": tr,
-                    "ring": best,
+                    "allocation" if a.allocation else "ring": best,
                     "held": held,
                 },
                 indent=2,
