@@ -1,0 +1,19 @@
+{
+  "parent": "53e8f0cadf0f1d32cab1633759cfb6b1ee9e408e56cbf0d53be86aae6ebdc81f",
+  "held": {
+    "segments": 26,
+    "windows": 10548,
+    "baseline": 2154,
+    "trim_only": 2124,
+    "greedy1": 2301,
+    "oracle1": 2227,
+    "available1": 55968,
+    "greedy4": 1765,
+    "oracle4": 1732,
+    "available4": 67745,
+    "greedy16": 1628,
+    "oracle16": 1607,
+    "available16": 70937
+  },
+  "omitted": 109
+}
