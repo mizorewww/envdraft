@@ -62,10 +62,15 @@ def allocations(valid, scores, end, random):
     }
 
 
-def evaluate(folder, split, deny, model, w, *, select=views):
+def evaluate(folder, split, deny, model, w, *, select=views, include_prefix=False):
     result = defaultdict(list)
     for cache, rows in sequences(
-        folder, split, deny, np.random.default_rng(318), views=select
+        folder,
+        split,
+        deny,
+        np.random.default_rng(318),
+        views=select,
+        include_prefix=include_prefix,
     ):
         tape = mx.array(cache).view(mx.bfloat16)
         for start in range(0, len(rows), 32):

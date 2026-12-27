@@ -49,7 +49,7 @@ def selection(valid, scores, pos, count, random):
     return result
 
 
-def sequences(folder, split, denied, rng, *, views=None):
+def sequences(folder, split, denied, rng, *, views=None, include_prefix=False):
     prev = None
     for m, stream in records(folder):
         if m["digest"] != m["prior_digest"] or m["split"] != split:
@@ -93,7 +93,9 @@ def sequences(folder, split, denied, rng, *, views=None):
             idx = {"recent": np.arange(end - 2047, end)}
             random = rng.random(len(scores))
             if views is not None:
-                idx.update(views(valid[:end], scores, end, random))
+                # Never expose IDs past this anchor to a context selector.
+                extra = {"prefix": past.copy()} if include_prefix else {}
+                idx.update(views(valid[:end], scores, end, random, **extra))
             else:
                 for count in [16, 64, 128]:
                     for name, key in [("qsa", None), ("random", random)]:
