@@ -40,15 +40,31 @@ def examples(roots, *, tools=False):
 
 
 class Replay:
-    def __init__(self, states):
+    def __init__(self, states, *, marginals=False):
         self.tokens = np.stack([s.candidates for s in states])
         prob = np.stack([s.prob for s in states])
         self.order = np.argsort(-prob, axis=-1, kind="stable")[..., :4]
         q = np.clip(np.take_along_axis(prob, self.order, axis=-1), 1e-6, 1 - 1e-6)
         self.gap = q[..., 0] - q[..., 1]
         self.logit = np.log(q / (1 - q))
+        if marginals:
+            self.lift = np.zeros_like(q)
+            self.specificity = np.zeros_like(q[..., :1])
+            prior = prob[:, 0, 0, :]
+            for d in range(1, prob.shape[1]):
+                transitions = prob[:, d]
+                prior = (prior[:, None, :] @ transitions)[:, 0, :]
+                log_ratio = np.log(np.maximum(transitions, 1e-6)) - np.log(
+                    np.maximum(prior[:, None, :], 1e-6)
+                )
+                self.specificity[:, d] = np.tanh(
+                    np.sum(transitions * log_ratio, axis=-1, keepdims=True)
+                )
+                self.lift[:, d] = np.clip(
+                    np.take_along_axis(log_ratio, self.order[:, d], axis=-1), -2, 2
+                )
 
-    def grow(self, slope, bias, *, fork=(1, 0, 0)):
+    def grow(self, slope, bias, *, fork=(1, 0, 0), marginal=(0, 0)):
         """Allocate seven nodes across the four successors per open parent."""
         off, strength, margin = fork
         if not (
@@ -59,6 +75,11 @@ class Replay:
         ):
             raise ValueError("bad fork attenuation")
         z = self.logit * slope + INTERCEPT[None, :, None, None] + bias
+        alpha, beta = marginal
+        if alpha or beta:
+            if not hasattr(self, "lift") or not np.isfinite(marginal).all():
+                raise ValueError("invalid marginal adjustment")
+            z = z + alpha * self.lift + beta * self.specificity * self.logit
         chance = 1 / (1 + np.exp(-z))
         # Earlier siblings take their share of the parent's probability first.
         chance = np.clip(

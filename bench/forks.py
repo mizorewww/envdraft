@@ -43,7 +43,17 @@ def eligible(folder, split, deny):
                 yield bool(initial[0] == TOOL_CALL), s
 
 
-def experiment(source, external):
+def experiment(source, external, *, marginal=False):
+    param = "marginal" if marginal else "fork"
+    grid = (
+        [
+            (a, b)
+            for a in (0, 0.1, -0.1, 0.25, -0.25, 0.5, -0.5)
+            for b in (0, 0.1, 0.3, -0.2)
+        ]
+        if marginal
+        else GRID
+    )
     hist = [meta for meta, _ in records(source)]
     if {m["task"] for m in hist} & {
         m["task"] for m, _ in records(external) if m["split"] == "dev"
@@ -62,43 +72,44 @@ def experiment(source, external):
             states = [s for t, s in items if t == tools]
             if not states:
                 raise ValueError("missing group")
-            replay = Replay(states)
+            replay = Replay(states, marginals=marginal)
             future = targets(states)
             native = count(replay.grow(0.7, 0), future)
             if not np.array_equal(native, [s.retained for s in states]):
                 raise ValueError("stock mismatch")
             calibration = (0.7, 0.0) if tools else (0.85, -0.55)
 
-            def score(fork, replay=replay, calibration=calibration, future=future):
-                return count(replay.grow(*calibration, fork=fork), future)
+            def score(values, replay=replay, calibration=calibration, future=future):
+                return count(replay.grow(*calibration, **{param: values}), future)
 
-            ref = score(GRID[0])
+            ref = score(grid[0])
             if train:
-                scores = [int(score(fork).sum()) for fork in GRID]
-                best = GRID[np.argmax(scores)]
+                scores = [int(score(values).sum()) for values in grid]
+                best = grid[np.argmax(scores)]
             else:
-                best = result["train"][kind]["fork"]
+                best = result["train"][kind][param]
             delta = score(best) - ref
             result[name][kind] = {
                 "n": len(ref),
                 "stock": int(native.sum()),
                 "base": int(ref.sum()),
-                "fork": best,
+                param: best,
                 "net": int(delta.sum()),
                 "gain": int(delta.clip(min=0).sum()),
                 "lost": int((-delta).clip(min=0).sum()),
             }
             if train:
                 result[name][kind]["sweep"] = scores
-    return {"grid": GRID, "groups": result}
+    return {"grid": grid, "groups": result}
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     for key in ("source", "external", "out"):
         p.add_argument(key, type=Path)
+    p.add_argument("--marginal", action="store_true")
     a = p.parse_args()
-    report = experiment(a.source, a.external)
+    report = experiment(a.source, a.external, marginal=a.marginal)
     with a.out.open("x") as out:
         print(json.dumps(report, indent=2), file=out)
     print(report["groups"]["external"])

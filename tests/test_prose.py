@@ -10,6 +10,35 @@ from tests.test_direct import fixture
 
 
 class ProseTests(unittest.TestCase):
+    def test_marginals_propagate_all_parents_without_labels(self):
+        s = fixture()
+        s.prob[1] = np.eye(16, dtype=np.float32)
+        s.prob[2, :, :] = 0
+        s.prob[2, :, 0] = 1
+        replay = Replay([s], marginals=True)
+        self.assertTrue(np.isfinite(replay.lift).all())
+        np.testing.assert_array_equal(replay.lift[:, 0], 0)
+        np.testing.assert_array_equal(replay.lift[:, 1, :, 0], 2)
+        np.testing.assert_allclose(replay.specificity[:, 1], np.tanh(np.log(16)))
+        np.testing.assert_array_equal(replay.specificity[:, 2], 0)
+        changed = Replay([replace(s, future=s.future[::-1])], marginals=True)
+        for r, q in zip(
+            replay.grow(0.7, 0, marginal=(0.5, 0.3)),
+            changed.grow(0.7, 0, marginal=(0.5, 0.3)),
+            strict=True,
+        ):
+            np.testing.assert_array_equal(r, q)
+
+    def test_parent_independent_tree_stays_the_same(self):
+        s = fixture()
+        replay = Replay([s], marginals=True)
+        for r, q in zip(
+            replay.grow(0.7, 0), replay.grow(0.7, 0, marginal=(0.5, 0.3)), strict=True
+        ):
+            np.testing.assert_array_equal(r, q)
+        with self.assertRaises(ValueError):
+            list(Replay([s]).grow(0.7, 0, marginal=(1, 0)))
+
     def test_close_root_expands_sibling_before_descendants(self):
         s = fixture()
         s.prob[:] = 0
