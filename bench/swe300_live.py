@@ -162,6 +162,7 @@ KERNELS = (
     "long-route",
     "threads",
     "reuse16",
+    "tile16",
 )
 
 
@@ -182,6 +183,8 @@ def experiment_options(mode, kernels, reach=None, grow=False):
         raise ValueError("gate and column require chained passes")
     if "long-route" in names and ("long" not in names or mode != "toolwide"):
         raise ValueError("long-route needs toolwide with long drafts")
+    if "tile16" in names and "reuse16" in names:
+        raise ValueError("choose a single expert tile for 16-row steps")
     if (reach is not None or grow) and mode != "toolwide":
         raise ValueError("adaptive tree experiments require toolwide")
     if reach is not None and not 0 <= reach <= 1000:

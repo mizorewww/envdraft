@@ -365,12 +365,17 @@ def file_patch(rel, changes):
             "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
         },
         "runtime/ops/MoE.cpp": {
+            "d6f0c45c037ab002b5d1f7b7ae494e835233443f7d526830e2f10891afbf4f41",
             "199dc189bb1ac1a68d11ec36c78ee5c7c3b4dccd0522b2a85bbd618472c12321",
             "d4acad5fdca427ad1768338d2567350f25a7929b116f35c8782a97b4666cf3f0",
             "b7cb17d7201d84e0e3867453fbde31cee7adaa482ff446dd46db4ac26d21faaa",
         },
         "runtime/metal/kernels/shared/moe_gguf.metal": {
+            "7e7ece6376e10e13f90ca9d0f517748586800bf1654791b12485aa2518f6cd28",
             "00a5c156c3ac9c8646c2bbe0c89cda2c18fafcc6473655e558c020ecf7781619",
+        },
+        "runtime/ops/KernelSelection.cpp": {
+            "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
             "2c217d898f262a09a391fc790935dd438c1badf480167e81cfcd2b0a04bff64b",
@@ -402,6 +407,12 @@ file_patch(
         (
             '#include "ops/MoE.hpp"',
             '#include "ops/MoE.hpp"\n#include "model/Expert.hpp"',
+        ),
+        (
+            "(config.expertTile != MoeExpertTile::M8 && config.expertTile != MoeExpertTile::M32)",
+            """(config.expertTile != MoeExpertTile::M8 && config.expertTile != MoeExpertTile::M32 &&
+        !(config.expertTile == MoeExpertTile::M16 && shape.sharedSlices == 1 && rows == 16 &&
+          shape.hiddenSize == 2048 && shape.expertIntermediateSize == 512 && shape.expertsPerToken == 8))""",
         ),
         (
             "  if (group.chained && range == MOE_TILES_ALL) {",
@@ -697,6 +708,14 @@ file_patch(
     "runtime/metal/kernels/shared/moe_gguf.metal",
     [
         (
+            'MOE_CHAINED_INSTANCES("moe_expert_gguf_m8", 8, false)',
+            """MOE_CHAINED_INSTANCES("moe_expert_gguf_m8", 8, false)
+template [[host_name("moe_expert_gguf_m16_chained")]] kernel MoeExpertGgufChainedKernel
+    moe_expert_gguf_chained<16, 1, 1, MoeSiluGate, false>;
+template [[host_name("moe_expert_gguf_m16_chained_mixed")]] kernel MoeExpertGgufChainedKernel
+    moe_expert_gguf_chained<16, 2, 1, MoeSiluGate, false>;""",
+        ),
+        (
             "constant uint kMoeDownColumnTiles [[function_constant(MOE_CONSTANT_DOWN_COLUMN_TILES)]];\n",
             "",
         ),
@@ -869,11 +888,13 @@ file_patch(
             "  config.expertTile = routes <= shape.experts ? MoeExpertTile::M8 : MoeExpertTile::M32;",
             """  config.expertTile = routes <= shape.experts ? MoeExpertTile::M8 : MoeExpertTile::M32;
   static const auto reuse = std::getenv("ENVDRAFT_REUSE16");
-  if (step == StepKind::Decode && rows == 16 && reuse && reuse[0] == '1' && !reuse[1] &&
+  static const auto exact = std::getenv("ENVDRAFT_TILE16");
+  const bool tile16 = exact && exact[0] == '1' && !exact[1];
+  if (step == StepKind::Decode && rows == 16 && (tile16 || (reuse && reuse[0] == '1' && !reuse[1])) &&
       calibration.matmulLanes == MatmulLanes::Pairs && !shape.trellisExperts &&
       shape.sharedSlices == 1 && shape.hiddenSize == 2048 &&
       shape.expertIntermediateSize == 512 && shape.expertsPerToken == 8)
-    config.expertTile = MoeExpertTile::M32;""",
+    config.expertTile = tile16 ? MoeExpertTile::M16 : MoeExpertTile::M32;""",
         ),
     ],
 )
