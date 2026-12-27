@@ -1,0 +1,10 @@
+rep,order,task,mode,passed,timeout,requests,tools,tokens,decode_ms,decode_tps,cycles,verify_rows,switched,prefill_ms,cache_n,agent_s,draft_steps,ahead_steps,gpu_ms,wall_ms,target_ms,draft_ms,tail_ms,complete_calls,distinct_call_result_pairs,repeated_runs,adjacent_duplicates,most_repeated_tool,longest_run,block_start,block_period,repeats,block_calls,block_turn_tokens
+0,0,extract,toolwide,True,False,7,6,1746,6133.174,283.54,281,2822,34,2950.774,26464,9.698,225,228,5999.419,6072.756,5535.899,141.773,271.004,6,6,0,0,,1,,0,0,0,0
+0,1,exit,toolwide,True,False,14,13,6023,20291.882,296.13,893,9315,94,4159.889,99296,25.201,700,706,19933.742,20110.02,18465.145,476.312,832.969,13,13,0,0,,1,,0,0,0,0
+0,2,single,toolwide,False,False,25,24,9486,25695.609,368.2,978,12663,84,5278.059,209824,32.329,614,620,24940.774,25390.85,23343.382,441.911,736.789,24,20,0,0,,1,,0,0,0,0
+1,0,exit,toolwide,True,False,14,13,6023,20296.869,296.06,893,9315,94,4174.392,99296,25.245,700,706,19903.1,20108.496,18400.983,473.417,833.789,13,13,0,0,,1,,0,0,0,0
+1,1,single,toolwide,False,True,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+1,2,extract,toolwide,True,False,7,6,1746,6433.992,270.28,281,2822,34,3222.493,26464,11.434,225,228,6338.614,6374.122,5853.777,147.315,284.801,6,6,0,0,,1,,0,0,0,0
+2,0,single,toolwide,False,True,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2,1,extract,toolwide,True,False,7,6,1746,6181.273,281.33,281,2822,34,2959.95,26464,10.836,225,228,6065.859,6117.62,5605.257,140.564,269.188,6,6,0,0,,1,,0,0,0,0
+2,2,exit,toolwide,True,False,14,13,6023,19903.807,301.9,893,9315,94,4145.12,99296,24.759,700,706,19611.342,19722.773,18145.774,467.493,819.935,13,13,0,0,,1,,0,0,0,0
