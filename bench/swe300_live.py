@@ -207,7 +207,9 @@ KERNELS = (
 )
 
 
-def experiment_options(mode, kernels, reach=None, grow=False, ancestors=None):
+def experiment_options(
+    mode, kernels, reach=None, grow=False, ancestors=None, graft=None
+):
     names = set(kernels)
     if names.difference(KERNELS):
         raise ValueError("unknown kernel")
@@ -277,6 +279,20 @@ def experiment_options(mode, kernels, reach=None, grow=False, ancestors=None):
         if not ancestors.is_file() or ancestors.stat().st_size != 31815828:
             raise ValueError("missing or invalid ancestor scorer")
         flags["ENVDRAFT_ANCESTORS"] = str(ancestors.resolve())
+    if graft is not None:
+        if (
+            mode != "toolwide"
+            or reach
+            or grow
+            or ancestors is not None
+            or names.intersection({"pointer", "long", "align"})
+        ):
+            raise ValueError(
+                "QSA fragments require the standard seven mask toolwide tree"
+            )
+        if not graft.is_file() or graft.stat().st_size != 30416:
+            raise ValueError("missing or invalid graft forest")
+        flags["ENVDRAFT_GRAFT"] = str(graft.resolve())
     return flags
 
 
@@ -291,6 +307,7 @@ def main():
     parser.add_argument("--repo", action="store_true", help="run EnvDraft commit tasks")
     parser.add_argument("--kernel", choices=KERNELS, action="append", default=[])
     parser.add_argument("--ancestors", type=Path, help="projected 31-to-7 reranker")
+    parser.add_argument("--graft", type=Path, help="verified QSA fragment forest")
     parser.add_argument("--reach", type=int, help="per-mille minimum estimated reach")
     parser.add_argument("--grow", action="store_true", help="enable the learned tree")
     parser.add_argument(
@@ -315,7 +332,7 @@ def main():
         args.kernel.append("direct16")
     try:
         flags = experiment_options(
-            args.mode, args.kernel, args.reach, args.grow, args.ancestors
+            args.mode, args.kernel, args.reach, args.grow, args.ancestors, args.graft
         )
     except ValueError as error:
         parser.error(str(error))

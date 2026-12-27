@@ -10,6 +10,27 @@ from bench.swe300_live import TASKS, maintenance, report, schedule, summarize
 
 
 class LiveSweepTests(unittest.TestCase):
+    def test_graft_is_disabled_without_a_valid_explicit_model(self):
+        from bench.swe300_live import experiment_options
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "forest"
+            for size in (0, 30416):
+                path.write_bytes(bytes(size))
+                if size:
+                    self.assertEqual(
+                        experiment_options("toolwide", [], graft=path),
+                        {"ENVDRAFT_GRAFT": str(path.resolve())},
+                    )
+                else:
+                    with self.assertRaises(ValueError):
+                        experiment_options("toolwide", [], graft=path)
+            for flag in ("long", "pointer", "align"):
+                with self.assertRaises(ValueError):
+                    experiment_options("toolwide", [flag], graft=path)
+            with self.assertRaises(ValueError):
+                experiment_options("toolwide", [], reach=120, graft=path)
+
     def test_repetition_counts_preserve_failures_and_turn_boundaries(self):
         from bench.swe300_live import repetition_totals
 
