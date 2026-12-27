@@ -125,10 +125,10 @@ int main(int argc, char **argv) {
       }
     }
     std::puts("64 normalization and Table16 pairs matched byte for byte");
-    auto specialized = [&](NSString *name) {
+    auto specialized = [&](NSString *name, uint32_t layout = 1) {
       auto constants = [MTLFunctionConstantValues new];
       for (uint32_t i = 0; i <= 5; i++) {
-        uint32_t v = i == 5 ? 1 : 0;
+        uint32_t v = i == 5 ? layout : 0;
         [constants setConstantValue:&v type:MTLDataTypeUInt atIndex:i];
       }
       NSError *error = nil;
@@ -148,6 +148,11 @@ int main(int argc, char **argv) {
     };
     auto up = specialized(@"gguf_decode_sg_af4g64_l1");
     auto combined = specialized(@"envdraft_up_mix");
+#ifdef TEST_CHAIN32
+    auto narrow = specialized(@"envdraft_up_mix", 15);
+#else
+    auto narrow = combined;
+#endif
     auto plain = kernel(@"hyper_connection_mix"),
          packed = kernel(@"hyper_connection_mix_table16");
     auto alloc = [&](size_t size) {
@@ -194,11 +199,11 @@ int main(int argc, char **argv) {
               [enc setBuffer:buf offset:0 atIndex:i++];
           };
           if (mode) {
-            [enc setComputePipelineState:combined];
+            [enc setComputePipelineState:(pack ? combined : narrow)];
             bind({table, sums, w, meta, norm, dest[0], dest[1], dest[2]});
             const HyperConnectionParams layout{rows, hidden, 4, rank, pack};
             [enc setBytes:&layout length:sizeof(layout) atIndex:8];
-            [enc dispatchThreadgroups:MTLSizeMake(64, 1, 1)
+            [enc dispatchThreadgroups:MTLSizeMake((pack || narrow == combined) ? 64 : 128, 1, 1)
                 threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
           } else {
             [enc setComputePipelineState:up];

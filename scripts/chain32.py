@@ -414,6 +414,60 @@ def linear_host(s):
     )
 
 
+def mix_host(s):
+    s = one(
+        s,
+        '        step.graph.add("envdraft_up_mix",',
+        """        static const bool narrow = std::getenv("ENVDRAFT_MIX16") != nullptr;
+        const bool plain16 = narrow && !table;
+        step.graph.add("envdraft_up_mix",""",
+    )
+    return one(
+        s,
+        "{64, 1, 1}, {128, 1, 1});\n        step.graph.specialize({{5, 1u}});",
+        "{plain16 ? 128u : 64u, 1, 1}, {128, 1, 1});\n        step.graph.specialize({{5, plain16 ? 15u : 1u}});",
+    )
+
+
+def mix_kernel(s):
+    # Only plain output can use half as many columns. Building Table16
+    # also needs a 32-column sum, kept entirely in one SIMD group.
+    s = one(
+        s,
+        "constant bool kEnvRead = kEnvPrefetch",
+        """constant bool kEnvMix16 = is_function_constant_defined(kEnvDirect) && kEnvDirect == 15u;
+constant bool kEnvRead = kEnvMix16 || kEnvPrefetch""",
+    )
+    s = one(
+        s,
+        "  for (uint h = 0; h < 2; ++h)\n    gguf_sg::decode",
+        "  for (uint h = 0; h < 2; ++h) {\n    if (gguf_sg::kEnvMix16 && h) continue;\n    gguf_sg::decode",
+    )
+    s = one(
+        s,
+        "uint2(2 * tile + h, 0)",
+        "uint2(gguf_sg::kEnvMix16 ? tile : 2 * tile + h, 0)",
+    )
+    s = one(s, "        scores + 16 * h);", "        scores + 16 * h);\n  }")
+    s = one(
+        s,
+        "  const uint col = tile * 32 + lane;",
+        """  const uint x = gguf_sg::kEnvMix16 ? lane % 16 : lane;
+  const uint col = tile * (gguf_sg::kEnvMix16 ? 16 : 32) + x;""",
+    )
+    s = one(
+        s,
+        "  for (uint row = sg; row < 8; row += 4) {",
+        """  for (uint row = sg; row < 8; row += 4) {
+    if (gguf_sg::kEnvMix16 && row / 4 != lane / 16) continue;""",
+    )
+    return one(
+        s,
+        "scores[(stream * 8 + row) * 32 + lane]",
+        "scores[(stream * 8 + row) * 32 + x]",
+    )
+
+
 def linear_kernel(s):
     s = one(
         s,
@@ -481,7 +535,9 @@ constant bool kEnvRead = kEnvPrefetch || kEnvStage""",
     )
     s = one(s, "sg >> 2 : (tg.y & 1u);", "sg >> 2 : (tg.y & 1u) * (L / 2);")
     s = one(s, "if (paired && r) continue;", "if (paired && r >= L / 2) continue;")
-    return one(s, "if (!paired || !r) take(", "if (!paired || r < L / 2) take(")
+    return mix_kernel(
+        one(s, "if (!paired || !r) take(", "if (!paired || r < L / 2) take(")
+    )
 
 
 def patches():
@@ -492,6 +548,7 @@ def patches():
         "ops/LinearGguf.cpp": linear_host,
         "metal/kernels/decode/linear_gguf_sgmatrix.metal": linear_kernel,
         "model/Runtime.cpp": runtime,
+        "model/Qwen4ExpTarget.cpp": mix_host,
         "ops/LaneRows.hpp": lambda s: one(
             s,
             "kNarrowLaneRows : SPLASH_TARGET_VERIFY_ROWS;",

@@ -221,6 +221,7 @@ KERNELS = (
     "column",
     "stream",
     "mix",
+    "mix16",
     "long",
     "long-route",
     "live-width",
@@ -258,6 +259,8 @@ def experiment_options(
         raise ValueError("archive32 needs history and --chain32")
     if "pair32" in names and "direct32" not in names:
         raise ValueError("pair32 requires direct32")
+    if "mix16" in names and ("mix" not in names or chain32 is None):
+        raise ValueError("mix16 requires mix and --chain32")
     if names.intersection({"prefetch-meta", "prefetch-meta16"}) and chain32 is None:
         raise ValueError("metadata prefetch requires the separate --chain32 build")
     if "prefetch-meta16" in names and "direct16" not in names:

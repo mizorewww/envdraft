@@ -1,0 +1,9 @@
+trial,arm,rows,cycles,digest,median_gpu_ms,median_wall_ms
+1,A,8,56,2e8d6398af3c1eec,18.57,18.64
+2,B,8,56,2e8d6398af3c1eec,18.68,19.16
+3,B,8,56,2e8d6398af3c1eec,18.76,19.22
+4,A,8,56,2e8d6398af3c1eec,18.92,18.97
+5,B,8,56,2e8d6398af3c1eec,18.64,18.48
+6,A,8,56,2e8d6398af3c1eec,18.71,18.70
+7,A,8,56,2e8d6398af3c1eec,18.57,18.65
+8,B,8,56,2e8d6398af3c1eec,18.64,18.65
