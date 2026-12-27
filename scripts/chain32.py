@@ -383,21 +383,49 @@ def gate_inputs(s):
     )
 
 
+def linear_host(s):
+    # Layout 3 assigns half of the rows to each of two y groups. The final
+    # group to arrive still reduces all rows in the original split order.
+    s = one(
+        s,
+        "!envdraft::expert.turbo || (lanes != 1 && lanes != 2)",
+        "!envdraft::expert.turbo || (lanes != 1 && lanes != 2 && lanes != 4)",
+    )
+    return one(
+        s,
+        '    static const auto mode = enabled("ENVDRAFT_TEAM16")',
+        """    static const bool pair32 = enabled("ENVDRAFT_PAIR32");
+    if (pair32 && envdraft::expert.turbo && lanes == 4 && w.rows == 32 && !b.lowTable &&
+        std::all_of(tensors.begin(), tensors.end(), [](const QuantizedSegment &s) {
+          return s.formatId == quant_affine_format_of(4, 64);
+        })) return 3u;
+    static const auto mode = enabled("ENVDRAFT_TEAM16")""",
+    )
+
+
+def linear_kernel(s):
+    s = one(
+        s,
+        "is_same_v<F, FmtAF4G64> && (L == 1 || L == 2);",
+        "is_same_v<F, FmtAF4G64> && (L == 1 || L == 2 || L == 4);",
+    )
+    s = one(
+        s,
+        "const bool paired = L == 2 && (kEnvPair || kEnvTeam);",
+        "const bool paired = (L == 2 && (kEnvPair || kEnvTeam)) || (L == 4 && kEnvPair);",
+    )
+    s = one(s, "sg >> 2 : (tg.y & 1u);", "sg >> 2 : (tg.y & 1u) * (L / 2);")
+    s = one(s, "if (paired && r) continue;", "if (paired && r >= L / 2) continue;")
+    return one(s, "if (!paired || !r) take(", "if (!paired || r < L / 2) take(")
+
+
 def patches():
     return {
         "ops/MoE.cpp": wide_gate,
         "metal/kernels/shared/moe_gguf.metal": gate_inputs,
         "model/History.hpp": history,
-        "ops/LinearGguf.cpp": lambda s: one(
-            s,
-            "!envdraft::expert.turbo || (lanes != 1 && lanes != 2)",
-            "!envdraft::expert.turbo || (lanes != 1 && lanes != 2 && lanes != 4)",
-        ),
-        "metal/kernels/decode/linear_gguf_sgmatrix.metal": lambda s: one(
-            s,
-            "is_same_v<F, FmtAF4G64> && (L == 1 || L == 2);",
-            "is_same_v<F, FmtAF4G64> && (L == 1 || L == 2 || L == 4);",
-        ),
+        "ops/LinearGguf.cpp": linear_host,
+        "metal/kernels/decode/linear_gguf_sgmatrix.metal": linear_kernel,
         "model/Runtime.cpp": runtime,
         "ops/LaneRows.hpp": lambda s: one(
             s,

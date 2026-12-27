@@ -184,6 +184,7 @@ KERNELS = (
     "ahead32",
     "confirmed",
     "direct32",
+    "pair32",
     "history",
     "history-drop",
     "heavy16",
@@ -253,6 +254,8 @@ def experiment_options(
         )
     if "archive32" in names and (chain32 is None or "history" not in names):
         raise ValueError("archive32 needs history and --chain32")
+    if "pair32" in names and "direct32" not in names:
+        raise ValueError("pair32 requires direct32")
     if "ahead32" in names and "archive32" not in names:
         raise ValueError("ahead32 needs archive32")
     if chain32 is not None and (

@@ -222,6 +222,7 @@ class LiveSweepTests(unittest.TestCase):
             ("toolwide", ["confirmed"], None),
             ("toolwide", ["direct32"], None),
             ("toolwide", ["wide-gate"], None),
+            ("toolwide", ["pair32"], 64),
             ("toolwide", ["bridge32"], None),
             ("toolwide", ["archive32"], 24),
             ("toolwide", ["ahead32", "history"], 24),

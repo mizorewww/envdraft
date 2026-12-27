@@ -92,7 +92,11 @@ int main(int argc, char **argv) {
       uint32_t lanes, variant, fixed;
     };
     for (const auto [lanes, variant, fixed] :
-         {Case{2, 12, 0}, Case{2, 12, 16}, Case{2, 13, 0}, Case{2, 13, 16},
+         {
+#ifdef TEST_CHAIN32
+          Case{4, 1, 0}, Case{4, 3, 0},
+#endif
+          Case{2, 12, 0}, Case{2, 12, 16}, Case{2, 13, 0}, Case{2, 13, 16},
           Case{1, 13, 0}, Case{1, 13, 16},
           Case{1, 12, 0}, Case{1, 12, 16},
           Case{1, 11, 16}, Case{1, 10, 8},
