@@ -1,0 +1,197 @@
+"""Counterfactual 8-row neural tree walks over captured target trajectories.
+
+An offline test of anchor drift only. There are no tool or lookup candidates,
+interactive responses, target re-execution or measurements of serving speed.
+"""
+
+import argparse
+import json
+from pathlib import Path
+
+import mlx.core as mx
+import numpy as np
+
+from bench.lattice import EOS, records
+from tuning.contexts import frames
+from tuning.data import normalize
+from tuning.export import digest
+from tuning.network import Network
+from tuning.prefix import replay_hidden
+from tuning.shifts import committed, embeddings
+
+
+def walk(lengths):
+    """Greedy trajectory, plus hindsight bound if allowed to stop one path early."""
+    r = np.asarray(lengths, dtype=int)
+    if r.ndim != 1 or not len(r) or (r < 1).any() or (r > 8).any():
+        raise ValueError("invalid retained counts")
+    n = len(r)
+    best = np.zeros(n + 1, dtype=int)
+    full = np.zeros(n + 1, dtype=int)
+    for pos in reversed(range(n)):
+        end = min(n, pos + r[pos])
+        best[pos] = 1 + best[pos + 1 : end + 1].min()
+        full[pos] = 1 + full[end]
+    trace = []
+    pos = 0
+    while pos < n:
+        trace.append(pos)
+        pos += r[pos]
+    if len(trace) != full[0]:
+        raise ValueError("walk mismatch")
+    return trace, int(best[0])
+
+
+def trajectories(folder, seen):
+    """Emit dense intervals ending at the last available, uncommitted anchor."""
+    for meta, stream in records(folder):
+        if meta["split"] != "dev" or meta["digest"] in seen:
+            continue
+        if not meta.get("n") or meta.get("draft") == 0:
+            raise ValueError("request has no KV tape")
+        raw = np.fromfile(folder / f"{meta['serial']}.ids", dtype="<u4")
+        # Exhaust the stream before using any labels. This checks the digest,
+        # contiguous commits, ring offsets and unmodified anchor IDs.
+        steps = list(stream)
+        if any(s.forced for s in steps):
+            raise ValueError("forced prefix is not comparable")
+        captures = list(frames(folder, meta, steps))
+        if not captures or captures[0][0].offset != 0:
+            raise ValueError("missing initial anchor")
+        n = captures[-1][0].offset + 1
+        if any(t in EOS for t in raw[:n]):
+            raise ValueError("terminal token inside interval")
+        first = meta["prompt"] + meta["cached"]
+        tape = np.concatenate([a[2] for a in captures])
+        if len(tape) != min(2047, first) + n - 1:
+            raise ValueError("unexpected KV coverage")
+        yield raw[:n], first, tape, captures, len(raw) - n
+
+
+def infer(net, weights, ids, first, tape, captures, batch):
+    # All models, including at old anchors, run the same MLX approximation.
+    # Never feed the native future tree, logits or saved last-layer activations.
+    kv = mx.array(tape).view(mx.bfloat16)
+    anchors = mx.array(ids.astype(np.int32))
+    x = embeddings(anchors)
+    mask = embeddings(mx.array([248077]))
+    at = mx.array([int(s.offset) for s, *_ in captures])
+    check = mx.array(np.stack([block for _, block, *_ in captures])).view(mx.bfloat16)
+    if (
+        not mx.array_equal(check[:, 0], x[at]).item()
+        or not mx.all(check[:, 1:] == mask).item()
+    ):
+        raise ValueError("input disagreement")
+    # Gold is used exclusively by replay_hidden to score the predicted tree.
+    future = np.lib.stride_tricks.sliding_window_view(
+        np.pad(ids.astype(np.int32), (0, 7), constant_values=-1), 8
+    )[:, 1:]
+    result = {k: [] for k in weights}
+    for start in range(0, len(ids), batch):
+        end = min(start + batch, len(ids))
+        ix = mx.arange(start, end)
+        inputs = mx.concatenate(
+            [x[ix, None], mx.broadcast_to(mask, (len(ix), 7, 2048))], axis=1
+        )
+        window, pos = committed(kv, min(first, 2047) + ix, first + ix)
+        for name, w in weights.items():
+            h = net.forward((inputs, window, pos), w)
+            z = normalize(h[:, 1:], w["norm.weight"])
+            result[name].extend(replay_hidden(z, anchors[ix], future[start:end], net))
+    return {k: np.asarray(v) for k, v in result.items()}
+
+
+def evaluate(source, external, adapters, batch):
+    reference = [m for m, _ in records(source)]
+    seen = {m["digest"] for m in reference}
+    tasks = {m["task"] for m in reference}
+    if any(m["task"] in tasks for m, _ in records(external) if m["split"] == "dev"):
+        raise ValueError("an evaluation task occurs in training or development")
+    net = Network(64, 318)
+    weights = {"stock": net.w}
+    hashes = {}
+    for name, file in adapters:
+        if name in weights:
+            raise ValueError("duplicate model")
+        params, meta = mx.load(str(file), return_metadata=True)
+        if json.loads(meta["state"])["config"].get("smoke"):
+            raise ValueError("smoke adapter")
+        if params.keys() != net.start.keys() or any(
+            params[k].shape != v.shape for k, v in net.start.items()
+        ):
+            raise ValueError("adapter geometry")
+        weights[name] = net.weights(params)
+        hashes[name] = digest(file)
+    mx.eval(weights)
+    rows = []
+    for ids, first, tape, captures, omitted in trajectories(external, seen):
+        values = infer(net, weights, ids, first, tape, captures, batch)
+        anchor = [
+            s
+            for s, *_ in captures
+            if not len(s.chain)
+            and s.budget == 8
+            and s.rows == 8
+            and len(s.future)
+            and s.offset + 8 <= len(ids)
+        ]
+        original = np.array([s.offset for s in anchor], dtype=int)
+        native = np.array([s.retained for s in anchor], dtype=int)
+        row = {
+            "covered": len(ids),
+            "omitted_tail": omitted,
+            "native_steps": len(original),
+            "stock_mismatches": int((values["stock"][original] != native).sum()),
+        }
+        trace = {}
+        for name, r in values.items():
+            if (r > (len(ids) - np.arange(len(ids)))).any():
+                raise ValueError("walk used a token beyond recorded coverage")
+            trace[name], oracle = walk(r)
+            row[name] = {
+                "cycles": len(trace[name]),
+                "shorten_oracle": oracle,
+                "dense_kept": int(r.sum()),
+                "original_kept": int(r[original].sum()),
+                "common_with_stock": len(set(trace["stock"]).intersection(trace[name])),
+            }
+        # An unattainable oracle selects the best model and length *after*
+        # seeing the correct continuation, with zero selection cost.
+        row["joint_oracle"] = walk(np.maximum.reduce(list(values.values())))[1]
+        rows.append(row)
+        print(
+            "interval",
+            len(rows),
+            len(ids),
+            [len(t) for t in trace.values()],
+            flush=True,
+        )
+    if not rows:
+        raise ValueError("no held-out intervals")
+    totals = {
+        k: {field: sum(r[k][field] for r in rows) for field in rows[0][k]}
+        if k in weights
+        else sum(r[k] for r in rows)
+        for k in rows[0]
+    }
+    return {"adapters": hashes, "intervals": rows, "total": totals}
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument(
+        "source", type=Path, help="training and development manifest to exclude"
+    )
+    p.add_argument("external", type=Path)
+    p.add_argument("out", type=Path)
+    p.add_argument(
+        "--adapter", action="append", nargs=2, required=True, metavar=("NAME", "FILE")
+    )
+    p.add_argument("--batch", type=int, default=32)
+    args = p.parse_args()
+    report = evaluate(
+        args.source, args.external, [(k, Path(v)) for k, v in args.adapter], args.batch
+    )
+    with args.out.open("x") as f:
+        print(json.dumps(report, indent=2), file=f)
+    print(report["total"])
