@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingRegressor
 
+from bench.lattice import EOS
 from tuning.block_rank import disjoint, examples
 
 
@@ -44,6 +45,13 @@ def offers(s, past, scores, recent):
             if t in children:
                 continue
             fragment = tuple(map(int, past[i : min(len(past), i + min(4, 7 - node))]))
+            fragment = fragment[
+                : next(
+                    (j for j, tok in enumerate(fragment) if tok in EOS), len(fragment)
+                )
+            ]
+            if not fragment:
+                continue
             if fragment in used:
                 continue
             used.add(fragment)
@@ -157,6 +165,18 @@ def grade(data, prediction):
     }
 
 
+def estimator():
+    return HistGradientBoostingRegressor(
+        learning_rate=0.075,
+        max_iter=100,
+        max_leaf_nodes=10,
+        min_samples_leaf=32,
+        l2_regularization=3,
+        early_stopping=False,
+        random_state=318,
+    )
+
+
 def run(train, external, source):
     denied = disjoint([train], external, source)
     summary = {}
@@ -164,15 +184,7 @@ def run(train, external, source):
         name = "recent" if recent else "qsa"
         a = dataset(train, "train", set(), recent)
         b = dataset(external, "dev", denied, recent)
-        model = HistGradientBoostingRegressor(
-            learning_rate=0.075,
-            max_iter=100,
-            max_leaf_nodes=10,
-            min_samples_leaf=32,
-            l2_regularization=3,
-            early_stopping=False,
-            random_state=318,
-        )
+        model = estimator()
         model.fit(a[0], a[1])
         summary[name] = {
             "training": grade(a, model.predict(a[0])),

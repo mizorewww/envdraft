@@ -1,0 +1,58 @@
+{
+  "qsa": {
+    "training": {
+      "n": 4267,
+      "offers": 42170,
+      "states_with_offers": 4020,
+      "native": 18788,
+      "oracle_extra": 1700,
+      "selected": 1010,
+      "kept": 19246,
+      "won": 562,
+      "lost": 104,
+      "net_with_lookup": 344,
+      "net_without_lookup": 114
+    },
+    "held": {
+      "n": 2216,
+      "offers": 18720,
+      "states_with_offers": 2061,
+      "native": 9982,
+      "oracle_extra": 775,
+      "selected": 363,
+      "kept": 10113,
+      "won": 200,
+      "lost": 69,
+      "net_with_lookup": 117,
+      "net_without_lookup": 14
+    }
+  },
+  "recent": {
+    "training": {
+      "n": 4267,
+      "offers": 32754,
+      "states_with_offers": 3720,
+      "native": 18788,
+      "oracle_extra": 793,
+      "selected": 555,
+      "kept": 18945,
+      "won": 199,
+      "lost": 42,
+      "net_with_lookup": 111,
+      "net_without_lookup": 46
+    },
+    "held": {
+      "n": 2216,
+      "offers": 16324,
+      "states_with_offers": 1958,
+      "native": 9982,
+      "oracle_extra": 337,
+      "selected": 169,
+      "kept": 10005,
+      "won": 60,
+      "lost": 37,
+      "net_with_lookup": 24,
+      "net_without_lookup": -1
+    }
+  }
+}
