@@ -4,6 +4,17 @@
 int main(int argc, char **argv) {
   assert(argc == 2);
   {
+    std::array<float,32> scores{};
+    for (unsigned i = 1; i < 16; i+=2) scores[i] = 1.0F;
+    assert(!envdraft::Router::worthWide(scores, 2.72F));
+    for (unsigned i = 17; i < 32; i+=2) scores[i] = 0.4F;
+    assert(envdraft::Router::worthWide(scores, 2.72F));
+    assert(!envdraft::Router::worthWide(scores, 3.3F));
+    assert(!envdraft::Router::worthWide(std::span(scores).first(16), 0.0F));
+    scores.back() = -1.0F;
+    assert(!envdraft::Router::worthWide(scores, 1.0F));
+  }
+  {
     std::vector<uint32_t> output{envdraft::toolCall, 198, 15, 15, 90, 700, 15};
     const auto x = envdraft::longFeatures(output, 7, 5, true);
     assert((x == envdraft::LongFeatures{1, 6, 7, 5, 1, 5, 3, 3, 1, 1, 4}));

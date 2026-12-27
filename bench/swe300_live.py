@@ -160,6 +160,8 @@ KERNELS = (
     "mix",
     "long",
     "long-route",
+    "live-width",
+    "wait-only",
     "threads",
     "reuse16",
     "tile16",
@@ -185,6 +187,12 @@ def experiment_options(mode, kernels, reach=None, grow=False):
         raise ValueError("gate and column require chained passes")
     if "long-route" in names and ("long" not in names or mode != "toolwide"):
         raise ValueError("long-route needs toolwide with long drafts")
+    if "wait-only" in names and "live-width" not in names:
+        raise ValueError("wait-only requires live-width")
+    if "live-width" in names and (
+        "long" not in names or mode != "toolwide" or "long-route" in names or grow or reach
+    ):
+        raise ValueError("live-width requires the unpruned long toolwide draft")
     if "tile16" in names and "reuse16" in names:
         raise ValueError("choose a single expert tile for 16-row steps")
     row_modes = names.intersection({"pair16", "team16"})

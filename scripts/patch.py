@@ -95,7 +95,7 @@ sub(
   const bool wideCopy = !impl_->forcedStep && !impl_->verifyBudget && !constrained && width==1 &&
       impl_->mostStepRows >= kDecodeRows && holds[0] >= kDecodeRows && requests[0]->router.canExpand(
         Impl::samplingPolicy(*requests[0]).samples(), proposals[0].forced);
-  const ops::StepRows step = singleRow ? StepCosts::forced(width,width,std::nullopt) :
+  ops::StepRows step = singleRow ? StepCosts::forced(width,width,std::nullopt) :
       tuneRows ? StepCosts::forced(width,tuneRows,std::nullopt) :
       wideCopy ? StepCosts::forced(width,kDecodeRows,std::nullopt) : choice.step;""",
 )
@@ -301,7 +301,77 @@ sub(
         floor == 0 && !verifyBudget && !forcedStep && !proposals[0].forced &&
         !samplingPolicy(*entries[0]).samples() && entries[0]->constraint == ConstraintMode::None)
       floor = entries[0]->router.draftFloor();
-    ops::DraftSelector::addVerifyRows(graph, selection, step, floor);""",
+    if (live) {
+      // The previous tail produces draft layers, not candidate probabilities.
+      // Wait for both it and the current tree before touching shared memory.
+      backend.settleTail();
+      live->timing = backend.submitCommandAsync(graph.command()).wait();
+      const auto current = draftTree(0);
+      if (envdraft::Router::currentWide(current.scores))
+        live->selected = StepCosts::forced(1, kDecodeRows, std::nullopt);
+      graph = newGraph(GraphSite::DecodeDraft);
+    }
+    ops::DraftSelector::addVerifyRows(graph, selection, live ? live->selected : step, floor);""",
+)
+sub(
+    "  void encodeDraftBatchGraph(CommandGraph &graph,",
+    """  struct LiveSelection {
+    ops::StepRows selected;
+    CommandTiming timing{};
+  };
+  void encodeDraftBatchGraph(CommandGraph &graph,""",
+)
+sub(
+    "float floor, DraftLayers layers, bool drafted) {",
+    "float floor, DraftLayers layers, bool drafted, LiveSelection *live = nullptr) {",
+)
+sub(
+    "  impl_->encodeDraftBatchGraph(draft, entries, {logicalPositions.data(), width}, {depths.data(), width},",
+    """  Impl::LiveSelection decision{step};
+  const bool useLive = envdraft::Router::liveWidth() && width == 1 && drafted &&
+      requests[0]->router.mode == envdraft::Router::ToolWide && !proposals[0].chain() &&
+      !proposals[0].forced && !constrained && items[0].stateCaptures.empty() &&
+      !impl_->forcedStep && !impl_->verifyBudget && !tuneRows && !wideCopy &&
+      impl_->mostStepRows >= kDecodeRows && holds[0] >= kDecodeRows &&
+      step.rows == 8 && step.laneCap == 8 && !choice.floor &&
+      impl_->draftModel.blockRows(1) == kDecodeRows &&
+      !Impl::samplingPolicy(*requests[0]).samples() && !Impl::samplingPolicy(*requests[0]).thinkingCutoff;
+  const auto beforeSelection = useLive ? AwakeClock::now() : planned;
+  impl_->encodeDraftBatchGraph(draft, entries, {logicalPositions.data(), width}, {depths.data(), width},""",
+)
+sub(
+    "                               proposals, step, choice.floor, layers, drafted);",
+    """                               proposals, step, choice.floor, layers, drafted, useLive ? &decision : nullptr);
+  if (useLive) {
+    step = decision.selected;
+    maximumRetained[0] = lanes[0].maximumRetained = std::min(
+        requests[0]->maxNewTokens - requests[0]->generatedTokens, step.laneCap);
+    decision.timing.wallSeconds = std::chrono::duration<double>(AwakeClock::now() - beforeSelection).count();
+#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+    if (impl_->stepCosts || impl_->costLine) {
+      impl_->stepChoices.back().rows = step.rows;
+      impl_->stepChoices.back().laneCap = step.laneCap;
+    }
+#endif
+  }""",
+)
+sub(
+    "items = std::move(copiedItems), step,",
+    "items = std::move(copiedItems), step, extraWall = decision.timing.wallSeconds, extraGpu = decision.timing.gpuSeconds,",
+)
+sub(
+    "    return impl->finalizeDecode(lanes, items, timing, *reads, step, planned, constrained);",
+    """    if (extraWall > 0) {
+      timing.wallSeconds += extraWall;
+      timing.gpuSeconds += extraGpu;
+      if (timing.bufferSeconds.size() >= 2)
+        timing.bufferSeconds[timing.bufferSeconds.size() - 2] += extraGpu;
+    }
+    return impl->finalizeDecode(lanes, items, timing, *reads, step, planned, constrained);""",
+)
+sub(
+    "ahead ? tailPart : nullptr, layers == Impl::DraftLayers::RanAhead,",
+    "ahead ? tailPart : nullptr, !useLive && layers == Impl::DraftLayers::RanAhead,",
 )
 # Refuse unknown local changes while supporting the published adapters.
 v1 = "c6d82c6f8af7757e9d9417782e3cd2967e615f52af00e2083efd9aa917ccf411"
@@ -309,6 +379,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "7c4de6838025829aec2c3c20df4183e0c8bc9c7988795507ce7a7153a06a853c",
     "8c38bc31dd50ef1b81ba3b5c62e8089e8bac3e282338d959d28a2450284bc90e",
     "d7c70033326ff33b8f601922792137973507bde134004fcf8258a67b8aeeb691",
     "c72276026c25a7ee8bcd1e9fa60830b8fa1a50d735706642c7584008a7a745a8",

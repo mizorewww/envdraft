@@ -106,6 +106,30 @@ public:
   uint32_t rows = 0, fullCopies = 0;
   uint32_t lastKept = 0, beforeKept = 0;
   bool priorCopy = false;
+  static bool liveWidth() {
+    static const bool active = [] {
+      const auto flag = std::getenv("ENVDRAFT_LIVE_WIDTH");
+      return flag && std::string_view(flag) == "1";
+    }();
+    return active;
+  }
+  // The first row is the anchor. The tree builder appends children by
+  // decreasing reach. Count only the eight rows above the narrow budget.
+  static bool worthWide(std::span<const float> scores, float price) {
+    if (scores.size() <= 16 || scores.size() > 32 || scores.size() % 2)
+      return false;
+    float mass = 0;
+    for (size_t i = 17; i < scores.size(); i += 2) {
+      if (!(scores[i] >= 0 && scores[i] <= 1))
+        return false;
+      mass += scores[i];
+    }
+    return mass > price;
+  }
+  static bool currentWide(std::span<const float> scores) {
+    static const auto control = std::getenv("ENVDRAFT_WAIT_ONLY");
+    return !(control && std::string_view(control) == "1") && worthWide(scores, 2.72F);
+  }
   static bool longRoute() {
     static const bool enabled = [] {
       const auto flag = [](const char *key) {
