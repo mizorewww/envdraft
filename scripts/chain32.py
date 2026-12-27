@@ -196,6 +196,14 @@ def gdn_host(s):
 
 
 def runtime(s):
+    s = one(
+        s,
+        "      impl_->encodeTargetDecodeForward(target, entries, items, step, *reads);",
+        """      if (width == 1 && step.rows == 32 && !constrained && router.directCoefficients() &&
+          std::getenv("ENVDRAFT_DIRECT32"))
+        envdraft::expert.turbo = true;
+      impl_->encodeTargetDecodeForward(target, entries, items, step, *reads);""",
+    )
     # A one-token prompt followed by a full verify block spans two KV pages.
     s = one(
         s, "decodeLanePages(0, 1,", "decodeLanePages(0, kv::pagesOf(1 + kDecodeRows),"
@@ -277,6 +285,16 @@ def runtime(s):
 
 def patches():
     return {
+        "ops/LinearGguf.cpp": lambda s: one(
+            s,
+            "!envdraft::expert.turbo || (lanes != 1 && lanes != 2)",
+            "!envdraft::expert.turbo || (lanes != 1 && lanes != 2 && lanes != 4)",
+        ),
+        "metal/kernels/decode/linear_gguf_sgmatrix.metal": lambda s: one(
+            s,
+            "is_same_v<F, FmtAF4G64> && (L == 1 || L == 2);",
+            "is_same_v<F, FmtAF4G64> && (L == 1 || L == 2 || L == 4);",
+        ),
         "model/Runtime.cpp": runtime,
         "ops/LaneRows.hpp": lambda s: one(
             s,
