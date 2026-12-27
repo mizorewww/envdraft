@@ -93,3 +93,11 @@ sync+gate+direct16,0,16,1,64,True,31.014,6.75,1065
 sync+gate+direct16,1,16,0,64,True,30.055,6.75,1065
 sync+gate+direct16,2,16,0,64,True,29.753,6.75,1065
 sync+gate+direct16,3,16,1,64,True,30.273,6.75,1065
+route+gate,0,8,0,64,True,21.574,5.44,1025
+route+gate,1,8,1,64,True,22.132,5.44,985
+route+gate,2,8,1,64,True,22.041,5.44,985
+route+gate,3,8,0,64,True,21.599,5.44,1025
+route+gate+direct16,0,16,1,48,True,31.206,6.75,1025
+route+gate+direct16,1,16,0,48,True,29.496,6.75,1065
+route+gate+direct16,2,16,0,48,True,29.704,6.75,1065
+route+gate+direct16,3,16,1,48,True,30.874,6.75,1025

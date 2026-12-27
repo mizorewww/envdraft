@@ -1,0 +1,151 @@
+// Compare the same scratch buffers consumed by the chained experts. Atomic
+// arrival order can change the permutation within a tile, so verify its
+// inverse.
+#include "metal/abi/MoE.h"
+#import <Foundation/Foundation.h>
+#import <Metal/Metal.h>
+#include <bit>
+#include <cstdio>
+#include <cstring>
+#include <random>
+
+int main(int argc, char **argv) {
+  if (argc != 2)
+    return 2;
+  @autoreleasepool {
+    auto device = MTLCreateSystemDefaultDevice();
+    auto queue = [device newCommandQueue];
+    NSError *err = nil;
+    auto lib = [device
+        newLibraryWithURL:[NSURL
+                              fileURLWithPath:[NSString
+                                                  stringWithUTF8String:argv[1]]]
+                    error:&err];
+    if (!lib) {
+      NSLog(@"%@", err);
+      return 1;
+    }
+    auto pipeline = [&](NSString *name) {
+      auto values = [MTLFunctionConstantValues new];
+      uint32_t order = 1;
+      if (![name isEqualToString:@"moe_route_select_f32"])
+        [values setConstantValue:&order type:MTLDataTypeUInt atIndex:0];
+      NSError *error = nil;
+      auto fn = [lib newFunctionWithName:name
+                          constantValues:values
+                                   error:&error];
+      if (!fn) {
+        NSLog(@"%@", error);
+        exit(1);
+      }
+      auto p = [device newComputePipelineStateWithFunction:fn error:&error];
+      if (!p) {
+        NSLog(@"%@", error);
+        exit(1);
+      }
+      return p;
+    };
+    auto select = pipeline(@"moe_route_select_f32");
+    auto group = pipeline(@"moe_group_routes_verified");
+    auto fused = pipeline(@"envdraft_route_verified");
+    auto make = [&]() {
+      return [device newBufferWithLength:65536
+                                 options:MTLResourceStorageModeShared];
+    };
+    id<MTLBuffer> buf[2][12];
+    for (int k = 0; k < 12; ++k) {
+      buf[0][k] = make();
+      buf[1][k] = (k >= 7 && k <= 10) ? buf[0][k] : make();
+    }
+    std::mt19937 rng(209);
+    std::uniform_real_distribution<float> dist(-1.f, 1.f);
+    int compared = 0;
+    for (unsigned rows : {8u, 16u})
+      for (unsigned t = 0; t < 64; ++t)
+        @autoreleasepool {
+          const unsigned valid = 1 + t % rows;
+          const MoeRouteParams route{rows, 2048, 256, 8};
+          const MoeGroupParams params{rows, 8, 8, 256, 16, 32, 0, 1, 1, 0};
+          *static_cast<SplashLaneRows *>(buf[0][7].contents) = {0, valid};
+          for (unsigned i = 0; i < rows * 256; ++i)
+            static_cast<float *>(buf[0][8].contents)[i] =
+                t % 3 == 0 ? i % 17 : dist(rng) * 6.f;
+          for (unsigned i = 0; i < rows * 2048; ++i)
+            static_cast<uint16_t *>(buf[0][9].contents)[i] =
+                std::bit_cast<uint32_t>(dist(rng)) >> 16;
+          for (unsigned i = 0; i < 2048; ++i)
+            static_cast<float *>(buf[0][10].contents)[i] = dist(rng) * .05f;
+          for (int j = 0; j < 2; ++j)
+            for (int k : {0, 1, 2, 3, 4, 11})
+              memset(buf[j][k].contents, j ? 0xf1 : 0xfe, 65536);
+          auto cmd = [queue commandBuffer];
+          auto enc = [cmd computeCommandEncoder];
+          auto launch = [&](unsigned n) {
+            [enc dispatchThreadgroups:MTLSizeMake(n, 1, 1)
+                threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+          };
+          [enc setComputePipelineState:select];
+          unsigned slot = 0;
+          for (int k : {8, 9, 10, 0, 11})
+            [enc setBuffer:buf[0][k] offset:0 atIndex:slot++];
+          [enc setBytes:&route length:sizeof(route) atIndex:5];
+          launch(rows);
+          for (unsigned j = 0; j < 2; ++j) {
+            [enc setComputePipelineState:j ? fused : group];
+            const unsigned n = j ? 12 : 8;
+            for (unsigned k = 0; k < n; ++k)
+              [enc setBuffer:buf[j][k] offset:0 atIndex:k];
+            [enc setBytes:&params length:sizeof(params) atIndex:n];
+            launch(1);
+          }
+          [enc endEncoding];
+          [cmd commit];
+          [cmd waitUntilCompleted];
+          if (cmd.status != MTLCommandBufferStatusCompleted) {
+            NSLog(@"%@", cmd.error);
+            return 2;
+          }
+          auto words = [&](unsigned j, unsigned k) {
+            return static_cast<uint32_t *>(buf[j][k].contents);
+          };
+          for (int k : {0, 11})
+            for (unsigned r = 0; r < 9 * rows; ++r) {
+              if (words(0, k)[r] != words(1, k)[r]) {
+                printf("mismatch T%u trial %u buf %d route %u: %08x %08x\n",
+                       rows, t, k, r, words(0, k)[r], words(1, k)[r]);
+                return 3;
+              }
+              ++compared;
+            }
+          const auto count = words(0, 2)[0];
+          if (count > 144 ||
+              memcmp(words(0, 2), words(1, 2), sizeof(MoeTileCount)) ||
+              memcmp(words(0, 1), words(1, 1),
+                     count * sizeof(MoeTileDescriptor)))
+            return 4;
+          for (unsigned j = 0; j < 2; ++j)
+            for (unsigned r = 0; r < rows * 9; ++r) {
+              const auto row = words(j, 4)[r];
+              if (r / 9 >= valid && r % 9 != 8) {
+                if (row != ~0u)
+                  return 5;
+                continue;
+              }
+              if (row >= rows * 9 || words(j, 3)[row] != r)
+                return 6;
+              auto tiles = static_cast<MoeTileDescriptor *>(buf[j][1].contents);
+              bool found = false;
+              for (unsigned i = 0; i < count; ++i)
+                if (row >= tiles[i].first_row &&
+                    row - tiles[i].first_row < tiles[i].rows &&
+                    tiles[i].expert == words(j, 0)[r])
+                  found = true;
+              if (!found)
+                return 7;
+            }
+        }
+    printf(
+        "128 route pairs, %d exact IDs and FP32 weights, checked tile maps\n",
+        compared);
+  }
+}

@@ -440,6 +440,9 @@ def file_patch(rel, changes):
     # Known, reproducible intermediate versions only. Never overwrite an
     # unrelated local edit in a shared Splash checkout.
     previous = {
+        "runtime/metal/kernels/shared/moe.metal": {
+            "8c024de72d9db88282f095129cf314e5c173eaf5f30e3b9bcb53138427411a8f",
+        },
         "runtime/metal/MetalBackend.mm": {
             "11163d9d7ea1c32b95dc5a9959940111005b8c336f345c59406ea8742d2ee414",
         },
@@ -452,6 +455,7 @@ def file_patch(rel, changes):
             "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
         },
         "runtime/ops/MoE.cpp": {
+            "a253f5a184630dc054cd738e6832422a037352901f957ff88aeb304525c26113",
             "b79faa0f764f608060541afde0a2f55df80634922c87face3dcc79f5fdedfac4",
             "d6f0c45c037ab002b5d1f7b7ae494e835233443f7d526830e2f10891afbf4f41",
             "199dc189bb1ac1a68d11ec36c78ee5c7c3b4dccd0522b2a85bbd618472c12321",
@@ -509,6 +513,32 @@ file_patch(
         (
             '#include "ops/MoE.hpp"',
             '#include "ops/MoE.hpp"\n#include "model/Expert.hpp"',
+        ),
+        (
+            """  MoE::addRoutes(graph, buffers.input, weights.router, weights.sharedScalarGate, weights.selectionBias,
+                 scratch.groupedInput, scratch.selectedExperts, scratch.routingWeights, rows, shape,
+                 plan.configuration().router);""",
+            """  static const auto join = std::getenv("ENVDRAFT_ROUTE");
+  const bool fusedRoute = join && join[0] == '1' && !join[1] && lanes == 1 &&
+      (rows == 8 || rows == 16) && group.chained && !group.streamed && !group.shared_apart &&
+      shape.router == MoeRouter::Softmax && !shape.selectionBias && shape.sharedGate &&
+      shape.sharedSlices == 1 && shape.expertsPerToken == 8 && shape.routerWidth() == 256 &&
+      shape.hiddenSize == 2048 && shape.experts == 256;
+  if (fusedRoute)
+    addGgufFloat(graph, buffers.input, weights.router, scratch.groupedInput, rows, 256, 0,
+                 FloatOutput::Float32, plan.configuration().router);
+  else
+    MoE::addRoutes(graph, buffers.input, weights.router, weights.sharedScalarGate, weights.selectionBias,
+                   scratch.groupedInput, scratch.selectedExperts, scratch.routingWeights, rows, shape,
+                   plan.configuration().router);""",
+        ),
+        (
+            "  graph.add(routingKernel(kernel, shape, &CompiledMoeRouting::slicesSuffix), std::move(grouping), group,",
+            """  if (fusedRoute)
+    grouping.insert(grouping.end(), {scratch.groupedInput, buffers.input, weights.sharedScalarGate.plane0,
+                                      scratch.routingWeights});
+  graph.add(fusedRoute ? "envdraft_route_verified"
+                       : routingKernel(kernel, shape, &CompiledMoeRouting::slicesSuffix), std::move(grouping), group,""",
         ),
         (
             "(config.expertTile != MoeExpertTile::M8 && config.expertTile != MoeExpertTile::M32)",
@@ -579,6 +609,11 @@ file_patch(
 file_patch(
     "runtime/metal/kernels/shared/moe.metal",
     [
+        (
+            "MOE_GROUP_ROUTES_ENTRY(moe_group_routes, SPLASH_MOE_EXPERT_SLOTS, 1)",
+            (root / "native/Route.inc").read_text()
+            + "\nMOE_GROUP_ROUTES_ENTRY(moe_group_routes, SPLASH_MOE_EXPERT_SLOTS, 1)",
+        ),
         (
             '#include "metal/abi/KernelABI.h"',
             """#include "metal/abi/KernelABI.h"
