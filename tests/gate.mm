@@ -41,6 +41,7 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows) {
     };
     constexpr uint32_t n = 2048;
     const bool column = rows <= 2;
+    const bool down = !column && K == 512;
     const uint32_t cells = rows * n;
     id<MTLComputePipelineState> kernels[2];
     for (uint32_t v = 0; v < 2; ++v) {
@@ -49,7 +50,7 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows) {
       if (v)
         [constants setConstantValue:&path type:MTLDataTypeUInt atIndex:6];
       auto fn =
-          [lib newFunctionWithName:(column ? @"column_check" : @"gate_check")
+          [lib newFunctionWithName:(column ? @"column_check" : down ? @"down_check" : @"gate_check")
                     constantValues:constants
                              error:&err];
       if (!fn ||
@@ -59,7 +60,7 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows) {
         return 1;
       }
     }
-    auto x = allocate(K * 8 * 2), w = allocate(n * K / 2),
+    auto x = allocate(K * (down ? rows : 8) * 2), w = allocate(n * K / 2),
          m = allocate(n * K / 16);
     const size_t bytes = cells * (column ? 4 : 2);
     id<MTLBuffer> y[2] = {allocate(bytes), allocate(bytes)};
@@ -82,7 +83,7 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows) {
         [enc setBuffer:w offset:0 atIndex:1];
         [enc setBuffer:m offset:0 atIndex:2];
         [enc setBuffer:y[v] offset:0 atIndex:3];
-        if (column) {
+        if (column || down) {
           [enc setBytes:&K length:sizeof(K) atIndex:4];
           [enc setBytes:&rows length:sizeof(rows) atIndex:5];
         }
@@ -114,6 +115,9 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows) {
 int main(int argc, char **argv) {
   if (check(argc, argv, 2048, 8))
     return 1;
+  for (uint32_t r = 3; r <= 8; ++r)
+    if (check(argc, argv, 512, r))
+      return 1;
   for (uint32_t k : {512, 2048})
     for (uint32_t r : {1, 2})
       if (check(argc, argv, k, r))

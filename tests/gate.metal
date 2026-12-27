@@ -19,6 +19,38 @@ kernel void gate_check(device bfloat *x [[buffer(0)]],
 struct ColumnFormat {
   template <class F> void operator()(uint, F f) const { f(FmtAF4G64{}); }
 };
+// A tile may only see its own live rows, even when the next expert is
+// concurrently producing another tile in this buffer.
+kernel void down_check(device coherent(device) bfloat *x [[buffer(0)]],
+                       device uchar *w [[buffer(1)]],
+                       device uchar *m [[buffer(2)]],
+                       device bfloat *out [[buffer(3)]],
+                       constant uint &rows [[buffer(5)]],
+                       uint lane [[thread_index_in_simdgroup]],
+                       uint tile [[threadgroup_position_in_grid]]) {
+  alignas(16) threadgroup half stage[kStagedSimdgroupStage];
+  threadgroup half2 tl[kQuantPairTableEntries];
+  MoeGgufSegment s{w, m, m, FmtAF4G64::Id};
+  threadgroup bfloat *park = reinterpret_cast<threadgroup bfloat *>(stage);
+  constexpr uint K = 512;
+  const float scale = 0.76171875f;
+  if (is_function_constant_defined(kMoeDownColumnTiles) && kMoeDownColumnTiles == 1u) {
+    envdraft_gate8<K>(x, s, scale, tile * 32, stage, lane, rows);
+  } else {
+    auto acc = staged_accumulator<8, GGUF_STAGED_COLUMNS, GGUF_STAGED_STEP>(x, K, stage);
+    gguf_zero(acc);
+    staged_accumulate<FmtAF4G64, 8, GGUF_STAGED_COLUMNS, GGUF_STAGED_STEP>(
+        x, s.w0, s.w1, s.meta, K, tile * 32, stage, tl, lane, 0, K / GGUF_STAGED_STEP,
+        0, acc, moe_tile_input_rows<8, true>(rows));
+    simdgroup_barrier(mem_flags::mem_threadgroup);
+    gguf_elements(acc, [&](uint r, uint col, float v) {
+      park[r * GGUF_STAGED_COLUMNS + col] = bfloat(v * scale);
+    });
+  }
+  simdgroup_barrier(mem_flags::mem_threadgroup);
+  for (uint r = 0; r < rows; ++r)
+    out[(tile * rows + r) * 32 + lane] = park[r * 32 + lane];
+}
 kernel void
 column_check(device bfloat *x [[buffer(0)]], device uchar *w [[buffer(1)]],
              device uchar *m [[buffer(2)]], device float *out [[buffer(3)]],

@@ -151,6 +151,7 @@ def reaches_floor(scores, minimum):
 KERNELS = (
     "direct16",
     "gate",
+    "compact",
     "span",
     "shuffle",
     "grid32",
@@ -188,8 +189,10 @@ def experiment_options(mode, kernels, reach=None, grow=False):
         "ast",
     }:
         raise ValueError("this route does not use direct coefficients")
-    if "separate" in names and names.intersection({"gate", "column"}):
-        raise ValueError("gate and column require chained passes")
+    if "separate" in names and names.intersection({"gate", "column", "compact"}):
+        raise ValueError("gate, column and compact require chained passes")
+    if "compact" in names and names.intersection({"reuse16", "tile16"}):
+        raise ValueError("compact requires the eight-row expert tile")
     if len(names.intersection({"span", "shuffle", "grid16", "grid32", "pack"})) > 1:
         raise ValueError("choose one 8-row coefficient layout")
     if "long-route" in names and ("long" not in names or mode != "toolwide"):

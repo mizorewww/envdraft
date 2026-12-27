@@ -46,6 +46,8 @@ class LiveSweepTests(unittest.TestCase):
             ("toolwide", ["direct16", "team16", "pair16"]),
             ("budget", ["long", "long-route"]),
             ("toolwide", ["gate", "separate"]),
+            ("toolwide", ["compact", "separate"]),
+            ("toolwide", ["compact", "reuse16"]),
             ("toolwide", ["column", "separate"]),
             ("stock", ["low"]),
             ("toolwide", ["unknown"]),
