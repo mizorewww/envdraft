@@ -641,6 +641,7 @@ def file_patch(rel, changes):
             "8c024de72d9db88282f095129cf314e5c173eaf5f30e3b9bcb53138427411a8f",
         },
         "runtime/metal/MetalBackend.mm": {
+            "47ebe0bb66bd24385315b47cfad719676fb423a6271060ef996d237782de75a5",
             "59fc5a15efadc427caf4cf89ce8931345b90c5d322ada55d3fcb3f186d2929ba",
             "f7cd50d9b09d8572604af96a285518112fcc05a4aee2856625ef98097966ab17",
             "b5af7eb0b84b321d745511efc28f00d245cfa9bc6443de372d52c9e688030114",
@@ -1952,6 +1953,24 @@ file_patch(
                             [&](size_t a, size_t b) {
                                 envdraft::Independent test;
                                 ++pairs;
+                                    if (std::getenv("ENVDRAFT_BINDING_STATS")) {
+                                        static thread_local unsigned emitted = 0;
+                                        if (emitted++ < 12) for (auto idx : {a, b}) {
+                                            const auto &op = dispatches[idx];
+                                            const auto &d = *op.source;
+                                            std::fprintf(stderr, "envdraft bindings %s indirect %d table %zu",
+                                                d.pipelineName.c_str(), int(bool(d.indirectThreadgroups.buffer)),
+                                                d.addresses.buffers ? d.addresses.buffers->size() : size_t(0));
+                                            for (const auto &binding : d.buffers) {
+                                                const auto &v = *binding.buffer.impl_;
+                                                const auto slot = binding.index;
+                                                const bool read = slot < 32 && (op.readMask & (1u << slot));
+                                                std::fprintf(stderr, " %u:%c%c%c", unsigned(slot), read?'r':'w',
+                                                    v.allocation->owner?'e':'i', v.allocation->reaches.empty()?'-':'t');
+                                            }
+                                            std::fprintf(stderr, "\\n");
+                                        }
+                                    }
                                 if (mustFence(test, dispatches[a])) { ++unknown; return false; }
                                 if (!mustFence(test, dispatches[b])) return true;
                                 if (test.unknown) ++unknown;
