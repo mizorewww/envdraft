@@ -356,6 +356,7 @@ def file_patch(rel, changes):
             raise ValueError(a)
         modified = modified.replace(a, b)
     previous = {
+        "runtime/ops/MoE.cpp": "b7cb17d7201d84e0e3867453fbde31cee7adaa482ff446dd46db4ac26d21faaa",
         "runtime/ops/LinearGguf.cpp": "50a1971e5f27f7c49fba703fc037acb778371d9b41e9fd957b173ada2e498af5",
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": "4a2838c0434fd40ed30bac601d353ddf5cd4d5de2448d36711070aba248796b6",
     }
@@ -376,6 +377,17 @@ file_patch(
         (
             "MoeGgufChainedParams{gateUpParams, downParams, MOE_CHAINED_POLLS}",
             "MoeGgufChainedParams{gateUpParams, downParams, envdraft::expert.active ? envdraft::expert.polls : MOE_CHAINED_POLLS}",
+        ),
+        (
+            "{MOE_CONSTANT_DOWN_FORMAT1, downFormats[1]}});",
+            """{MOE_CONSTANT_DOWN_FORMAT1, downFormats[1]}});
+    static const auto gate = std::getenv("ENVDRAFT_GATE");
+    if (gate && gate[0] == '1' && !gate[1] && envdraft::expert.turbo &&
+        group.rows == 8 && plan.tileRows() == 8 && hidden == 2048 &&
+        !plan.configuration().matrixTile && !mixed && shape.sharedSlices == 1 &&
+        gateUpFormats[0] == quant_affine_format_of(4, 64) &&
+        gateUpFormats[3] == gateUpFormats[0])
+      graph.specialize({{MOE_CONSTANT_DOWN_COLUMN_TILES, 1u}});""",
         ),
         (
             "{lanes ? shape.routerWidth() : MOE_GROUP_THREADS, 1, 1});",
@@ -531,6 +543,27 @@ constant bool kEnvRead = is_function_constant_defined(kEnvDirect) && kEnvDirect 
               cs[h][nf] = cu[((us * 2 + q) * S::CG + h) / S::CPG * NC + nf * 8 + fm];
             }
           }""",
+        ),
+    ],
+)
+
+# The chained kernel does not have a down-column multiplier. Only it gets
+# this extra specialization when the 8-row gate experiment is enabled.
+file_patch(
+    "runtime/metal/kernels/shared/moe_gguf.metal",
+    [
+        (
+            "// The input rows of a column tile's live rows.",
+            (root / "native/ExpertGate.inc").read_text()
+            + "\n// The input rows of a column tile's live rows.",
+        ),
+        (
+            "  const uint steps = K / GGUF_STAGED_STEP;",
+            """  if constexpr (R == 8 && is_same_v<F, FmtAF4G64>) {
+    if (is_function_constant_defined(kMoeDownColumnTiles) && kMoeDownColumnTiles == 1 && K == 2048)
+      return envdraft_gate8(x, s, scale, origin, my, simd_lane);
+  }
+  const uint steps = K / GGUF_STAGED_STEP;""",
         ),
     ],
 )
