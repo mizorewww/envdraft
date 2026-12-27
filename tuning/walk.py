@@ -12,6 +12,7 @@ import mlx.core as mx
 import numpy as np
 
 from bench.lattice import EOS, records
+from bench.prose import TOOL_CALL
 from tuning.contexts import frames
 from tuning.data import normalize
 from tuning.depth_replay import correct, read
@@ -236,6 +237,7 @@ def evaluate(source, external, adapters, batch, width=8, depth=()):
         hashes[name] = {"base": base, "correction": digest(Path(file))}
     mx.eval(weights)
     rows = []
+    tool_markers = []
     for ids, first, tape, captures, omitted in trajectories(external, seen):
         paths = infer(
             net, weights, ids, first, tape, captures, batch, width, corrections
@@ -287,6 +289,8 @@ def evaluate(source, external, adapters, batch, width=8, depth=()):
         # seeing the correct continuation, with zero selection cost.
         row["joint_oracle"] = walk(np.maximum.reduce(list(values.values())), width)[1]
         rows.append(row)
+        # Descriptive split after every prediction and walk, never a feature.
+        tool_markers.append(bool(np.any(ids == TOOL_CALL)))
         print(
             "interval",
             len(rows),
@@ -302,7 +306,13 @@ def evaluate(source, external, adapters, batch, width=8, depth=()):
         else sum(r[k] for r in rows)
         for k in rows[0]
     }
-    return {"width": width, "adapters": hashes, "intervals": rows, "total": totals}
+    return {
+        "width": width,
+        "adapters": hashes,
+        "intervals": rows,
+        "total": totals,
+        "tool_markers": tool_markers,
+    }
 
 
 if __name__ == "__main__":
