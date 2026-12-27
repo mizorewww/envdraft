@@ -680,6 +680,7 @@ def file_patch(rel, changes):
             "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
         },
         "runtime/ops/MoE.cpp": {
+            "9b4aa758a38dc2d5b16741dc6b278f1fb457dd57d999b8cabecb3b545ab1bb97",
             "c0c39283946e41d57949e870338409a2ce2370fba5e81512ce7d07e509da9f1a",
             "21e7cec8dc78952fb917f197eb14e44ff78688b9fa9ebbb5cf6b347c9c702c85",
             "fd0059bcbd93a9335577c9f6dea9e5302577cf069c3742d4209b257f5a63b8db",
@@ -693,6 +694,7 @@ def file_patch(rel, changes):
             "b7cb17d7201d84e0e3867453fbde31cee7adaa482ff446dd46db4ac26d21faaa",
         },
         "runtime/metal/kernels/shared/moe_gguf.metal": {
+            "ca3b7c942357eddedbfb3d6cd9df5eedce62a14abdef3d50a6439511344a47c0",
             "ce3620b5e86e7c1dd56df46a3c22edb89d87c3fe1434068fa39e8b14e153bbd7",
             "eff46ca96fe42fdfd5f6ad56763f2c9f58edc7daf1be1f0abba56eb7e1096193",
             "86285d94098a273386fecf669585fc904b8f9e5fdaa4e3dd8a50297342a1ed5f",
@@ -904,6 +906,9 @@ void addExperts(metal::CommandGraph &graph,""",
                               value == "24" ? 24 : value == "32" ? 32 : 0;
         if (lead) flags |= 0xba00u | (lead << 1);
       }
+      static const auto mask = std::getenv("ENVDRAFT_READY_MASK");
+      if (mask && mask[0] == '1' && !mask[1] && flags <= 1 && group.down_columns == 32)
+        flags |= 0x10000u;
       if (flags) graph.specialize({{MOE_CONSTANT_DOWN_COLUMN_TILES, flags}});
     }""",
         ),
@@ -1565,6 +1570,47 @@ file_patch(
 file_patch(
     "runtime/metal/kernels/shared/moe_gguf.metal",
     [
+        (
+            "  if (i < G * live) {",
+            """  const bool maskReady = is_function_constant_defined(kMoeDownColumnTiles) &&
+      (kMoeDownColumnTiles & 0x10000u) != 0;
+  if (i < G * live) {""",
+        ),
+        (
+            "    if (!split_arrive_last(tile, G, thread_index, arrival)) return;",
+            """    if (!split_arrive_last(tile, G, thread_index, arrival)) return;
+    if (maskReady) {
+      // Each of the 32 consumers may abandon only its own column.
+      // The last producer takes ownership of all previously abandoned bits.
+      if (thread_index == 0)
+        marks[0] = atomic_exchange_explicit(tile + 1, ~0u, memory_order_relaxed);
+      threadgroup_barrier(mem_flags::mem_threadgroup);
+      for (uint work = marks[0]; work; work &= work - 1) {
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        down(ctz(work), y);
+      }
+      return;
+    }""",
+        ),
+        (
+            "  device atomic_uint *mark = counters + y * moe_chained_tile_words(D) + 1 + x;",
+            """  device atomic_uint *mark = counters + y * moe_chained_tile_words(D) + 1 + (maskReady ? 0 : x);
+  if (maskReady) {
+    // Before our one and only fetch_or, no other consumer can set our bit.
+    if (thread_index == 0) {
+      const uint bit = 1u << x;
+      bool ready = false;
+      for (uint poll = 0; poll < p.polls && !ready; ++poll)
+        ready = (atomic_load_explicit(mark, memory_order_relaxed) & bit) != 0;
+      arrival[0] = ready || (atomic_fetch_or_explicit(mark, bit, memory_order_relaxed) & bit) != 0;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (!arrival[0]) return;
+    atomic_thread_fence(mem_flags::mem_device, memory_order_seq_cst, thread_scope_device);
+    down(x, y);
+    return;
+  }""",
+        ),
         (
             "// Gate/up and down in one dispatch.",
             (root / "native/Overlap.inc").read_text()

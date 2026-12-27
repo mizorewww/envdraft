@@ -138,6 +138,8 @@ class LiveSweepTests(unittest.TestCase):
             ("toolwide", ["stage-input", "narrow-sum"]),
             ("toolwide", ["stage-input", "register-input"]),
             ("toolwide", ["register-input", "pack"]),
+            ("toolwide", ["ready-mask", "stream"]),
+            ("toolwide", ["ready-mask", "separate"]),
             ("toolwide", ["register16"]),
             ("toolwide", ["stage16", "register16", "direct16"]),
             ("toolwide", ["register16", "pair16", "direct16"]),

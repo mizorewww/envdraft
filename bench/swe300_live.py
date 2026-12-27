@@ -187,6 +187,7 @@ KERNELS = (
     "gdn16",
     "direct16",
     "gate",
+    "ready-mask",
     "compact",
     "indexed",
     "align",
@@ -266,6 +267,10 @@ def experiment_options(
         {"separate", "column", "reuse16", "tile16"}
     ):
         raise ValueError("stream requires the standard chained column path")
+    if "ready-mask" in names and names.intersection(
+        {"column", "stream", "separate", "tile16", "reuse16"}
+    ):
+        raise ValueError("ready-mask requires the original chained eight-row tiles")
     if "separate" in names and names.intersection({"gate", "column", "compact"}):
         raise ValueError("gate, column and compact require chained passes")
     if "compact" in names and names.intersection({"reuse16", "tile16"}):
