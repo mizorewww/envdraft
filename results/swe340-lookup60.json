@@ -1,0 +1,59 @@
+{
+  "cost_ms": {
+    "8": 19.4,
+    "16": 27.76
+  },
+  "methods": {
+    "neural": {
+      "eligible": 1072,
+      "changes": 258,
+      "wide": 0,
+      "steps": 2154,
+      "ms": 41787.6,
+      "tokens": 10548,
+      "estimated_tps": 252.419
+    },
+    "prior": {
+      "eligible": 964,
+      "changes": 0,
+      "wide": 154,
+      "steps": 2082,
+      "ms": 41678.24,
+      "tokens": 10548,
+      "estimated_tps": 253.082
+    },
+    "feedback": {
+      "eligible": 969,
+      "changes": 22,
+      "wide": 136,
+      "steps": 2084,
+      "ms": 41566.56,
+      "tokens": 10548,
+      "estimated_tps": 253.762
+    },
+    "always": {
+      "eligible": 844,
+      "changes": 715,
+      "wide": 844,
+      "steps": 2116,
+      "ms": 48106.24,
+      "tokens": 10548,
+      "estimated_tps": 219.265
+    },
+    "immediate_oracle": {
+      "eligible": 787,
+      "changes": 233,
+      "wide": 224,
+      "steps": 1892,
+      "ms": 38577.44,
+      "tokens": 10548,
+      "estimated_tps": 273.424
+    },
+    "path_oracle": {
+      "ms": 38131.24,
+      "tokens": 10548,
+      "estimated_tps": 276.624
+    }
+  },
+  "intervals": 26
+}
