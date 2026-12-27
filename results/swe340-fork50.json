@@ -1,0 +1,116 @@
+{
+  "tokens": 10548,
+  "omitted": 109,
+  "short": 19.4,
+  "extra": 1.6,
+  "paths": {
+    "8_7_0": {
+      "cycles": 2154,
+      "launches": 0,
+      "ideal_full_tps": 252.4193779973006,
+      "ideal_stop_tps": 252.4193779973012
+    },
+    "16_8_0": {
+      "cycles": 2154,
+      "launches": 0,
+      "ideal_full_tps": 252.4193779973006,
+      "ideal_stop_tps": 252.4193779973012
+    },
+    "16_15_0": {
+      "cycles": 2154,
+      "launches": 0,
+      "ideal_full_tps": 252.4193779973006,
+      "ideal_stop_tps": 252.4193779973012
+    },
+    "8_7_0.5": {
+      "cycles": 2063,
+      "launches": 157,
+      "ideal_full_tps": 261.90984620121475,
+      "ideal_stop_tps": 263.156581658875
+    },
+    "16_8_0.5": {
+      "cycles": 2057,
+      "launches": 162,
+      "ideal_full_tps": 254.05040352298641,
+      "ideal_stop_tps": 256.5679248256959
+    },
+    "16_15_0.5": {
+      "cycles": 1943,
+      "launches": 145,
+      "ideal_full_tps": 269.5051407313533,
+      "ideal_stop_tps": 274.6491635542546
+    },
+    "8_7_0.75": {
+      "cycles": 1948,
+      "launches": 346,
+      "ideal_full_tps": 275.08293171433945,
+      "ideal_stop_tps": 285.01021367659996
+    },
+    "16_8_0.75": {
+      "cycles": 1916,
+      "launches": 333,
+      "ideal_full_tps": 260.5275559511824,
+      "ideal_stop_tps": 271.1060757781069
+    },
+    "16_15_0.75": {
+      "cycles": 1666,
+      "launches": 282,
+      "ideal_full_tps": 300.26371283994587,
+      "ideal_stop_tps": 328.040972155704
+    },
+    "8_7_0.9": {
+      "cycles": 1864,
+      "launches": 455,
+      "ideal_full_tps": 285.9342470506593,
+      "ideal_stop_tps": 299.3274497006164
+    },
+    "16_8_0.9": {
+      "cycles": 1811,
+      "launches": 439,
+      "ideal_full_tps": 266.99849946235787,
+      "ideal_stop_tps": 281.66757458262634
+    },
+    "16_15_0.9": {
+      "cycles": 1504,
+      "launches": 356,
+      "ideal_full_tps": 322.33853736291144,
+      "ideal_stop_tps": 368.7116624463615
+    },
+    "8_7_0.95": {
+      "cycles": 1827,
+      "launches": 528,
+      "ideal_full_tps": 290.66979712637027,
+      "ideal_stop_tps": 309.48706362852226
+    },
+    "16_8_0.95": {
+      "cycles": 1749,
+      "launches": 496,
+      "ideal_full_tps": 271.36078635972126,
+      "ideal_stop_tps": 288.2921885608028
+    },
+    "16_15_0.95": {
+      "cycles": 1406,
+      "launches": 390,
+      "ideal_full_tps": 338.5022207388771,
+      "ideal_stop_tps": 396.0809465087958
+    },
+    "8_7_1.01": {
+      "cycles": 1593,
+      "launches": 1593,
+      "ideal_full_tps": 315.3080441216034,
+      "ideal_stop_tps": 327.87904409021957
+    },
+    "16_8_1.01": {
+      "cycles": 1391,
+      "launches": 1389,
+      "ideal_full_tps": 258.40375660463144,
+      "ideal_stop_tps": 267.979090110891
+    },
+    "16_15_1.01": {
+      "cycles": 752,
+      "launches": 752,
+      "ideal_full_tps": 477.74508667169096,
+      "ideal_stop_tps": 500.36811306004427
+    }
+  }
+}
