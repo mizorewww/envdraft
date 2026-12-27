@@ -152,12 +152,18 @@ def train(a):
         cfg["prefix_gain"] = True
     augmented = None
     train_indices = tr
+    route = getattr(a, "route_weights", False)
+    if route and not getattr(a, "interiors", False):
+        raise ValueError("route weighting requires interior anchors")
     if getattr(a, "interiors", False):
         if not a.refresh:
             raise ValueError("interior anchors require a fresh candidate pool")
         from tuning.shifts import Shifted
 
-        augmented = Shifted(data, a.source, a.extra)
+        augmented = Shifted(data, a.source, a.extra, route=route)
+        if route:
+            cfg["route_weights"] = augmented.route_counts
+            print("route weights", augmented.route_counts, flush=True)
         train_indices = np.arange(len(augmented.owner), dtype=np.int32)
         cfg.update(interior=augmented.added, training=len(train_indices))
     if getattr(a, "extra_cap", None) is not None:
@@ -237,7 +243,7 @@ def train(a):
 
     checkpoint()
 
-    def loss(p, inputs, ref, base, labels, targets):
+    def loss(p, inputs, ref, base, labels, targets, weights):
         z = net.output(p, inputs, ref, base)
         return score(
             z,
@@ -248,6 +254,7 @@ def train(a):
             refresh=a.refresh,
             teacher=targets,
             gain=cfg.get("prefix_gain", False),
+            route_weights=weights,
         )
 
     grad = mx.value_and_grad(loss)
@@ -279,7 +286,8 @@ def train(a):
             # Only native anchors have an observed reference hidden state.
             ref = mx.where(synthetic[:, None, None], base, ref)
         targets = teacher.batch(batch) if teacher is not None else None
-        l, g = grad(p, inputs, ref, base, labels, targets)
+        weights = augmented.route_weights[mx.array(batch)] if route else None
+        l, g = grad(p, inputs, ref, base, labels, targets, weights)
         step = i + 1
         lr = a.lr * min(1, step / 10) * (0.6 + 0.4 * math.cos(math.pi * i / total))
         norm = adam(p, m, v, g, step, lr)
@@ -359,6 +367,11 @@ if __name__ == "__main__":
         "--prefix-gain",
         action="store_true",
         help="weight edge cross entropy by the marginal gain in accepted tokens",
+    )
+    parser.add_argument(
+        "--route-weights",
+        action="store_true",
+        help="favor the first committed mismatch over interiors of a long copy",
     )
     args = parser.parse_args()
     if min(args.batch, args.lr, args.epochs) <= 0 or args.rank < 0:

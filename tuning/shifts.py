@@ -53,6 +53,14 @@ def interiors(offsets, totals, ends, retained, segments):
             yield i, shift
 
 
+def route_weight(offer, committed):
+    """Use only the original offer and tokens through the current anchor."""
+    for i, (guess, token) in enumerate(zip(offer, committed)):
+        if guess != token:
+            return 1.4 if i + 1 == len(committed) else 1.0
+    return 0.35 if len(offer) - len(committed) >= 7 else 1.0
+
+
 def shifted_labels(ids, anchor, depth=7):
     if not 0 <= anchor < len(ids) or ids[anchor] in EOS:
         raise ValueError("invalid anchor")
@@ -89,7 +97,7 @@ def committed(kv, totals, ends):
 class Shifted:
     """Only training batches use these indices, never development or test."""
 
-    def __init__(self, data, source, extra):
+    def __init__(self, data, source, extra, *, route=False):
         import mlx.core as mx
 
         tr = data.split["train"]
@@ -109,6 +117,7 @@ class Shifted:
         cases = {}
         owners = list(tr)
         shifts = [0] * len(tr)
+        weights = [route_weight(s.chain, ()) for s in steps] if route else []
         y = list(
             np.where(
                 np.asarray(data.arrays[5][idx]), np.asarray(data.arrays[4][idx]), -1
@@ -135,9 +144,21 @@ class Shifted:
                 continue
             y.append(labels)
             owners.append(tr[i])
+            if route:
+                # Never consult the label starting at off+1. The owner may
+                # have proposed a continuation longer than it actually kept.
+                prefix = ids[steps[i].offset + 1 : off + 1]
+                weights.append(route_weight(steps[i].chain, prefix))
             anchors.append(int(ids[off]))
             shifts.append(shift)
         self.owner = mx.array(np.asarray(owners, dtype=np.int32))
+        if route:
+            self.route_weights = mx.array(weights, dtype=mx.float32)
+            self.route_counts = {
+                "copy": weights.count(0.35),
+                "break": weights.count(1.4),
+                "other": weights.count(1.0),
+            }
         self.shift = mx.array(shifts)
         self.anchor = mx.array(anchors)
         self.gold = mx.array(np.stack(y))

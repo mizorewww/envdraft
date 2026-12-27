@@ -129,6 +129,7 @@ def score(
     refresh=False,
     teacher=None,
     gain=False,
+    route_weights=None,
 ):
     if gain and (measure or not prefix_loss or not refresh):
         raise ValueError("prefix gain is only defined for refreshed training edges")
@@ -150,7 +151,12 @@ def score(
     edge, _ = nll(conditional, idx)
     # The default pool supervises edges only along reachable prefixes.
     weight = mx.array([1.0, 0.93, 0.86, 0.80, 0.74, 0.69, 0.64])[None, :]
-    weight = weight * mx.where(lookup[:, None], 0.65, 1.0)
+    if route_weights is not None:
+        if measure or not refresh or route_weights.shape != lookup.shape:
+            raise ValueError("expected one training weight per refreshed anchor")
+        weight = weight * route_weights[:, None]
+    else:
+        weight = weight * mx.where(lookup[:, None], 0.65, 1.0)
 
     def avg(v, w):
         return (v * w).sum() / mx.maximum(w.sum(), 1e-6)

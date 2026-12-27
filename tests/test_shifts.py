@@ -3,10 +3,21 @@ import unittest
 import mlx.core as mx
 import numpy as np
 
-from tuning.shifts import committed, interiors, shifted_labels
+from tuning.shifts import committed, interiors, route_weight, shifted_labels
 
 
 class ShiftCases(unittest.TestCase):
+    def test_copy_and_first_committed_miss(self):
+        offer = np.arange(9)
+        self.assertEqual(route_weight([], []), 1)
+        self.assertEqual(route_weight(offer, []), 0.35)
+        self.assertEqual(route_weight(offer, [0, 1]), 0.35)
+        self.assertEqual(route_weight(offer, [0, 1, 2]), 1)
+        self.assertEqual(route_weight(offer, [0, 7]), 1.4)
+        self.assertEqual(route_weight(offer, [0, 7, 2]), 1)
+        self.assertEqual(route_weight(offer[:1], [0, 7]), 1)
+        self.assertEqual(route_weight(offer, [0, 1, 3]), 1.4)
+
     def test_boundaries(self):
         plan = interiors(
             [0, 4, 5, 0, 2],
