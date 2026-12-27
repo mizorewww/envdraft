@@ -191,6 +191,27 @@ sub(
                                  {targetTokens, laneResult.retained}, laneResult.retainedRows,
                                  {contents<float>(buffer, "teacher") + first, size}, vocab);
           if (!teacher.flush()) throw std::runtime_error("failed to save target scores");
+          if (std::getenv("ENVDRAFT_FINAL_STATE")) {
+            const auto &finals = decodeArena->all(DecodeTensor::FinalHidden);
+            constexpr size_t cols = 2048;
+            const size_t base = laneResult.rows.first;
+            if (geometry.target.hiddenSize != cols ||
+                (base + laneResult.rows.rows) * cols > finals.sizeBytes() / sizeof(uint16_t))
+              throw std::runtime_error("invalid target hidden shape");
+            std::ofstream dst(std::string(r.capture) + "/" + std::to_string(r.serial) + ".fin",
+                              std::ios::binary | std::ios::app);
+            const auto *hidden = contents<uint16_t>(finals, "target hidden");
+            uint32_t mask = laneResult.retainedRows;
+            for (uint32_t k = 0; k < laneResult.retained; ++k) {
+              const auto index = uint32_t(std::countr_zero(mask));
+              mask &= mask - 1;
+              const uint32_t header[] = {0x45444631, uint32_t(r.trace.size()) + k,
+                                         targetTokens[k], index};
+              dst.write(reinterpret_cast<const char *>(header), sizeof(header));
+              dst.write(reinterpret_cast<const char *>(hidden + (base + index) * cols), cols * sizeof(uint16_t));
+            }
+            if (mask || !dst.flush()) throw std::runtime_error("failed to save final state");
+          }
           if (std::getenv("ENVDRAFT_REJECTED")) {
             const auto from = laneResult.rows.first;
             const auto *ids = contents<uint32_t>(decodeArena->all(DecodeTensor::InputTokens), "verify rows") + from;
@@ -477,6 +498,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     "68fade6b2a986982dbbca7c89756ab011211f7b7c4525745567c7b704a142805",
     "902e4804f908025efc3b7df21fdb4bb7f5b21398e989569f2962337af98e25a4",
     "a29ed87b1b9e20e02db4b04d16f42236e6408d52921dbf6daa385c99272bb804",
+    "2705ecfbf300c720413ea4dc7295de4fd0f0dbe424c324a435ae64c294d31c93",
 ):
     sys.exit("Refusing to overwrite local Runtime.cpp changes")
 if p.read_text() != t:
