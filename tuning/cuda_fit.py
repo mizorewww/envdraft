@@ -1,6 +1,7 @@
 """Standalone single-GPU trainer for the opt-in DFlash2 multi-turn capture."""
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -17,6 +18,63 @@ FP = torch.float32
 def load(path, device):
     with np.load(path, allow_pickle=False) as f:
         return {k: torch.from_numpy(f[k]).to(device) for k in f.files}
+
+
+def add_grid(data, expected):
+    if __package__:
+        from .trajectories import fingerprint, grid
+    else:
+        from trajectories import fingerprint, grid
+
+    plan = grid(
+        *(
+            data[k].cpu().numpy()
+            for k in ("train", "total", "end", "prev", "y", "valid")
+        )
+    )
+    if fingerprint(plan) != expected:
+        raise ValueError("grid does not match audited capture boundaries")
+    device = data["x"].device
+    p = torch.from_numpy(plan).to(device)
+    owner, advance, src = p[:, :3].T
+    first = len(data["x"])
+    # Allocate new rows so validation still indexes the original arrays.
+    x = data["x"][owner]
+    x[:, 0] = data["x"][src, 0]
+    y = p[:, 4:].clamp_min(0)
+    extra = {
+        "x": x,
+        "total": data["total"][owner] + advance,
+        "end": data["end"][owner] + advance,
+        "prev": torch.cat([data["prev"][src, :1], y[:, :-1]], dim=1),
+        "y": y,
+        "valid": p[:, 4:] >= 0,
+        "lookup": data["lookup"][owner] & (advance == 0),
+    }
+    for key in ("idx", "pool", "path", "ref"):
+        # The adaptive training branch refreshes the pool and labels.
+        extra[key] = data[key][owner]
+    for k, v in extra.items():
+        data[k] = torch.cat([data[k], v], dim=0)
+    data["synthetic"] = F.pad(advance > 0, (first, 0))
+    return np.arange(first, first + len(plan)), plan[:, 3].astype(bool)
+
+
+def initialize(path, start, cfg):
+    with np.load(path, allow_pickle=False) as source:
+        info = json.loads(str(source["metadata"]))["config"]
+        if info.get("smoke") or any(
+            info[k] != cfg[k] for k in ("rank", "training_source", "base_sha256")
+        ):
+            raise ValueError("incompatible initial adapter")
+        if set(source.files) != set(start) | {"metadata"}:
+            raise ValueError("initial parameter keys")
+        for k, param in start.items():
+            value = torch.from_numpy(source[k]).to(param)
+            if value.shape != param.shape or not torch.isfinite(value).all().item():
+                raise ValueError("initial parameter mismatch")
+            start[k] = value
+    cfg["initial_npz"] = hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 @torch.no_grad()
@@ -230,10 +288,17 @@ def train(a):
     for k in ["total", "end", "y", "prev", "idx", "pool"]:
         data[k] = data[k].long()
     tr, dv = [data[k].cpu().numpy() for k in ["train", "dev"]]
+    if a.grid:
+        if not a.adaptive:
+            raise ValueError("grid requires live shortlist refresh")
+        tr, links = add_grid(data, a.grid)
+        cfg.update(grid=a.grid, training=len(tr), segments=int((~links).sum()))
     if a.smoke:
         tr, dv = tr[: a.batch], dv[: a.batch]
     raw = load(a.inputs / "weights.npz", device)
     start = load(a.inputs / "init.npz", device)
+    if a.initial:
+        initialize(a.initial, start, cfg)
     keys = sorted(start)
     model = torch.nn.ParameterList([torch.nn.Parameter(start[k]) for k in keys])
     params = dict(zip(keys, model, strict=True))
@@ -304,9 +369,12 @@ def train(a):
     for i in range(state.step, total_steps):
         epoch, idx = divmod(i, per)
         order = np.random.default_rng(cfg["seed"] + epoch).permutation(tr)
-        inputs, labels, ref = batch(data, order[idx * a.batch : (idx + 1) * a.batch])
+        rows = order[idx * a.batch : (idx + 1) * a.batch]
+        inputs, labels, ref = batch(data, rows)
         with torch.no_grad():
             h0 = forward(inputs, base)
+            if a.grid:
+                ref = torch.where(data["synthetic"][rows, None, None], h0, ref)
         opt.zero_grad(set_to_none=True)
         w = parametrized(raw, params)
         h = ref.float() + (forward(inputs, w).float() - h0.float())
@@ -345,7 +413,7 @@ def train(a):
         gpuhub.progress(step, loss=value, norm=norm.item(), lr=lr)
         if step % 20 == 0 or step == 1:
             print("train", step, total_steps, value, flush=True)
-        if step % per == 0:
+        if step % per == 0 or (a.grid and step % per == per // 2):
             evaluate(step)
         state.boundary()
         if step % per == 0 or step % 100 == 0:
@@ -364,10 +432,14 @@ if __name__ == "__main__":
     p.add_argument("--epochs", type=int, default=5)
     p.add_argument("--lr", type=float, default=0.00012)
     p.add_argument("--pause-at", type=int)
+    p.add_argument("--initial", type=Path)
+    p.add_argument("--grid", help="digest from the offline trajectory audit")
     p.add_argument("--cpu", action="store_true")
     p.add_argument("--smoke", action="store_true")
     p.add_argument(
         "--margin", action="store_true", help="train on consecutive greedy wins"
     )
-    p.add_argument("--adaptive", action="store_true", help="refresh training shortlists")
+    p.add_argument(
+        "--adaptive", action="store_true", help="refresh training shortlists"
+    )
     train(p.parse_args())
