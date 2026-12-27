@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from tuning.final_state import FINAL, align, check_order
+from tuning.state_walk import rows
 from tuning.teacher import TOP
 
 
@@ -21,6 +22,23 @@ class FinalTests(unittest.TestCase):
             parents=np.array([65535, 0, 1, 0, 1]),
             labels=lambda: (None, np.array([1, 1, 0, 0, 1], bool)),
         )
+
+    def test_walk_uses_only_preceding_committed_predictions(self):
+        import mlx.core as mx
+
+        ids = [31, 9, 12]
+        h, c = rows(self.data, self.top, ids)
+        np.testing.assert_array_equal(np.asarray(h.view(mx.uint16))[:, 0], [0, 12, 13])
+        np.testing.assert_array_equal(np.asarray(c[0]), 0)
+        self.data["hidden"][2] = 999
+        self.top["scores"][2, 0] = 11
+        new_h, new_c = rows(self.data, self.top, ids)
+        np.testing.assert_array_equal(
+            np.asarray(new_h.view(mx.uint16)), np.asarray(h.view(mx.uint16))
+        )
+        np.testing.assert_array_equal(np.asarray(new_c), np.asarray(c))
+        with self.assertRaises(ValueError):
+            rows(self.data, self.top, [31, 8, 12])
 
     def test_row_order(self):
         check_order(self.data, self.top, [self.s])
