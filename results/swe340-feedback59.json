@@ -1,0 +1,40 @@
+{
+  "pcost2": {
+    "train": {
+      "censored": 44.0,
+      "oracle_net": 1830.92,
+      "positions": 1059.0,
+      "prior_net": 910.6,
+      "prior_split_changed": 0.0,
+      "prior_split_delta": 0.0,
+      "requests": 155.0,
+      "shared_changed": 4.0,
+      "shared_delta": 16.0
+    },
+    "dev": {
+      "censored": 2.0,
+      "oracle_net": 162.24,
+      "positions": 51.0,
+      "prior_net": 126.04,
+      "prior_split_changed": 0.0,
+      "prior_split_delta": 0.0,
+      "requests": 14.0,
+      "shared_changed": 0.0,
+      "shared_delta": 0.0
+    }
+  },
+  "pcost7": {
+    "train": {
+      "censored": 23.0,
+      "oracle_net": 1838.2,
+      "partial": 1.0,
+      "positions": 875.0,
+      "prior_net": 497.0,
+      "prior_split_changed": 33.0,
+      "prior_split_delta": 108.44,
+      "requests": 45.0,
+      "shared_changed": 55.0,
+      "shared_delta": 168.0
+    }
+  }
+}
