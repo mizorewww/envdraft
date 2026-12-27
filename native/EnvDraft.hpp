@@ -9,6 +9,8 @@
 #include "Width.hpp"
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <string_view>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -81,6 +83,24 @@ public:
   Tournament tournament;
   Tokens follow;
   uint32_t skips = 0;
+  // Per-mille marginal reach of a proposed node. A zero floor is the original
+  // selector. The target still verifies every retained node, root included.
+  static float reachFloor(const char *value) {
+    if (!value)
+      return 0;
+    const auto end = value + std::string_view(value).size();
+    unsigned permille = 0;
+    auto [last, error] = std::from_chars(value, end, permille);
+    if (error != std::errc{} || last != end || permille > 1000)
+      throw std::invalid_argument("ENVDRAFT_REACH must be 0..1000");
+    return float(permille) / 1000.0F;
+  }
+  float draftFloor() const {
+    if (mode != ToolWide)
+      return 0;
+    static const float value = reachFloor(std::getenv("ENVDRAFT_REACH"));
+    return value;
+  }
   bool toolsEnabled() const { return mode == ToolWide || mode == Budget || mode == Segments || mode == Ast; }
   bool integrated() const {
     return (mode >= Fusion && mode <= Stack) || mode == FusionFast ||

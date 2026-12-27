@@ -296,12 +296,21 @@ sub(
                   {selection.treeTokens, selection.trees, selection.treeScores,
                    selection.treeSizes, selection.treeCaps}, {1, 1, 1}, {16, 1, 1});""",
 )
+sub(
+    "    ops::DraftSelector::addVerifyRows(graph, selection, step, floor);",
+    """    if (drafted && lanes == 1 && step.rows == 8 && step.laneCap == 8 &&
+        floor == 0 && !verifyBudget && !forcedStep && !proposals[0].forced &&
+        !samplingPolicy(*entries[0]).samples() && entries[0]->constraint == ConstraintMode::None)
+      floor = entries[0]->router.draftFloor();
+    ops::DraftSelector::addVerifyRows(graph, selection, step, floor);""",
+)
 # Refuse unknown local changes while supporting the published adapters.
 v1 = "c6d82c6f8af7757e9d9417782e3cd2967e615f52af00e2083efd9aa917ccf411"
 if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "d7c70033326ff33b8f601922792137973507bde134004fcf8258a67b8aeeb691",
     "c72276026c25a7ee8bcd1e9fa60830b8fa1a50d735706642c7584008a7a745a8",
     "dde60cb2be0fdfb307cb5e18568321348e202342de7aad4a956cc78b07feeb3d",
     "1a949d04f18152a3e2df7a9490c1efacd83944848476ea75edbfc68ccc5ef68e",

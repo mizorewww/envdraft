@@ -3,6 +3,23 @@
 #include <cstdio>
 int main(int argc, char **argv) {
   assert(argc == 2);
+  assert(envdraft::Router::reachFloor(nullptr) == 0);
+  assert(envdraft::Router::reachFloor("0") == 0);
+  assert(envdraft::Router::reachFloor("125") == 0.125F);
+  assert(envdraft::Router::reachFloor("1000") == 1);
+  for (const auto *bad : {"", "12x", "0.1", "-1", "1001", "4294967296"}) {
+    try {
+      envdraft::Router::reachFloor(bad);
+      assert(false);
+    } catch (const std::invalid_argument &) {
+    }
+  }
+  setenv("ENVDRAFT_REACH", "250", 1);
+  envdraft::Router priced;
+  assert(priced.draftFloor() == 0);
+  priced.mode = envdraft::Router::ToolWide;
+  assert(priced.draftFloor() == 0.25F);
+  unsetenv("ENVDRAFT_REACH");
   setenv("ENVDRAFT_BANK", argv[1], 1);
   for (unsigned m = 0; m <= 6; m++) {
     uint32_t data[] = {0x454e5631, 777, m,  1,  2,  9,  11, 12,
