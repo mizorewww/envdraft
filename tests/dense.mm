@@ -54,7 +54,7 @@ int main(int argc, char **argv) {
       uint32_t lanes, variant, fixed;
     };
     for (const auto [lanes, variant, fixed] :
-         {Case{1, 10, 8}, Case{1, 9, 0}, Case{1, 9, 2}, Case{1, 1, 0},
+         {Case{1, 11, 16}, Case{1, 10, 8}, Case{1, 9, 0}, Case{1, 9, 2}, Case{1, 1, 0},
           Case{2, 1, 0}, Case{1, 2, 0}, Case{1, 1, 1},
           Case{1, 1, 2}, Case{1, 1, 4}, Case{1, 1, 8}, Case{2, 1, 1},
           Case{2, 1, 2}, Case{2, 1, 4}, Case{2, 1, 8}, Case{2, 3, 0},
@@ -65,12 +65,12 @@ int main(int argc, char **argv) {
         if ((pack && (lanes != 1 || fixed == 1)) || (kind == 5 && variant == 4))
           continue;
         const bool fused = kind == 4 || kind == 5;
-        if ((variant == 6 || variant == 7 || variant == 10) && (pack || fused))
+        if ((variant == 6 || variant == 7 || variant >= 10) && (pack || fused))
           continue;
         const bool mixed = kind == 5;
         const uint32_t first = mixed ? quant_affine_format_of(4, 32) : fmt;
         const uint32_t last = mixed ? quant_affine_format_of(4, 128) : fmt;
-        const uint32_t cols = pack ? 256 : fused ? 192 : 128;
+        const uint32_t cols = pack || variant == 11 ? 256 : fused ? 192 : 128;
         id<MTLComputePipelineState> kernels[2];
         for (int direct = 0; direct < 2; ++direct) {
           auto constants = [MTLFunctionConstantValues new];
@@ -112,7 +112,7 @@ int main(int argc, char **argv) {
                       size_t(kernels[1].staticThreadgroupMemoryLength));
         for (uint32_t k : {512u, 2048u, 4096u, 8192u})
           for (uint32_t splits : {1u, 2u, 4u, 8u, 16u}) {
-            if (pack ? (splits == 1 || k != 8192) : splits == 16)
+            if (pack || variant == 11 ? (splits == 1 || k != 8192) : splits == 16)
               continue;
             if ((fixed && fixed != splits) || k / 256 < splits)
               continue;
@@ -160,7 +160,7 @@ int main(int argc, char **argv) {
                 [enc setBuffer:allocate(n * splits * 4)
                         offset:0
                        atIndex:index++];
-                auto counters = allocate(cols / 64 * 4);
+                auto counters = allocate(cols / (variant == 11 ? 16 : 64) * 4);
                 std::memset(counters.contents, 0, counters.length);
                 [enc setBuffer:counters offset:0 atIndex:index++];
                 if (fused) {
@@ -177,7 +177,7 @@ int main(int argc, char **argv) {
                   [enc setBytes:&p length:sizeof(p) atIndex:index];
                 }
                 const auto groups = direct && variant == 10 ? 4u : splits * (direct && variant == 3 ? 2 : 1);
-                const auto grids = !direct ? 1 : variant == 6 ? 2 : variant == 7 ? 4 : 1;
+                const auto grids = !direct ? 1 : variant == 6 ? 2 : (variant == 7 || variant == 11) ? 4 : 1;
                 const auto threads = GGUF_REGISTER_THREADS * (direct && (variant == 4 || variant == 10) ? 2 : 1) / grids;
                 [enc dispatchThreadgroups:MTLSizeMake(cols / 64 * grids, groups, 1)
                     threadsPerThreadgroup:MTLSizeMake(threads, 1, 1)];

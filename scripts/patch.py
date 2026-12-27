@@ -686,6 +686,7 @@ def file_patch(rel, changes):
             "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "5365d527017cf3d873b0cbcd491f646a6719f14ce809937639d100b61a466f58",
             "6ae601837ab25f5f672a7f92e3f81a645a667896477c9048cae68ff5246dc19a",
             "de21b01a5c0e560504e9729b0dd31265c42a3f6aa0de7de1324ad812ff435806",
             "75e5409dae71c2f27071cb4054a293fe6d606fbb0209443981c0b734b4bd2946",
@@ -699,6 +700,7 @@ def file_patch(rel, changes):
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "5d0b0056ff0e94b7578da8b4de14609d8bff3760141b0bf60641272b4e92d7cc",
             "08a893365bfc3b0f3fa40085ad0c16e1bf8ba5037aad4a8457803665e2729d14",
             "a969cab4e93753dfe49e1526f181cc351370d7af3fef3e2abab79e872e9a3e69",
             "405f9ec8e2eade17a108fafd402320ad4f228c8b35603b38ac73b4ffa385cc7f",
@@ -1042,6 +1044,14 @@ file_patch(
     [
         ('#include "Linear.hpp"', '#include "Linear.hpp"\n#include "model/Expert.hpp"'),
         (
+            "config_.splits > 1 ? uint64_t{n / GGUF_TILE_COLUMNS} * sizeof(uint32_t) : 0};",
+            """config_.splits > 1 ? uint64_t{n / GGUF_TILE_COLUMNS} * sizeof(uint32_t) *
+                ((n == 256 && k == 8192 && config_.splits == 16 && [] {
+                  static const auto flag = std::getenv("ENVDRAFT_NARROW_SUM");
+                  return flag && flag[0] == '1' && !flag[1];
+                }()) ? 4u : 1u) : 0};""",
+        ),
+        (
             '  const std::string suffix = "_l" + std::to_string(lanes);\n  const auto [partials, counters] = splitScratch(b, config.splits);',
             """  const std::string suffix = "_l" + std::to_string(lanes);
   const auto [partials, counters] = splitScratch(b, config.splits);
@@ -1053,6 +1063,7 @@ file_patch(
     static const auto mode = enabled("ENVDRAFT_TEAM16") ? 4u : enabled("ENVDRAFT_PAIR16") ? 3u : 0u;
     static const auto thin = enabled("ENVDRAFT_GRID16") ? 7u : enabled("ENVDRAFT_GRID32") ? 6u : 0u;
     static const auto eight = enabled("ENVDRAFT_LOCAL_EIGHT");
+    static const auto narrow = enabled("ENVDRAFT_NARROW_SUM");
     if (envdraft::expert.turbo && (lanes == 1 || lanes == 2) &&
         std::any_of(tensors.begin(), tensors.end(), [](const auto &s) { return bool(s.sg16); }) &&
         std::all_of(tensors.begin(), tensors.end(), [](const auto &s) {
@@ -1061,6 +1072,10 @@ file_patch(
     if (eight && envdraft::expert.turbo && lanes == 1 && !b.lowTable && config.splits == 8 &&
         tensors.size() == 1 && tensors.front().formatId == quant_affine_format_of(4, 64))
       return 10u;
+    if (narrow && envdraft::expert.turbo && lanes == 1 && !b.lowTable && config.splits == 16 &&
+        tensors.size() == 1 && n == 256 && k == 8192 && tensors.front().outputSize == n &&
+        tensors.front().formatId == quant_affine_format_of(4, 64))
+      return 11u;
     if (thin && envdraft::expert.turbo && lanes == 1 && !b.lowTable && tensors.size() == 1 &&
         tensors.front().outputSize <= 2048 && tensors.front().formatId == quant_affine_format_of(4, 64))
       return thin;
@@ -1133,7 +1148,7 @@ file_patch(
         (
             '    graph.add(std::string("gguf_decode_sg_") + s.name() + suffix,',
             """    const auto layout = rowMode({&s, 1});
-    const uint32_t grids = layout == 6 ? 2u : layout == 7 ? 4u : 1u;
+    const uint32_t grids = layout == 6 ? 2u : (layout == 7 || layout == 11) ? 4u : 1u;
     graph.add(std::string("gguf_decode_sg_") + s.name() + suffix,""",
         ),
     ],
@@ -1150,8 +1165,9 @@ constant uint kEnvLow [[function_constant(7)]];
 constant bool kEnvPair = is_function_constant_defined(kEnvDirect) && kEnvDirect == 3u;
 constant bool kEnvTeam = is_function_constant_defined(kEnvDirect) && kEnvDirect == 4u;
 constant bool kEnvShuffle = is_function_constant_defined(kEnvDirect) && kEnvDirect == 5u;
+constant bool kEnvNarrow = is_function_constant_defined(kEnvDirect) && kEnvDirect == 11u;
 constant uint kEnvGrids = !is_function_constant_defined(kEnvDirect) ? 1u :
-                          kEnvDirect == 6u ? 2u : kEnvDirect == 7u ? 4u : 1u;
+                          kEnvDirect == 6u ? 2u : (kEnvDirect == 7u || kEnvNarrow) ? 4u : 1u;
 constant bool kEnvPacked = is_function_constant_defined(kEnvDirect) && kEnvDirect == 8u;
 constant bool kEnvLocal = is_function_constant_defined(kEnvDirect) && kEnvDirect == 9u;
 constant bool kEnvEight = is_function_constant_defined(kEnvDirect) && kEnvDirect == 10u;
@@ -1262,7 +1278,20 @@ constant bool kEnvRead = kEnvEight || kEnvLocal || kEnvPair || kEnvTeam || kEnvS
         ),
         (
             "if (!split_arrive_last(counter, splits, tid, arrival)) return;",
-            """if (!split_arrive_last(counter, (kEnvPair ? 2u : kEnvGrids) * splits, tid, arrival)) return;
+            """if (kEnvNarrow) {
+    // One SIMD group per 16-column fragment. Index both partials and
+    // output relative to the fragment and use one counter per fragment.
+    const uint offset = sg * GGUF_REGISTER_COLUMNS;
+    device atomic_uint *arrivals = counters + (column0 + offset) / GGUF_REGISTER_COLUMNS;
+    if (!split_arrive_last_simdgroup(arrivals, splits, lane)) return;
+    const auto at = [&](uint s, uint row, uint col, uint) { return partial(s, row, offset + col); };
+    split_add<16, 8, 32>(splits, 8, lane, at, [&](uint row, uint col, float v) {
+      store(row, offset + col, v);
+    });
+    split_release(arrivals, lane);
+    return;
+  }
+  if (!split_arrive_last(counter, (kEnvPair ? 2u : kEnvGrids) * splits, tid, arrival)) return;
   if constexpr (L == 1) {
     if (kEnvGrids > 1) {
       // The last group reduces both halves of the original tile in split order.
