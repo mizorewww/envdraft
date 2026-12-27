@@ -1,0 +1,58 @@
+{
+  "recall": {
+    "64": {
+      "pair_gain": 57,
+      "pair_loss": 8,
+      "pair_qsa": 93,
+      "pair_random": 38,
+      "pair_recent": 44,
+      "pair_union": 148,
+      "token_gain": 59,
+      "token_loss": 20,
+      "token_qsa": 160,
+      "token_random": 107,
+      "token_recent": 121,
+      "token_union": 203
+    },
+    "128": {
+      "pair_gain": 59,
+      "pair_loss": 10,
+      "pair_qsa": 108,
+      "pair_random": 54,
+      "pair_recent": 59,
+      "pair_union": 163,
+      "token_gain": 60,
+      "token_loss": 24,
+      "token_qsa": 193,
+      "token_random": 142,
+      "token_recent": 157,
+      "token_union": 234
+    },
+    "256": {
+      "pair_gain": 62,
+      "pair_loss": 14,
+      "pair_qsa": 132,
+      "pair_random": 74,
+      "pair_recent": 84,
+      "pair_union": 184,
+      "token_gain": 63,
+      "token_loss": 17,
+      "token_qsa": 241,
+      "token_random": 185,
+      "token_recent": 195,
+      "token_union": 275
+    }
+  },
+  "seed": 318,
+  "totals": {
+    "checked": 27,
+    "duplicates": 1,
+    "eligible": 496,
+    "misses": 1751,
+    "no_previous_sparse_query": 18,
+    "outside_pool": 514,
+    "previous_rejected16": 74,
+    "requests": 26,
+    "steps": 2329
+  }
+}
