@@ -13,12 +13,12 @@
 #include <random>
 
 // Make lost low bits visible in FP32, before a BF16 output could hide them.
-static void stressInputs(uint16_t *dst, uint32_t width, uint32_t mode) {
+static void stressInputs(uint16_t *dst, uint32_t width, uint32_t mode, uint32_t rows) {
   const auto store = [&](uint32_t row, uint32_t k, float v) {
     dst[row * width + k] = uint16_t(std::bit_cast<uint32_t>(v) >> 16);
   };
-  std::memset(dst, 0, 8 * width * sizeof(*dst));
-  for (uint32_t row = 0; row < 8; ++row) {
+  std::memset(dst, 0, rows * width * sizeof(*dst));
+  for (uint32_t row = 0; row < rows; ++row) {
     for (uint32_t j = 0; j < width / 64; ++j) {
       const uint32_t start = 64 * j;
       if (mode == 1) {
@@ -92,7 +92,8 @@ int main(int argc, char **argv) {
       uint32_t lanes, variant, fixed;
     };
     for (const auto [lanes, variant, fixed] :
-         {Case{1, 13, 0}, Case{1, 13, 16}, Case{1, 12, 0}, Case{1, 12, 16},
+         {Case{2, 13, 0}, Case{2, 13, 16}, Case{1, 13, 0}, Case{1, 13, 16},
+          Case{1, 12, 0}, Case{1, 12, 16},
           Case{1, 11, 16}, Case{1, 10, 8},
           Case{1, 9, 0}, Case{1, 9, 2}, Case{1, 1, 0},
           Case{2, 1, 0}, Case{1, 2, 0}, Case{1, 1, 1},
@@ -169,7 +170,7 @@ int main(int argc, char **argv) {
                 for (NSUInteger i = 0; i < input.length / 2; ++i)
                   static_cast<uint16_t *>(input.contents)[i] = bf16();
               if (mode)
-                stressInputs(static_cast<uint16_t *>(input.contents), k, mode);
+                stressInputs(static_cast<uint16_t *>(input.contents), k, mode, lanes * 8);
               auto sums = allocate(table16_sums_per_tile(k) * 4 * lanes);
               auto aux = allocate(n * 2);
               auto payload = allocate(k * cols / 2);
@@ -199,7 +200,7 @@ int main(int argc, char **argv) {
                   [enc setBuffer:table offset:0 atIndex:1];
                   [enc setBuffer:sums offset:0 atIndex:2];
                   [enc setBytes:&k length:4 atIndex:3];
-                  [enc dispatchThreadgroups:MTLSizeMake(k / 32, 1, 1)
+                  [enc dispatchThreadgroups:MTLSizeMake(k / 32, lanes, 1)
                       threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
                   [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
                 }

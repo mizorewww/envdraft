@@ -196,6 +196,7 @@ KERNELS = (
     "narrow-sum",
     "stage-input",
     "register-input",
+    "register16",
     "feedback",
     "hyper",
     "low",
@@ -285,6 +286,10 @@ def experiment_options(
     if "tile16" in names and "reuse16" in names:
         raise ValueError("choose a single expert tile for 16-row steps")
     row_modes = names.intersection({"pair16", "team16"})
+    if "register16" in names and (
+        "direct16" not in names or row_modes or "pack" in names
+    ):
+        raise ValueError("register16 needs the original direct16 layout")
     if row_modes and ("direct16" not in names or len(row_modes) > 1 or "pack" in names):
         raise ValueError("choose one row layout with direct16")
     if (reach is not None or grow) and mode != "toolwide":

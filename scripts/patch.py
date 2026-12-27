@@ -686,6 +686,7 @@ def file_patch(rel, changes):
             "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "3875b335b9504fcc4cb93a04981f30fc17b87cdad01c1adfb181df030ef3d261",
             "92ae1648624c82c365f31ea22a165bb77703e98691bb19e68062e88421bf9dba",
             "7117ea1f65a09a013a58c0cc4f928d35713edddcb2d91c81621cfd7535ca1908",
             "5365d527017cf3d873b0cbcd491f646a6719f14ce809937639d100b61a466f58",
@@ -702,6 +703,7 @@ def file_patch(rel, changes):
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "22527c320d9c7590bed03e3e53718b22c49eb8b87390561b59fc3e2358b90322",
             "41b994e7b99e419f6ed8f3c68c426db8dc2dff80c449f214e7dfe66cc681c5f2",
             "e9d15be4facdd3e9c4cbce5e1d6f196687d6bdf683c972ef7c292d9cefa718a7",
             "5d0b0056ff0e94b7578da8b4de14609d8bff3760141b0bf60641272b4e92d7cc",
@@ -1059,9 +1061,11 @@ file_patch(
             '  if (b.prepared.layout != LinearInput::Table16 || !b.prepared.source.sameView(b.input))\n    graph.add("decode_linear_gguf_prepare"',
             """  static const auto stageFlag = std::getenv("ENVDRAFT_STAGE_INPUT");
   static const auto regFlag = std::getenv("ENVDRAFT_REGISTER_INPUT");
-  const bool regInput = regFlag && regFlag[0] == '1' && !regFlag[1];
-  const bool stageInput = (regInput || (stageFlag && stageFlag[0] == '1' && !stageFlag[1])) &&
-      envdraft::expert.turbo && w.rows == 8 && lanes == 1 && !b.lowTable && !gate &&
+  static const auto reg16 = std::getenv("ENVDRAFT_REGISTER16");
+  const auto reg = lanes == 2 ? reg16 : regFlag;
+  const bool regInput = reg && reg[0] == '1' && !reg[1];
+  const bool stageInput = (regInput || (lanes == 1 && stageFlag && stageFlag[0] == '1' && !stageFlag[1])) &&
+      envdraft::expert.turbo && (w.rows == 8 || w.rows == 16) && w.rows == 8 * lanes && !b.lowTable && !gate &&
       k == 8192 && n == 256 && config.splits == 16 && segments.size() == 1 &&
       segments[0].outputSize == n && segments[0].formatId == quant_affine_format_of(4, 64) &&
       (b.prepared.layout != LinearInput::Table16 || !b.prepared.source.sameView(b.input));
@@ -1407,16 +1411,16 @@ constant bool kEnvRead = kEnvStage || kEnvReg || kEnvEight || kEnvLocal || kEnvP
             "      if (more) load(nxt);",
             "      if (more) load(nxt);\n"
             + (root / "native/StageInput.inc").read_text()
-            + "      float firstSum = 0;\n",
+            + "      float firstSum[L] = {};\n",
         ),
         (
             """const vec<bfloat, 8> bq = xt[span * (GGUF_TABLE16_SPAN_VALUES / 8) + (r * K + (8 * q + fm) * 4 + c)];
           float2 sum = float2(0), seed[S::CG];
           if ((S::HasMin || S::Seeded) && S::CG == 1 && closes) {""",
-            """const bool regInput = kEnvReg && affine64 && L == 1 && !Mix;
+            """const bool regInput = kEnvReg && affine64 && !Mix;
           float2 sum = float2(0), seed[S::CG];
           const vec<bfloat, 8> bq = regInput
-              ? env_register_input(table + span * 64, K, fm, fn, q, firstSum, sum)
+              ? env_register_input(table + span * 64, K, fm, fn + r * 8, q, firstSum[r], sum)
               : stage ? reinterpret_cast<threadgroup vec<bfloat, 8> *>(tile)[q * 41 + fm * 5 + c]
                       : xt[span * (GGUF_TABLE16_SPAN_VALUES / 8) + (r * K + (8 * q + fm) * 4 + c)];
           if (stage && closes) {
