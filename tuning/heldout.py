@@ -8,17 +8,16 @@ from pathlib import Path
 import mlx.core as mx
 import numpy as np
 
-from bench.lattice import records
 from tuning.assess import export_joint
-from tuning.contexts import States
+from tuning.contexts import States, sources
 from tuning.data import DRAFT
 from tuning.export import digest
 from tuning.joint import fixed
 from tuning.network import Network
 
 
-def compare(source, external, run, baseline):
-    train = [m for m, _ in records(source)]
+def compare(source, external, run, baseline, extra=None):
+    train = [m for _, m, _ in sources(source, extra)]
     if any(m["split"] not in ("train", "dev") for m in train):
         raise ValueError("expected a training and development manifest")
     tasks = {m["task"] for m in train}
@@ -93,8 +92,9 @@ if __name__ == "__main__":
     p.add_argument("external", type=Path)
     p.add_argument("run", type=Path)
     p.add_argument("baseline", type=Path)
+    p.add_argument("--extra", type=Path)
     a = p.parse_args()
-    result = compare(a.source, a.external, a.run, a.baseline)
+    result = compare(a.source, a.external, a.run, a.baseline, a.extra)
     with (a.run / "heldout.json").open("x") as f:
         print(json.dumps(result, indent=2), file=f)
     print(result["external"])
