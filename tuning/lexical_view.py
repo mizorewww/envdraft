@@ -58,12 +58,12 @@ def options(valid, scores, end, _, *, prefix, only=None):
     return result
 
 
-def run(train, held, source, adapter):
+def run(train, held, source, adapter, *, select=options):
     deny = disjoint([train], held, source)
     model = Network(64, 318)
     w = model.weights(warm_start(adapter, model, {"rank": 64}))
     mx.eval(w)
-    tr = evaluate(train, "train", set(), model, w, select=options, include_prefix=True)
+    tr = evaluate(train, "train", set(), model, w, select=select, include_prefix=True)
     runs = tr["totals"]
     best = max(
         (k for k in runs if k not in ("qsa", "recent")), key=lambda k: runs[k]["kept"]
@@ -74,7 +74,7 @@ def run(train, held, source, adapter):
         deny,
         model,
         w,
-        select=partial(options, only=best),
+        select=partial(select, only=best),
         include_prefix=True,
     )
     return {"adapter": digest(adapter), "training": tr, "candidate": best, "held": dev}
