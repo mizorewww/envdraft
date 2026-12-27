@@ -1,0 +1,198 @@
+{
+  "pi5": {
+    "eligible": 172,
+    "baseline_wide": 1197,
+    "baseline_narrow": 929,
+    "max_relative_anchor_error": 0.0,
+    "depth": {
+      "3": {
+        "wide": {
+          "calls": 171,
+          "extra": -274,
+          "won": 13,
+          "lost": 88,
+          "net_1.5ms": -361.21
+        },
+        "narrow": {
+          "calls": 171,
+          "extra": -131,
+          "won": 10,
+          "lost": 67,
+          "net_1.5ms": -218.21
+        },
+        "high_confidence": {
+          "calls": 115,
+          "extra": -256,
+          "won": 9,
+          "lost": 74,
+          "net_1.5ms": -314.65
+        },
+        "oracle": {
+          "calls": 13,
+          "extra": 25,
+          "won": 13,
+          "lost": 0,
+          "net_1.5ms": 18.37
+        }
+      },
+      "5": {
+        "wide": {
+          "calls": 169,
+          "extra": -210,
+          "won": 5,
+          "lost": 64,
+          "net_1.5ms": -296.19
+        },
+        "narrow": {
+          "calls": 169,
+          "extra": -59,
+          "won": 2,
+          "lost": 41,
+          "net_1.5ms": -145.19
+        },
+        "high_confidence": {
+          "calls": 79,
+          "extra": -189,
+          "won": 3,
+          "lost": 54,
+          "net_1.5ms": -229.29
+        },
+        "oracle": {
+          "calls": 5,
+          "extra": 7,
+          "won": 5,
+          "lost": 0,
+          "net_1.5ms": 4.45
+        }
+      },
+      "7": {
+        "wide": {
+          "calls": 168,
+          "extra": -118,
+          "won": 5,
+          "lost": 43,
+          "net_1.5ms": -203.68
+        },
+        "narrow": {
+          "calls": 168,
+          "extra": 0,
+          "won": 0,
+          "lost": 0,
+          "net_1.5ms": -85.68
+        },
+        "high_confidence": {
+          "calls": 65,
+          "extra": -108,
+          "won": 5,
+          "lost": 38,
+          "net_1.5ms": -141.15
+        },
+        "oracle": {
+          "calls": 5,
+          "extra": 6,
+          "won": 5,
+          "lost": 0,
+          "net_1.5ms": 3.45
+        }
+      }
+    }
+  },
+  "repowork1": {
+    "eligible": 125,
+    "baseline_wide": 682,
+    "baseline_narrow": 566,
+    "max_relative_anchor_error": 0.0,
+    "depth": {
+      "3": {
+        "wide": {
+          "calls": 125,
+          "extra": -93,
+          "won": 7,
+          "lost": 38,
+          "net_1.5ms": -156.75
+        },
+        "narrow": {
+          "calls": 125,
+          "extra": -44,
+          "won": 5,
+          "lost": 29,
+          "net_1.5ms": -107.75
+        },
+        "high_confidence": {
+          "calls": 74,
+          "extra": -84,
+          "won": 5,
+          "lost": 31,
+          "net_1.5ms": -121.74
+        },
+        "oracle": {
+          "calls": 7,
+          "extra": 12,
+          "won": 7,
+          "lost": 0,
+          "net_1.5ms": 8.43
+        }
+      },
+      "5": {
+        "wide": {
+          "calls": 124,
+          "extra": -80,
+          "won": 6,
+          "lost": 33,
+          "net_1.5ms": -143.24
+        },
+        "narrow": {
+          "calls": 124,
+          "extra": -26,
+          "won": 3,
+          "lost": 22,
+          "net_1.5ms": -89.24
+        },
+        "high_confidence": {
+          "calls": 50,
+          "extra": -73,
+          "won": 4,
+          "lost": 25,
+          "net_1.5ms": -98.5
+        },
+        "oracle": {
+          "calls": 6,
+          "extra": 6,
+          "won": 6,
+          "lost": 0,
+          "net_1.5ms": 2.94
+        }
+      },
+      "7": {
+        "wide": {
+          "calls": 124,
+          "extra": -42,
+          "won": 3,
+          "lost": 16,
+          "net_1.5ms": -105.24
+        },
+        "narrow": {
+          "calls": 124,
+          "extra": 0,
+          "won": 0,
+          "lost": 0,
+          "net_1.5ms": -63.24
+        },
+        "high_confidence": {
+          "calls": 31,
+          "extra": -40,
+          "won": 2,
+          "lost": 14,
+          "net_1.5ms": -55.81
+        },
+        "oracle": {
+          "calls": 3,
+          "extra": 4,
+          "won": 3,
+          "lost": 0,
+          "net_1.5ms": 2.47
+        }
+      }
+    }
+  }
+}
