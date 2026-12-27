@@ -48,7 +48,7 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows, uint32_t vari
     id<MTLComputePipelineState> kernels[2];
     for (uint32_t v = 0; v < 2; ++v) {
       auto constants = [MTLFunctionConstantValues new];
-      const uint32_t path = column ? variant : 1;
+      const uint32_t path = column || variant == 0x40001u ? variant : 1;
       if (v)
         [constants setConstantValue:&path type:MTLDataTypeUInt atIndex:6];
       auto fn =
@@ -101,6 +101,10 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows, uint32_t vari
         } else if (column || down) {
           [enc setBytes:&K length:sizeof(K) atIndex:4];
           [enc setBytes:&rows length:sizeof(rows) atIndex:5];
+#ifdef TEST_CHAIN32
+        } else {
+          [enc setBytes:&rows length:sizeof(rows) atIndex:4];
+#endif
         }
         for (uint r = 0; r < 20; ++r)
           [enc dispatchThreadgroups:MTLSizeMake(n / 32, 1, 1)
@@ -128,6 +132,11 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows, uint32_t vari
 }
 
 int main(int argc, char **argv) {
+#ifdef TEST_CHAIN32
+  for (uint32_t r = 3; r <= 8; ++r)
+    if (check(argc, argv, 2048, r, 0x40001u)) return 1;
+  return 0;
+#endif
   if (check(argc, argv, 2048, 8))
     return 1;
   for (uint32_t r = 3; r <= 8; ++r)

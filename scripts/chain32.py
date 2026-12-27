@@ -320,8 +320,55 @@ struct HistoryParams {""",
     return one(s, "retained > 16 ||", "retained > (archive32() ? 32u : 16u) ||")
 
 
+def wide_gate(s):
+    s = one(s, "#include <array>", "#include <array>\n#include <cstdio>")
+    # Change only the gate/up pair on grouped M8 tiles. Keep the original
+    # indexed, column, tiny-expert and downstream kernels in their own paths.
+    s = one(
+        s,
+        "    if (envdraft::expert.turbo && (group.rows == 8 || group.rows == 16) && plan.tileRows() == 8 && hidden == 2048 &&",
+        """    static const auto wg = std::getenv("ENVDRAFT_WIDE_GATE");
+    const bool wideGate = wg && wg[0]=='1' && !wg[1] && !indexed && !compact &&
+        !plan.readsInPlace() && !group.streamed && !group.shared_apart && group.lanes == 1 &&
+        group.chained && (group.rows == 16 || group.rows == 32) && intermediate == 512 &&
+        activation.empty() && slices.empty() && shape.expertsPerToken == 8 && shape.experts == 256;
+    if ((wideGate || (envdraft::expert.turbo && (group.rows == 8 || group.rows == 16))) && plan.tileRows() == 8 && hidden == 2048 &&""",
+    )
+    return one(
+        s,
+        "uint32_t flags = group.rows == 8 && gate",
+        """if (wideGate) {
+        static const bool auditGate = std::getenv("ENVDRAFT_GATE_AUDIT") != nullptr;
+        if (auditGate) std::fprintf(stderr, "wide-gate %u rows flags=0x40001\\n", unsigned(group.rows));
+      }
+      uint32_t flags = wideGate ? 0x40001u : group.rows == 8 && gate""",
+    )
+
+
+def gate_inputs(s):
+    # A tile at the end of an expert can have fewer than eight rows. Match
+    # the production input convention without reading a different tile.
+    s = one(
+        s,
+        "uint simd_lane) {\n  if constexpr (R == 8 && is_same_v<F, FmtAF4G64>)",
+        "uint simd_lane, uint live) {\n  if constexpr (R == 8 && is_same_v<F, FmtAF4G64>)",
+    )
+    s = one(
+        s,
+        "return envdraft_gate8(x, s, scale, origin, my, simd_lane);",
+        "return envdraft_gate8(x, s, scale, origin, my, simd_lane, (kMoeDownColumnTiles & 0x40000u) ? live : 8u);",
+    )
+    return one(
+        s,
+        "w.scale, K, origin, my, w.table, simd_lane);",
+        "w.scale, K, origin, my, w.table, simd_lane, p.input_rows ? p.input_rows : tile.rows);",
+    )
+
+
 def patches():
     return {
+        "ops/MoE.cpp": wide_gate,
+        "metal/kernels/shared/moe_gguf.metal": gate_inputs,
         "model/History.hpp": history,
         "ops/LinearGguf.cpp": lambda s: one(
             s,
