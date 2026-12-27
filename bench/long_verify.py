@@ -65,6 +65,34 @@ def oracle(times, spans, price):
     return dp[0]
 
 
+def triggered(steps, offers, spans, threshold):
+    """Use only evidence available at the start. Charge even failed merges.
+
+    For off-trace landings give credit only for the original prefix, stalling
+    at the first observed anchor. This is a pricing convention, not a claim
+    that the router or the floating-point target would stay on the same path.
+    """
+    i = attempted = merged = 0
+    replaced = 0.0
+    while i < len(steps):
+        s = steps[i]
+        if (
+            s.rows != 16
+            or s.drafted
+            or s.lookup != 15
+            or s.length < threshold
+            or offers[i][1] < 31
+        ):
+            i += 1
+            continue
+        attempted += 1
+        j = spans.get(i, i + 1)
+        merged += int(j > i + 1)
+        replaced += sum(x.wall_ms for x in steps[i:j])
+        i = j
+    return attempted, merged, replaced
+
+
 def evaluate(folder):
     audit = profile(folder)
     steps = read_steps(folder / "steps.csv")
@@ -86,11 +114,13 @@ def evaluate(folder):
     for width, prices in [(24, (30, 34, 38, 42)), (32, (34, 38, 42, 46, 50))]:
         counts = Counter()
         segments = []
+        decisions = []
         for serial in serials:
             batch = steps[serial]
             c, spans = opportunities(batch, offers[serial], width)
             counts.update(c)
             segments.append(([x.wall_ms for x in batch], spans))
+            decisions.append((batch, offers[serial], spans))
 
         def price(ms, segments=segments):
             estimates = [oracle(t, spans, ms) for t, spans in segments]
@@ -107,6 +137,26 @@ def evaluate(folder):
             "starts": dict(counts),
             "hypothetical_ms": {str(p): price(p) for p in prices},
         }
+        if width == 32:
+            triggers = {}
+            for threshold in (0, 24, 32, 64):
+                trials = [triggered(*inputs, threshold) for inputs in decisions]
+                attempts, merged, replaced = map(sum, zip(*trials))
+                left = audit["decode_ms"] - replaced
+                triggers[str(threshold)] = {
+                    "attempts": attempts,
+                    "merged": merged,
+                    "replaced_ms": round(replaced, 3),
+                    "ms_for_340": round(
+                        (1000 * audit["total"]["decoded"] / 340 - left) / attempts, 3
+                    )
+                    if attempts
+                    else None,
+                    "tok_s_at_38_ms": round(
+                        1000 * audit["total"]["decoded"] / (left + 38 * attempts), 3
+                    ),
+                }
+            report[str(width)]["minimum_suffix"] = triggers
     return {"recorded_tok_s": audit["tok_s"], "widths": report}
 
 

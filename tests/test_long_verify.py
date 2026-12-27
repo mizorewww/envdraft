@@ -1,6 +1,6 @@
 import unittest
 
-from bench.long_verify import opportunities, oracle
+from bench.long_verify import opportunities, oracle, triggered
 from bench.step_profile import Step
 
 
@@ -28,3 +28,11 @@ class LongVerifyTests(unittest.TestCase):
         self.assertEqual(oracle([30, 40, 40, 30], spans, 38), (64, 2))
         self.assertEqual(oracle([10, 40, 40, 10], spans, 38), (42, 1))
         self.assertEqual(oracle([10, 10, 10, 10], spans, 38), (0, 0))
+
+    def test_charge_failed_decisions_without_knowing_hit_count(self):
+        s = self.step
+        steps = [s, s, s._replace(length=12)]
+        offers = {0: (0, 31, 31, 48), 1: (16, 31, 15, 32), 2: (32, 31, 15, 16)}
+        self.assertEqual(triggered(steps, offers, {0: 2}, 0), (2, 1, 87))
+        self.assertEqual(triggered(steps, offers, {0: 2}, 24), (1, 1, 58))
+        self.assertEqual(triggered(steps, offers, {}, 0), (3, 0, 87))
