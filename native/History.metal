@@ -4,10 +4,12 @@
 struct EnvHistoryParams {
     uint position, stride, cap;
     uint available[128];
+    uint blocks;
 };
 struct EnvHistoryMap {
     uint end;
-    uint blocks[383];
+    uint blocks[503];
+    uint count;
 };
 
 // Copy only positions committed before this decode. No live state is mutated.
@@ -49,9 +51,10 @@ kernel void env_history_select(device const float *scores [[buffer(0)]],
                                uint tid [[thread_index_in_threadgroup]]) {
     const uint bits = retained[0];
     const uint end = p.position + popcount(bits);
-    if (tid == 0) out.end = 0;
+    if (tid == 0) { out.end = 0; out.count = 0; }
     if (!bits || (31-clz(bits)) >= p.cap || end < 2048 || end > 16384) return;
-    const uint cutoff = (end - 515)/4;
+    if (!p.blocks || p.blocks > 503) return;
+    const uint cutoff = (end - (2047 - 4*p.blocks))/4;
     if (cutoff > p.stride) return;
     const uint row = 31-clz(bits);
     uint keys[16];
@@ -69,7 +72,7 @@ kernel void env_history_select(device const float *scores [[buffer(0)]],
     threadgroup atomic_uint histogram[256];
     threadgroup uint prefix[256];
     threadgroup uint threshold, rank;
-    if (tid==0) { threshold=0; rank=383; }
+    if (tid==0) { threshold=0; rank=p.blocks; }
     uint mask=0;
     for (int shift=24; shift>=0; shift-=8) {
         atomic_store_explicit(histogram+tid,0,memory_order_relaxed);
@@ -102,8 +105,10 @@ kernel void env_history_select(device const float *scores [[buffer(0)]],
             prefix[i]=before;
             before+=n;
         }
-        if ((before&65535u)+min(before>>16,rank)==383 && cut)
+        if ((before&65535u)+min(before>>16,rank)==p.blocks && cut) {
             out.end=end;
+            out.count=p.blocks;
+        }
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
     uint idx=(prefix[tid]&65535u)+min(prefix[tid]>>16,rank);
@@ -111,7 +116,7 @@ kernel void env_history_select(device const float *scores [[buffer(0)]],
     for (uint j=0; j<16; ++j) {
         const bool take=keys[j]>cut || (keys[j]==cut && tied<rank);
         tied+=keys[j]==cut;
-        if (take && idx<383) out.blocks[idx++]=16*tid+j;
+        if (take && idx<p.blocks) out.blocks[idx++]=16*tid+j;
     }
 }
 
@@ -128,7 +133,7 @@ kernel void env_history_pack(device const ushort *archive [[buffer(0)]],
     const uint head=g.z, h=head%2, base=head-h;
     const uint end=map.end;
     const uint pos=end ? end-2047+i : i, slot=pos&2047;
-    const bool old=end && i<1532;
+    const bool old=end && i<4*map.count;
     const uint src=old ? map.blocks[i/4]*4+i%4 : pos;
     const uint k0=(h*2048+slot)*128;
     const uint a=(head*16384+src)*256;

@@ -14,10 +14,14 @@ inline bool useHistory() {
 }
 
 struct HistoryParams {
+    static constexpr uint32_t maxBlocks = 503;
     uint32_t position = 0, stride = 0, cap = 0;
     std::array<uint32_t, 128> available{};
+    uint32_t blocks = 383;
+
+    uint32_t recent() const { return 2047-4*blocks; }
 };
-static_assert(sizeof(HistoryParams) == 524);
+static_assert(sizeof(HistoryParams) == 528);
 
 struct History {
     static constexpr uint32_t limit = 16384;
@@ -36,6 +40,19 @@ struct History {
     static bool refreshOnDrop() {
         static const auto flag = std::getenv("ENVDRAFT_HISTORY_DROP");
         return flag && flag[0] == '1' && !flag[1];
+    }
+
+    static uint32_t budget() {
+        static const auto value = [] {
+            const auto s = std::getenv("ENVDRAFT_HISTORY_BLOCKS");
+            if (!s) return 383u;
+            char *end = nullptr;
+            const auto n = std::strtoul(s, &end, 10);
+            if (*end || !n || n > HistoryParams::maxBlocks)
+                throw std::invalid_argument("history blocks must be in 1..503");
+            return uint32_t(n);
+        }();
+        return value;
     }
 
     static uint32_t interval() {
@@ -100,12 +117,13 @@ struct History {
         tokens.assign(current.begin(), current.end());
         params = {};
         params.position = pos;
+        params.blocks = budget();
         count = 0;
         for (uint32_t b = 0; 4*(b+1) <= pos; ++b) {
             const auto v = valid.data()+4*b;
             if (v[0] && v[1] && v[2] && v[3]) {
                 params.available[b/32] |= 1u << (b%32);
-                count += 4*(b+1)+515 <= pos;
+                count += 4*(b+1)+params.recent() <= pos;
             }
         }
         owner = request;

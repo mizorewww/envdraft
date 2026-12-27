@@ -70,6 +70,12 @@ class LiveSweepTests(unittest.TestCase):
         from bench.swe300_live import experiment_options
 
         self.assertEqual(experiment_options("toolwide", []), {})
+        for count in (1, 383, 503):
+            flags = experiment_options("toolwide", ["history"], history_blocks=count)
+            self.assertEqual(flags["ENVDRAFT_HISTORY_BLOCKS"], str(count))
+        for names, count in (([], 383), (["history"], 0), (["history"], 504)):
+            with self.assertRaises(ValueError):
+                experiment_options("toolwide", names, history_blocks=count)
         self.assertEqual(
             experiment_options("toolwide", ["gdn-pair"]), {"ENVDRAFT_GDN_PAIR": "1"}
         )

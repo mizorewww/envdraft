@@ -223,7 +223,14 @@ KERNELS = (
 
 
 def experiment_options(
-    mode, kernels, reach=None, grow=False, ancestors=None, graft=None, refresh=None
+    mode,
+    kernels,
+    reach=None,
+    grow=False,
+    ancestors=None,
+    graft=None,
+    refresh=None,
+    history_blocks=None,
 ):
     names = set(kernels)
     if names.difference(KERNELS):
@@ -237,6 +244,10 @@ def experiment_options(
         raise ValueError("history requires the standard seven mask toolwide tree")
     if refresh is not None and ("history" not in names or not 0 <= refresh <= 512):
         raise ValueError("refresh needs history and a token interval in 0..512")
+    if history_blocks is not None and (
+        "history" not in names or not 1 <= history_blocks <= 503
+    ):
+        raise ValueError("history blocks requires history and a count in 1..503")
     if "history-drop" in names and (refresh is None or refresh <= 32):
         raise ValueError("early refresh needs history with an interval above 32")
     if names and mode not in {
@@ -325,6 +336,8 @@ def experiment_options(
         flags["ENVDRAFT_REACH"] = str(reach)
     if refresh is not None:
         flags["ENVDRAFT_REFRESH"] = str(refresh)
+    if history_blocks is not None:
+        flags["ENVDRAFT_HISTORY_BLOCKS"] = str(history_blocks)
     if grow:
         flags["ENVDRAFT_GROW"] = "1"
     if ancestors is not None:
@@ -368,6 +381,9 @@ def main():
     parser.add_argument("--repo", action="store_true", help="run EnvDraft commit tasks")
     parser.add_argument("--kernel", choices=KERNELS, action="append", default=[])
     parser.add_argument("--refresh", type=int, help="tokens between history refreshes")
+    parser.add_argument(
+        "--history-blocks", type=int, help="number of retrieved four-token blocks"
+    )
     parser.add_argument("--ancestors", type=Path, help="projected 31-to-7 reranker")
     parser.add_argument("--graft", type=Path, help="verified QSA fragment forest")
     parser.add_argument("--reach", type=int, help="per-mille minimum estimated reach")
@@ -401,6 +417,7 @@ def main():
             args.ancestors,
             args.graft,
             args.refresh,
+            args.history_blocks,
         )
     except ValueError as error:
         parser.error(str(error))

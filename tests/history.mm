@@ -99,7 +99,7 @@ int main(int argc,char **argv) {
     assert(b); return b;
   };
   auto archive=alloc(16384*5120),dst=alloc(2048*5120),ring=alloc(2048*5120);
-  auto scores=alloc(16*4096*4), bits=alloc(4), indices=alloc(384*4);
+  auto scores=alloc(16*4096*4), bits=alloc(4), indices=alloc((envdraft::HistoryParams::maxBlocks+2)*4);
   auto *s=static_cast<float *>(scores.contents);
   auto *a=static_cast<uint16_t *>(archive.contents);
   auto *r=static_cast<uint16_t *>(ring.contents);
@@ -115,6 +115,9 @@ int main(int argc,char **argv) {
   float worst=0;
   for (uint32_t rep=0;rep<48;++rep) {
     envdraft::HistoryParams p{};
+    constexpr uint32_t sizes[] = {383,127,255,319,447,479,503,1};
+    p.blocks=sizes[(rep+rep/8)%8];
+    const uint32_t oldRows=4*p.blocks;
     p.cap=rep%2?16:8;
     p.stride=4096;
     p.position=rep==0?16368:2600+rng()%13700;
@@ -124,7 +127,7 @@ int main(int argc,char **argv) {
     const auto row=std::bit_width(mask)-1;
     const uint32_t begin=p.position-2047;
     std::vector<uint32_t> ref;
-    for (uint32_t j=0;j<(end-515)/4;++j) {
+    for (uint32_t j=0;j<(end-p.recent())/4;++j) {
       const bool exists=rep%3!=0 || rng()%5!=0 || j<500;
       if (!exists) continue;
       p.available[j/32]|=1u<<(j%32);
@@ -132,7 +135,8 @@ int main(int argc,char **argv) {
       ref.push_back(j);
     }
     std::stable_sort(ref.begin(),ref.end(),[&](auto i,auto j){return s[row*4096+i]>s[row*4096+j];});
-    ref.resize(383);
+    assert(ref.size()>=p.blocks);
+    ref.resize(p.blocks);
     std::sort(ref.begin(),ref.end());
     auto cmd=[queue commandBuffer];
     auto e=[cmd computeCommandEncoder];
@@ -160,21 +164,22 @@ int main(int argc,char **argv) {
     [cmd commit]; [cmd waitUntilCompleted];
     if (cmd.error) {NSLog(@"%@",cmd.error);return 1;}
     if (rep>=3) ns+=(cmd.GPUEndTime-cmd.GPUStartTime)*1e9;
-    if (m[0]!=end || !std::equal(ref.begin(),ref.end(),m+1)) {
+    if (m[0]!=end || m[1+envdraft::HistoryParams::maxBlocks]!=p.blocks ||
+        !std::equal(ref.begin(),ref.end(),m+1)) {
       std::fprintf(stderr,"selection mismatch at trial %u (%u vs %u)\n",rep,m[0],end);
       return 1;
     }
     for (uint n=0;n<4096;++n) {
       uint head=rng()%10, h=head%2, base=(head-h)*2048*256, i=rng()%2047, d=rng()%64;
-      uint t=end-2047+i, slot=t%2048, src=i<1532?ref[i/4]*4+i%4:t;
+      uint t=end-2047+i, slot=t%2048, src=i<oldRows?ref[i/4]*4+i%4:t;
       uint k=(h*2048+slot)*128+d, v=(h*128+d)*2048+slot;
       uint x=(head*16384+src)*256;
-      if (i<1532 && src>=begin) {
+      if (i<oldRows && src>=begin) {
         assert(a[x+d]==r[base+(h*2048+src%2048)*128+d]);
         assert(a[x+128+d]==r[base+2048*256+(h*128+d)*2048+src%2048]);
       }
-      assert(o[base+2048*256+v]==(i<1532?a[x+128+d]:r[base+2048*256+v]));
-      if (i>=1532) {
+      assert(o[base+2048*256+v]==(i<oldRows?a[x+128+d]:r[base+2048*256+v]));
+      if (i>=oldRows) {
         assert(o[base+k]==r[base+k] && o[base+k+64]==r[base+k+64]);
       } else {
         float l=decode(a[x+d]),b=decode(a[x+d+64]);

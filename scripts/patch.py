@@ -560,6 +560,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "16b133891835036f9b920264b3f580fd43789befdc0d61754d7600be7688e725",
     "c10df636627e5572ea3859a10e0f321ed410fa4a117b3c26ff1588e9bad41a9c",
     "d0e658398ec9799d1c4163a6928f0e909dcd87e2ef1e988113deff9e79cde207",
     "53a0dcb4a075905eb128f00c894d435688bceacd02aead95e6fabf26ffb7c5f8",
@@ -654,6 +655,7 @@ def file_patch(rel, changes):
             "3926255a2c58b4405c000c74413644f422d3edd51acc467fd66e66ed36cd3412",
         },
         "runtime/metal/kernels/decode/sampling.metal": {
+            "c5cc837f961cb923b3243a8596ac341ecfe0a851e96b31ec4ee1bf6a8c08ef29",
             "324b605826863c810f1633bdbe05eb41e4b08588100381aa6d9af5c8d7abbf4e",
             "861357f9a51ec25dd37589913dfe0549391237b60506dcc32f5e42721cf3ac5e",
             "d2fdb1decfabd191aa6617da984515c225b7d0f7f04fa6f71907012b42306b31",

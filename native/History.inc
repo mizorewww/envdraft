@@ -22,7 +22,8 @@
     if (!historyRows) {
       historyRows=backend.allocateBuffer(envdraft::History::limit*envdraft::History::rowBytes,
                                          BufferStorage::Private,"draft history archive");
-      historySelection=backend.allocateBuffer(384*4,BufferStorage::Private,"draft history selection");
+      historySelection=backend.allocateBuffer((envdraft::HistoryParams::maxBlocks+2)*sizeof(uint32_t),
+                                             BufferStorage::Private,"draft history selection");
       historyScratch=backend.allocateBuffer(10*bytes,BufferStorage::Private,"draft history scratch");
       for (uint32_t i=0;i<5;++i) {
         std::array<MetalBuffer,1> keys{backend.view(historyScratch,(2*i)*bytes,bytes)};
@@ -37,7 +38,7 @@
                 {history.params.position-first,10,1},{128,1,1});
       graph.addresses(historyTable(layers));
     }
-    historyReady = history.count > 383;
+    historyReady = history.count > history.params.blocks;
   }
 
   template <class Rings>
