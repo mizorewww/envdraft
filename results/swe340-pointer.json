@@ -1,0 +1,98 @@
+{
+  "base": {
+    "tasks": {
+      "positions": 172,
+      "end_of_turn": {
+        "total": 2600,
+        "mean": 15.1163
+      },
+      "top16": {
+        "total": 1582,
+        "mean": 9.1977
+      },
+      "top16_ptr": {
+        "total": 1646,
+        "mean": 9.5698
+      },
+      "top64": {
+        "total": 1859,
+        "mean": 10.8081
+      },
+      "top64_ptr": {
+        "total": 1897,
+        "mean": 11.0291
+      }
+    },
+    "novel": {
+      "positions": 140,
+      "end_of_turn": {
+        "total": 2130,
+        "mean": 15.2143
+      },
+      "top16": {
+        "total": 1152,
+        "mean": 8.2286
+      },
+      "top16_ptr": {
+        "total": 1214,
+        "mean": 8.6714
+      },
+      "top64": {
+        "total": 1416,
+        "mean": 10.1143
+      },
+      "top64_ptr": {
+        "total": 1454,
+        "mean": 10.3857
+      }
+    }
+  },
+  "other": {
+    "tasks": {
+      "positions": 1240,
+      "end_of_turn": {
+        "total": 19713,
+        "mean": 15.8976
+      },
+      "top16": {
+        "total": 8577,
+        "mean": 6.9169
+      },
+      "top16_ptr": {
+        "total": 10890,
+        "mean": 8.7823
+      },
+      "top64": {
+        "total": 10726,
+        "mean": 8.65
+      },
+      "top64_ptr": {
+        "total": 12926,
+        "mean": 10.4242
+      }
+    },
+    "novel": {
+      "positions": 1233,
+      "end_of_turn": {
+        "total": 19605,
+        "mean": 15.9002
+      },
+      "top16": {
+        "total": 8517,
+        "mean": 6.9075
+      },
+      "top16_ptr": {
+        "total": 10827,
+        "mean": 8.781
+      },
+      "top64": {
+        "total": 10649,
+        "mean": 8.6367
+      },
+      "top64_ptr": {
+        "total": 12849,
+        "mean": 10.4209
+      }
+    }
+  }
+}
