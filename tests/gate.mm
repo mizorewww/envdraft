@@ -11,7 +11,7 @@
 #include <cstring>
 #include <random>
 
-static int check(int argc, char **argv, uint32_t K, uint32_t rows) {
+static int check(int argc, char **argv, uint32_t K, uint32_t rows, uint32_t variant = 0) {
   if (argc != 2)
     return 2;
   @autoreleasepool {
@@ -46,7 +46,7 @@ static int check(int argc, char **argv, uint32_t K, uint32_t rows) {
     id<MTLComputePipelineState> kernels[2];
     for (uint32_t v = 0; v < 2; ++v) {
       auto constants = [MTLFunctionConstantValues new];
-      const uint32_t path = column ? 0xed00 : 1;
+      const uint32_t path = column ? variant : 1;
       if (v)
         [constants setConstantValue:&path type:MTLDataTypeUInt atIndex:6];
       auto fn =
@@ -120,6 +120,7 @@ int main(int argc, char **argv) {
       return 1;
   for (uint32_t k : {512, 2048})
     for (uint32_t r : {1, 2})
-      if (check(argc, argv, k, r))
-        return 1;
+      for (uint32_t variant : {0xed00, 0xed02})
+        if (check(argc, argv, k, r, variant))
+          return 1;
 }

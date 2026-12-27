@@ -193,6 +193,7 @@ KERNELS = (
     "low",
     "separate",
     "column",
+    "stream",
     "mix",
     "long",
     "long-route",
@@ -219,6 +220,10 @@ def experiment_options(mode, kernels, reach=None, grow=False):
         "ast",
     }:
         raise ValueError("this route does not use direct coefficients")
+    if "stream" in names and names.intersection(
+        {"separate", "column", "reuse16", "tile16"}
+    ):
+        raise ValueError("stream requires the standard chained column path")
     if "separate" in names and names.intersection({"gate", "column", "compact"}):
         raise ValueError("gate, column and compact require chained passes")
     if "compact" in names and names.intersection({"reuse16", "tile16"}):

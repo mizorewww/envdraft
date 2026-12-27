@@ -50,6 +50,9 @@ class LiveSweepTests(unittest.TestCase):
 
         self.assertEqual(experiment_options("toolwide", []), {})
         self.assertEqual(
+            experiment_options("toolwide", ["stream"]), {"ENVDRAFT_STREAM": "1"}
+        )
+        self.assertEqual(
             experiment_options("toolwide", ["long", "long-route"]),
             {"ENVDRAFT_LONG": "1", "ENVDRAFT_LONG_ROUTE": "1"},
         )
@@ -86,6 +89,10 @@ class LiveSweepTests(unittest.TestCase):
             ("budget", ["align"]),
             ("toolwide", ["compact", "reuse16"]),
             ("toolwide", ["column", "separate"]),
+            ("toolwide", ["column", "stream"]),
+            ("toolwide", ["separate", "stream"]),
+            ("toolwide", ["reuse16", "stream"]),
+            ("toolwide", ["tile16", "stream"]),
             ("stock", ["low"]),
             ("toolwide", ["unknown"]),
             ("toolwide", [], -1),

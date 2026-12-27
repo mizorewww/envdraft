@@ -459,6 +459,7 @@ def file_patch(rel, changes):
             "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
         },
         "runtime/ops/MoE.cpp": {
+            "c73bbe119e705dc13d510739ebd8b5aa7a1517cafcfac37789fb39b7ee2ebd24",
             "2d6cb09eeca4d55a1080d9de1374fc776615de213648ae81adea975a3b9d37a1",
             "a253f5a184630dc054cd738e6832422a037352901f957ff88aeb304525c26113",
             "b79faa0f764f608060541afde0a2f55df80634922c87face3dcc79f5fdedfac4",
@@ -474,6 +475,7 @@ def file_patch(rel, changes):
             "00a5c156c3ac9c8646c2bbe0c89cda2c18fafcc6473655e558c020ecf7781619",
         },
         "runtime/metal/kernels/common/moe_gguf_expert_tile.h": {
+            "1519d235aa6d0d89457cc581bdc33af816966dce7d035ca2a3a07ade48bcdaa2",
             "6ff14e4a52bdbceba5922e1089be4fcb5a8f291516313953ba3977ddfdbbc333",
         },
         "runtime/ops/KernelSelection.cpp": {
@@ -591,6 +593,8 @@ file_patch(
         gateUpFormats[3] == gateUpFormats[0]) {
       uint32_t flags = group.rows == 8 && gate && gate[0] == '1' && !gate[1] ? 1u : 0u;
       if (column && column[0] == '1' && !column[1]) flags |= 0xed00u;
+      static const auto stream = std::getenv("ENVDRAFT_STREAM");
+      if (stream && stream[0] == '1' && !stream[1] && flags < 2) flags |= 0xed02u;
       static const auto overlap = std::getenv("ENVDRAFT_OVERLAP");
       if (overlap && flags < 2 && group.gate_up_columns == 16 && group.down_columns == 32 &&
           !group.streamed && !group.shared_apart && shape.expertIntermediateSize == 512) {
@@ -1042,6 +1046,7 @@ file_patch(
             "constant uint kMoeDownColumnTiles [[function_constant(MOE_CONSTANT_DOWN_COLUMN_TILES)]];\n"
             + (root / "native/ExpertGate.inc").read_text()
             + (root / "native/ColumnPair.inc").read_text()
+            + (root / "native/ColumnStream.inc").read_text()
             + "\n// noinline and row_at's by-value captures",
         ),
         (
@@ -1072,6 +1077,11 @@ file_patch(
       (kMoeDownColumnTiles & ~1u) == 0xed00u && s.format == FmtAF4G64::Id && (K == 2048 || K == 512)) {
     if (rows == 1) return envdraft_column_pair<1>(row_at, K, s, column, table, sums);
     if (rows == 2) return envdraft_column_pair<2>(row_at, K, s, column, table, sums);
+  }
+  if (is_function_constant_defined(kMoeDownColumnTiles) &&
+      (kMoeDownColumnTiles & ~1u) == 0xed02u && s.format == FmtAF4G64::Id && (K == 2048 || K == 512)) {
+    if (rows == 1) return envdraft_column_stream<1>(row_at, K, s, column, table, sums);
+    if (rows == 2) return envdraft_column_stream<2>(row_at, K, s, column, table, sums);
   }
   formats(s.format, [&](auto f) {
     column_dot_rows""",
