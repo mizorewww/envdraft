@@ -1,0 +1,1093 @@
+{
+  "summary": {
+    "pairs": 503316480,
+    "entries_min": 3078,
+    "entries_max": 6355,
+    "entropy": 9.266354364576808,
+    "top_1024": 0.9770554741223653,
+    "original": 18119393280,
+    "packed": 17114724012
+  },
+  "by_projection": [
+    {
+      "layer": 0,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4295,
+      "bytes": 8405788,
+      "entropy": 9.516178998555464,
+      "top_1024": 4030871
+    },
+    {
+      "layer": 0,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3911,
+      "bytes": 8404252,
+      "entropy": 9.352656326150333,
+      "top_1024": 4082032
+    },
+    {
+      "layer": 0,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 5109,
+      "bytes": 8409044,
+      "entropy": 9.63952109774562,
+      "top_1024": 4019366
+    },
+    {
+      "layer": 1,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3952,
+      "bytes": 8404416,
+      "entropy": 9.470538584466864,
+      "top_1024": 4062880
+    },
+    {
+      "layer": 1,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3649,
+      "bytes": 8403204,
+      "entropy": 9.33679280772787,
+      "top_1024": 4096940
+    },
+    {
+      "layer": 1,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3837,
+      "bytes": 8403956,
+      "entropy": 9.223012369380939,
+      "top_1024": 4119742
+    },
+    {
+      "layer": 2,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4646,
+      "bytes": 8407192,
+      "entropy": 9.48933969649381,
+      "top_1024": 4028983
+    },
+    {
+      "layer": 2,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 4111,
+      "bytes": 8405052,
+      "entropy": 9.365152088151707,
+      "top_1024": 4068978
+    },
+    {
+      "layer": 2,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4591,
+      "bytes": 8406972,
+      "entropy": 9.339772762557399,
+      "top_1024": 4086649
+    },
+    {
+      "layer": 3,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4010,
+      "bytes": 8404648,
+      "entropy": 9.35750983151537,
+      "top_1024": 4072444
+    },
+    {
+      "layer": 3,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3708,
+      "bytes": 8403440,
+      "entropy": 9.239144478555897,
+      "top_1024": 4106453
+    },
+    {
+      "layer": 3,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4181,
+      "bytes": 8405332,
+      "entropy": 9.284398543634719,
+      "top_1024": 4104632
+    },
+    {
+      "layer": 4,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3578,
+      "bytes": 8402920,
+      "entropy": 9.244894114208178,
+      "top_1024": 4106949
+    },
+    {
+      "layer": 4,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3323,
+      "bytes": 8401900,
+      "entropy": 9.143256938969257,
+      "top_1024": 4128888
+    },
+    {
+      "layer": 4,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4079,
+      "bytes": 8404924,
+      "entropy": 9.321289679498529,
+      "top_1024": 4102973
+    },
+    {
+      "layer": 5,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4056,
+      "bytes": 8404832,
+      "entropy": 9.279948820371152,
+      "top_1024": 4094221
+    },
+    {
+      "layer": 5,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3455,
+      "bytes": 8402428,
+      "entropy": 9.157781128770385,
+      "top_1024": 4124060
+    },
+    {
+      "layer": 5,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4316,
+      "bytes": 8405872,
+      "entropy": 9.321510090597164,
+      "top_1024": 4099931
+    },
+    {
+      "layer": 6,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3784,
+      "bytes": 8403744,
+      "entropy": 9.278879144654208,
+      "top_1024": 4107255
+    },
+    {
+      "layer": 6,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3458,
+      "bytes": 8402440,
+      "entropy": 9.154743829291203,
+      "top_1024": 4132012
+    },
+    {
+      "layer": 6,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3654,
+      "bytes": 8403224,
+      "entropy": 9.223635452041162,
+      "top_1024": 4131459
+    },
+    {
+      "layer": 7,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3574,
+      "bytes": 8402904,
+      "entropy": 9.228108141094504,
+      "top_1024": 4114205
+    },
+    {
+      "layer": 7,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3459,
+      "bytes": 8402444,
+      "entropy": 9.088139418784964,
+      "top_1024": 4140093
+    },
+    {
+      "layer": 7,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4195,
+      "bytes": 8405388,
+      "entropy": 9.200519786392562,
+      "top_1024": 4131288
+    },
+    {
+      "layer": 8,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3469,
+      "bytes": 8402484,
+      "entropy": 9.116724927373369,
+      "top_1024": 4132080
+    },
+    {
+      "layer": 8,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3295,
+      "bytes": 8401788,
+      "entropy": 9.036304013877714,
+      "top_1024": 4146020
+    },
+    {
+      "layer": 8,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3989,
+      "bytes": 8404564,
+      "entropy": 9.249538220242753,
+      "top_1024": 4123411
+    },
+    {
+      "layer": 9,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3615,
+      "bytes": 8403068,
+      "entropy": 9.113062998700666,
+      "top_1024": 4134211
+    },
+    {
+      "layer": 9,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3374,
+      "bytes": 8402104,
+      "entropy": 9.064060485415224,
+      "top_1024": 4143701
+    },
+    {
+      "layer": 9,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3864,
+      "bytes": 8404064,
+      "entropy": 9.285318209463231,
+      "top_1024": 4121380
+    },
+    {
+      "layer": 10,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3435,
+      "bytes": 8402348,
+      "entropy": 9.174279431912606,
+      "top_1024": 4128157
+    },
+    {
+      "layer": 10,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3126,
+      "bytes": 8401112,
+      "entropy": 9.102750171864695,
+      "top_1024": 4141799
+    },
+    {
+      "layer": 10,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3709,
+      "bytes": 8403444,
+      "entropy": 9.353533946146088,
+      "top_1024": 4113049
+    },
+    {
+      "layer": 11,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3299,
+      "bytes": 8401804,
+      "entropy": 9.125044819457267,
+      "top_1024": 4137813
+    },
+    {
+      "layer": 11,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3078,
+      "bytes": 8400920,
+      "entropy": 9.075157887092105,
+      "top_1024": 4145455
+    },
+    {
+      "layer": 11,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3443,
+      "bytes": 8402380,
+      "entropy": 9.315967931623744,
+      "top_1024": 4117061
+    },
+    {
+      "layer": 12,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3818,
+      "bytes": 8403880,
+      "entropy": 9.190104852384154,
+      "top_1024": 4120247
+    },
+    {
+      "layer": 12,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3498,
+      "bytes": 8402600,
+      "entropy": 9.131131399043719,
+      "top_1024": 4132312
+    },
+    {
+      "layer": 12,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3787,
+      "bytes": 8403756,
+      "entropy": 9.315641032746106,
+      "top_1024": 4110210
+    },
+    {
+      "layer": 13,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4054,
+      "bytes": 8404824,
+      "entropy": 9.258550997054812,
+      "top_1024": 4108525
+    },
+    {
+      "layer": 13,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3520,
+      "bytes": 8402688,
+      "entropy": 9.186634053134307,
+      "top_1024": 4125203
+    },
+    {
+      "layer": 13,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4273,
+      "bytes": 8405700,
+      "entropy": 9.453699702531258,
+      "top_1024": 4073158
+    },
+    {
+      "layer": 14,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4997,
+      "bytes": 8408596,
+      "entropy": 9.52483049092653,
+      "top_1024": 4016231
+    },
+    {
+      "layer": 14,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 4379,
+      "bytes": 8406124,
+      "entropy": 9.3337948803748,
+      "top_1024": 4076869
+    },
+    {
+      "layer": 14,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 5517,
+      "bytes": 8410676,
+      "entropy": 9.73873411920377,
+      "top_1024": 3967037
+    },
+    {
+      "layer": 15,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3608,
+      "bytes": 8403040,
+      "entropy": 9.355821488083876,
+      "top_1024": 4087908
+    },
+    {
+      "layer": 15,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3294,
+      "bytes": 8401784,
+      "entropy": 9.17769626461266,
+      "top_1024": 4127160
+    },
+    {
+      "layer": 15,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3419,
+      "bytes": 8402284,
+      "entropy": 9.30568649684237,
+      "top_1024": 4116229
+    },
+    {
+      "layer": 16,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3524,
+      "bytes": 8402704,
+      "entropy": 9.23292320287137,
+      "top_1024": 4117315
+    },
+    {
+      "layer": 16,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3100,
+      "bytes": 8401008,
+      "entropy": 9.124115315075613,
+      "top_1024": 4138243
+    },
+    {
+      "layer": 16,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3661,
+      "bytes": 8403252,
+      "entropy": 9.33325555020224,
+      "top_1024": 4109417
+    },
+    {
+      "layer": 17,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4165,
+      "bytes": 8405268,
+      "entropy": 9.41734069997305,
+      "top_1024": 4080068
+    },
+    {
+      "layer": 17,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3822,
+      "bytes": 8403896,
+      "entropy": 9.3161531499933,
+      "top_1024": 4104724
+    },
+    {
+      "layer": 17,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4480,
+      "bytes": 8406528,
+      "entropy": 9.477578794142133,
+      "top_1024": 4042472
+    },
+    {
+      "layer": 18,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4798,
+      "bytes": 8407800,
+      "entropy": 9.538142207492617,
+      "top_1024": 4017505
+    },
+    {
+      "layer": 18,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 4313,
+      "bytes": 8405860,
+      "entropy": 9.350213513635184,
+      "top_1024": 4077686
+    },
+    {
+      "layer": 18,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 5437,
+      "bytes": 8410356,
+      "entropy": 9.376446038939873,
+      "top_1024": 4073983
+    },
+    {
+      "layer": 19,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3487,
+      "bytes": 8402556,
+      "entropy": 9.130172870275446,
+      "top_1024": 4139305
+    },
+    {
+      "layer": 19,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3503,
+      "bytes": 8402620,
+      "entropy": 9.071485676028692,
+      "top_1024": 4149115
+    },
+    {
+      "layer": 19,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3296,
+      "bytes": 8401792,
+      "entropy": 9.145907939592393,
+      "top_1024": 4143351
+    },
+    {
+      "layer": 20,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3502,
+      "bytes": 8402616,
+      "entropy": 9.117047714658224,
+      "top_1024": 4138010
+    },
+    {
+      "layer": 20,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3120,
+      "bytes": 8401088,
+      "entropy": 9.011630569532134,
+      "top_1024": 4155198
+    },
+    {
+      "layer": 20,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3561,
+      "bytes": 8402852,
+      "entropy": 9.230175326346203,
+      "top_1024": 4121056
+    },
+    {
+      "layer": 21,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4080,
+      "bytes": 8404928,
+      "entropy": 9.257543861250662,
+      "top_1024": 4109756
+    },
+    {
+      "layer": 21,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3859,
+      "bytes": 8404044,
+      "entropy": 9.105515423405569,
+      "top_1024": 4133314
+    },
+    {
+      "layer": 21,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4236,
+      "bytes": 8405552,
+      "entropy": 9.384190402912873,
+      "top_1024": 4090107
+    },
+    {
+      "layer": 22,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4730,
+      "bytes": 8407528,
+      "entropy": 9.503780928408641,
+      "top_1024": 4045441
+    },
+    {
+      "layer": 22,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 4394,
+      "bytes": 8406184,
+      "entropy": 9.308508611068062,
+      "top_1024": 4089087
+    },
+    {
+      "layer": 22,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 5380,
+      "bytes": 8410128,
+      "entropy": 9.510334996555242,
+      "top_1024": 3991176
+    },
+    {
+      "layer": 23,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4234,
+      "bytes": 8405544,
+      "entropy": 9.371876211910388,
+      "top_1024": 4083105
+    },
+    {
+      "layer": 23,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3901,
+      "bytes": 8404212,
+      "entropy": 9.186830664436966,
+      "top_1024": 4116766
+    },
+    {
+      "layer": 23,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4756,
+      "bytes": 8407632,
+      "entropy": 9.454484388627925,
+      "top_1024": 4037770
+    },
+    {
+      "layer": 24,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3996,
+      "bytes": 8404592,
+      "entropy": 9.22575294567435,
+      "top_1024": 4118482
+    },
+    {
+      "layer": 24,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3755,
+      "bytes": 8403628,
+      "entropy": 9.116627514626398,
+      "top_1024": 4134760
+    },
+    {
+      "layer": 24,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3906,
+      "bytes": 8404232,
+      "entropy": 9.13682144351364,
+      "top_1024": 4131535
+    },
+    {
+      "layer": 25,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4082,
+      "bytes": 8404936,
+      "entropy": 9.18848954928467,
+      "top_1024": 4118364
+    },
+    {
+      "layer": 25,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3627,
+      "bytes": 8403116,
+      "entropy": 9.069247875496254,
+      "top_1024": 4138143
+    },
+    {
+      "layer": 25,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3850,
+      "bytes": 8404008,
+      "entropy": 9.13496787234996,
+      "top_1024": 4132301
+    },
+    {
+      "layer": 26,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 5047,
+      "bytes": 8408796,
+      "entropy": 9.403472039172836,
+      "top_1024": 4063414
+    },
+    {
+      "layer": 26,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 5055,
+      "bytes": 8408828,
+      "entropy": 9.282712645363704,
+      "top_1024": 4088198
+    },
+    {
+      "layer": 26,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 5510,
+      "bytes": 8410648,
+      "entropy": 9.568887681060549,
+      "top_1024": 4000680
+    },
+    {
+      "layer": 27,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3904,
+      "bytes": 8404224,
+      "entropy": 9.146832352554602,
+      "top_1024": 4128638
+    },
+    {
+      "layer": 27,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3444,
+      "bytes": 8402384,
+      "entropy": 9.038517422989202,
+      "top_1024": 4144403
+    },
+    {
+      "layer": 27,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3640,
+      "bytes": 8403168,
+      "entropy": 9.076416518236028,
+      "top_1024": 4142262
+    },
+    {
+      "layer": 28,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3791,
+      "bytes": 8403772,
+      "entropy": 9.17117787719137,
+      "top_1024": 4123238
+    },
+    {
+      "layer": 28,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3466,
+      "bytes": 8402472,
+      "entropy": 9.073250295856825,
+      "top_1024": 4140402
+    },
+    {
+      "layer": 28,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3739,
+      "bytes": 8403564,
+      "entropy": 9.110964323350006,
+      "top_1024": 4136073
+    },
+    {
+      "layer": 29,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 3923,
+      "bytes": 8404300,
+      "entropy": 9.164646978475341,
+      "top_1024": 4121715
+    },
+    {
+      "layer": 29,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3475,
+      "bytes": 8402508,
+      "entropy": 9.087553472905402,
+      "top_1024": 4136636
+    },
+    {
+      "layer": 29,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4057,
+      "bytes": 8404836,
+      "entropy": 9.158221291312866,
+      "top_1024": 4123466
+    },
+    {
+      "layer": 30,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4245,
+      "bytes": 8405588,
+      "entropy": 9.13955915152544,
+      "top_1024": 4127286
+    },
+    {
+      "layer": 30,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 4100,
+      "bytes": 8405008,
+      "entropy": 9.068286404202752,
+      "top_1024": 4134121
+    },
+    {
+      "layer": 30,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4367,
+      "bytes": 8406076,
+      "entropy": 9.141325749336719,
+      "top_1024": 4123608
+    },
+    {
+      "layer": 31,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4019,
+      "bytes": 8404684,
+      "entropy": 9.093055271085138,
+      "top_1024": 4137942
+    },
+    {
+      "layer": 31,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3655,
+      "bytes": 8403228,
+      "entropy": 9.034329629886441,
+      "top_1024": 4144318
+    },
+    {
+      "layer": 31,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 3796,
+      "bytes": 8403792,
+      "entropy": 9.064143551642363,
+      "top_1024": 4143933
+    },
+    {
+      "layer": 32,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4143,
+      "bytes": 8405180,
+      "entropy": 9.114977159616744,
+      "top_1024": 4133152
+    },
+    {
+      "layer": 32,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3658,
+      "bytes": 8403240,
+      "entropy": 9.051088959598093,
+      "top_1024": 4141900
+    },
+    {
+      "layer": 32,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4080,
+      "bytes": 8404928,
+      "entropy": 9.146698980264349,
+      "top_1024": 4133703
+    },
+    {
+      "layer": 33,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4356,
+      "bytes": 8406032,
+      "entropy": 9.159642857686336,
+      "top_1024": 4124335
+    },
+    {
+      "layer": 33,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 3783,
+      "bytes": 8403740,
+      "entropy": 9.088375368377756,
+      "top_1024": 4131596
+    },
+    {
+      "layer": 33,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4331,
+      "bytes": 8405932,
+      "entropy": 9.21772977108908,
+      "top_1024": 4118126
+    },
+    {
+      "layer": 34,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4470,
+      "bytes": 8406488,
+      "entropy": 9.299228318739504,
+      "top_1024": 4092753
+    },
+    {
+      "layer": 34,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 4483,
+      "bytes": 8406540,
+      "entropy": 9.203164586197305,
+      "top_1024": 4106238
+    },
+    {
+      "layer": 34,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4488,
+      "bytes": 8406560,
+      "entropy": 9.233537882015677,
+      "top_1024": 4105563
+    },
+    {
+      "layer": 35,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 4908,
+      "bytes": 8408240,
+      "entropy": 9.409955023326846,
+      "top_1024": 4051142
+    },
+    {
+      "layer": 35,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 4490,
+      "bytes": 8406568,
+      "entropy": 9.301321870153158,
+      "top_1024": 4081783
+    },
+    {
+      "layer": 35,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4702,
+      "bytes": 8407416,
+      "entropy": 9.266968731762924,
+      "top_1024": 4084219
+    },
+    {
+      "layer": 36,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 5004,
+      "bytes": 8408624,
+      "entropy": 9.350925138903614,
+      "top_1024": 4070079
+    },
+    {
+      "layer": 36,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 4163,
+      "bytes": 8405260,
+      "entropy": 9.24141195091034,
+      "top_1024": 4100073
+    },
+    {
+      "layer": 36,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4426,
+      "bytes": 8406312,
+      "entropy": 9.258593467987875,
+      "top_1024": 4083716
+    },
+    {
+      "layer": 37,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 5007,
+      "bytes": 8408636,
+      "entropy": 9.374713079572825,
+      "top_1024": 4062566
+    },
+    {
+      "layer": 37,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 4243,
+      "bytes": 8405580,
+      "entropy": 9.288022750858293,
+      "top_1024": 4092159
+    },
+    {
+      "layer": 37,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4333,
+      "bytes": 8405940,
+      "entropy": 9.272233968837462,
+      "top_1024": 4090707
+    },
+    {
+      "layer": 38,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 5904,
+      "bytes": 8412224,
+      "entropy": 9.616050155719238,
+      "top_1024": 3976191
+    },
+    {
+      "layer": 38,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 4834,
+      "bytes": 8407944,
+      "entropy": 9.458293006633008,
+      "top_1024": 4036811
+    },
+    {
+      "layer": 38,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 4669,
+      "bytes": 8407284,
+      "entropy": 9.414436754160988,
+      "top_1024": 4056973
+    },
+    {
+      "layer": 39,
+      "part": "gate",
+      "pairs": 4194304,
+      "entries": 6355,
+      "bytes": 8414028,
+      "entropy": 9.805539210142866,
+      "top_1024": 3903061
+    },
+    {
+      "layer": 39,
+      "part": "up",
+      "pairs": 4194304,
+      "entries": 5309,
+      "bytes": 8409844,
+      "entropy": 9.621698387292643,
+      "top_1024": 3983225
+    },
+    {
+      "layer": 39,
+      "part": "down",
+      "pairs": 4194304,
+      "entries": 6205,
+      "bytes": 8413428,
+      "entropy": 9.87620950522507,
+      "top_1024": 3831633
+    }
+  ]
+}
