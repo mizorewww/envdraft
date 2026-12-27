@@ -64,17 +64,24 @@ inline void writeTeacher(std::ostream &out, uint32_t offset, uint32_t anchor,
 
 // A separate file for rows that were never committed. They are hypotheses
 // about a different prefix and must not be used as teacher labels.
+template<class Row>
 inline void writeRejected(std::ostream &out, uint32_t offset,
-                          std::span<const uint32_t> tokens, uint32_t mask,
+                          std::span<const uint32_t> tokens, const Row *tree, uint32_t mask,
                           std::span<const float> logits, uint32_t vocab) {
   if (!(mask & 1) || tokens.size() > 32 ||
       size_t(std::bit_width(mask)) > tokens.size() || !vocab ||
       tokens.size() * vocab > logits.size())
     throw std::runtime_error("invalid rejected path");
+  if (tree[0].depth != 0 || tree[0].ancestors != 1)
+    throw std::runtime_error("invalid verifier root");
   for (uint32_t i = 1; i < tokens.size(); ++i) {
+    const uint32_t parent = tree[i].parent;
+    if (parent >= i || tree[i].depth != tree[parent].depth + 1 ||
+        tree[i].ancestors != (tree[parent].ancestors | (1u << i)))
+      throw std::runtime_error("invalid verifier ancestry");
     if (mask & (1u << i)) continue;
     TeacherTop top(logits.subspan(size_t(i) * vocab, vocab));
-    const uint32_t header[] = {0x45445231, offset, i, tokens[i]};
+    const uint32_t header[] = {0x45445232, offset, i, tokens[i], parent, tree[i].depth};
     out.write(reinterpret_cast<const char *>(header), sizeof(header));
     out.write(reinterpret_cast<const char *>(top.ids.data()), sizeof(top.ids));
     out.write(reinterpret_cast<const char *>(top.scores.data()), sizeof(top.scores));

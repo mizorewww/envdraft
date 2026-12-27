@@ -163,11 +163,12 @@ sub(
                                  {contents<float>(buffer, "teacher") + first, size}, vocab);
           if (!teacher.flush()) throw std::runtime_error("failed to save target scores");
           if (std::getenv("ENVDRAFT_REJECTED")) {
-            const auto tree = draftTree(lane);
-            const size_t valid = std::min<size_t>(laneResult.rows.rows, tree.tokens.size());
+            const auto from = laneResult.rows.first;
+            const auto *ids = contents<uint32_t>(decodeArena->all(DecodeTensor::InputTokens), "verify rows") + from;
+            const auto *tree = contents<ops::TreeRow>(decodeArena->all(DecodeTensor::TreeRows), "verify tree") + from;
             std::ofstream rejected(std::string(r.capture) + "/" + std::to_string(r.serial) + ".rej",
                                    std::ios::binary | std::ios::app);
-            envdraft::writeRejected(rejected, uint32_t(r.trace.size()), {tree.tokens.data(), valid},
+            envdraft::writeRejected(rejected, uint32_t(r.trace.size()), {ids, laneResult.rows.rows}, tree,
                                     laneResult.retainedRows, {contents<float>(buffer, "rejected") + first, size}, vocab);
             if (!rejected.flush()) throw std::runtime_error("failed to save rejected scores");
           }
@@ -445,6 +446,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     "76a48439b776fe82692a15e07c5701f120dbca3f1b1a467aa62d0124c363e1dd",
     "045a9271d80b7a063a44a7d28ab1ec31f26e9312bf6524a135ec3ce58bcaa8c4",
     "68fade6b2a986982dbbca7c89756ab011211f7b7c4525745567c7b704a142805",
+    "902e4804f908025efc3b7df21fdb4bb7f5b21398e989569f2962337af98e25a4",
 ):
     sys.exit("Refusing to overwrite local Runtime.cpp changes")
 if p.read_text() != t:

@@ -52,15 +52,19 @@ int main() {
   scores[0] = scores[96] = std::numeric_limits<float>::quiet_NaN();
   scores[32 + 2] = scores[64 + 4] = 10;
   std::ostringstream rejected;
-  envdraft::writeRejected(rejected, 12, tokens, 9, scores, 32);
+  struct Row { uint32_t ancestors, parent, depth; };
+  const Row tree[] = {{1,0,0},{3,0,1},{7,1,2},{9,0,1}};
+  envdraft::writeRejected(rejected, 12, tokens, tree, 9, scores, 32);
   rows = rejected.str();
-  assert(rows.size() == sizeof(words));
-  std::memcpy(words, rows.data(), rows.size());
-  assert(words[1] == 12 && words[2] == 1 && words[3] == 9 && words[4] == 2);
-  assert(words[37] == 12 && words[38] == 2 && words[39] == 10 && words[40] == 4);
+  uint32_t record[76];
+  assert(rows.size() == sizeof(record));
+  std::memcpy(record, rows.data(), rows.size());
+  assert(record[1] == 12 && record[2] == 1 && record[3] == 9 && record[6] == 2);
+  assert(record[39] == 12 && record[40] == 2 && record[41] == 10 && record[44] == 4);
+  assert(record[42] == 1 && record[43] == 2);
   for (auto mask : {0, 2, 17}) {
     try {
-      envdraft::writeRejected(rejected, 12, tokens, mask, scores, 32);
+      envdraft::writeRejected(rejected, 12, tokens, tree, mask, scores, 32);
       assert(false);
     } catch (const std::runtime_error &) {}
   }
