@@ -1,0 +1,286 @@
+{
+  "6": {
+    "train": {
+      "n": 6236,
+      "narrow": 30914,
+      "wide": 38173,
+      "fixed": {
+        "wide": 331,
+        "extra": 1489,
+        "net": 813.76,
+        "budget_us_per_read": 383.8
+      },
+      "tree": {
+        "wide": 984,
+        "extra": 3353,
+        "net": 1345.64,
+        "budget_us_per_read": 634.7
+      },
+      "oracle": {
+        "wide": 1052,
+        "extra": 4436,
+        "net": 2289.92,
+        "budget_us_per_read": 1080.0
+      }
+    },
+    "dev": {
+      "n": 172,
+      "narrow": 928,
+      "wide": 1229,
+      "fixed": {
+        "wide": 28,
+        "extra": 136,
+        "net": 78.88,
+        "budget_us_per_read": 1348.8
+      },
+      "tree": {
+        "wide": 53,
+        "extra": 205,
+        "net": 96.88,
+        "budget_us_per_read": 1656.6
+      },
+      "oracle": {
+        "wide": 49,
+        "extra": 222,
+        "net": 122.04,
+        "budget_us_per_read": 2086.9
+      }
+    },
+    "external": {
+      "n": 1240,
+      "narrow": 5093,
+      "wide": 6098,
+      "fixed": {
+        "wide": 37,
+        "extra": 131,
+        "net": 55.52,
+        "budget_us_per_read": 131.7
+      },
+      "tree": {
+        "wide": 119,
+        "extra": 321,
+        "net": 78.24,
+        "budget_us_per_read": 185.6
+      },
+      "oracle": {
+        "wide": 122,
+        "extra": 492,
+        "net": 243.12,
+        "budget_us_per_read": 576.7
+      }
+    }
+  },
+  "8": {
+    "train": {
+      "n": 6236,
+      "narrow": 30914,
+      "wide": 38173,
+      "fixed": {
+        "wide": 331,
+        "extra": 1489,
+        "net": 588.68,
+        "budget_us_per_read": 277.6
+      },
+      "tree": {
+        "wide": 655,
+        "extra": 2572,
+        "net": 790.4,
+        "budget_us_per_read": 372.8
+      },
+      "oracle": {
+        "wide": 1052,
+        "extra": 4436,
+        "net": 1574.56,
+        "budget_us_per_read": 742.6
+      }
+    },
+    "dev": {
+      "n": 172,
+      "narrow": 928,
+      "wide": 1229,
+      "fixed": {
+        "wide": 28,
+        "extra": 136,
+        "net": 59.84,
+        "budget_us_per_read": 1023.3
+      },
+      "tree": {
+        "wide": 44,
+        "extra": 174,
+        "net": 54.32,
+        "budget_us_per_read": 928.9
+      },
+      "oracle": {
+        "wide": 49,
+        "extra": 222,
+        "net": 88.72,
+        "budget_us_per_read": 1517.1
+      }
+    },
+    "external": {
+      "n": 1240,
+      "narrow": 5093,
+      "wide": 6098,
+      "fixed": {
+        "wide": 37,
+        "extra": 131,
+        "net": 30.36,
+        "budget_us_per_read": 72.0
+      },
+      "tree": {
+        "wide": 67,
+        "extra": 213,
+        "net": 30.76,
+        "budget_us_per_read": 73.0
+      },
+      "oracle": {
+        "wide": 122,
+        "extra": 492,
+        "net": 160.16,
+        "budget_us_per_read": 379.9
+      }
+    }
+  },
+  "10": {
+    "train": {
+      "n": 6236,
+      "narrow": 30914,
+      "wide": 38173,
+      "fixed": {
+        "wide": 331,
+        "extra": 1489,
+        "net": 363.6,
+        "budget_us_per_read": 171.5
+      },
+      "tree": {
+        "wide": 492,
+        "extra": 2119,
+        "net": 446.2,
+        "budget_us_per_read": 210.4
+      },
+      "oracle": {
+        "wide": 630,
+        "extra": 3170,
+        "net": 1028.0,
+        "budget_us_per_read": 484.9
+      }
+    },
+    "dev": {
+      "n": 172,
+      "narrow": 928,
+      "wide": 1229,
+      "fixed": {
+        "wide": 28,
+        "extra": 136,
+        "net": 40.8,
+        "budget_us_per_read": 697.7
+      },
+      "tree": {
+        "wide": 34,
+        "extra": 143,
+        "net": 27.4,
+        "budget_us_per_read": 468.5
+      },
+      "oracle": {
+        "wide": 34,
+        "extra": 177,
+        "net": 61.4,
+        "budget_us_per_read": 1049.9
+      }
+    },
+    "external": {
+      "n": 1240,
+      "narrow": 5093,
+      "wide": 6098,
+      "fixed": {
+        "wide": 37,
+        "extra": 131,
+        "net": 5.2,
+        "budget_us_per_read": 12.3
+      },
+      "tree": {
+        "wide": 56,
+        "extra": 183,
+        "net": -7.4,
+        "budget_us_per_read": -17.6
+      },
+      "oracle": {
+        "wide": 69,
+        "extra": 333,
+        "net": 98.4,
+        "budget_us_per_read": 233.4
+      }
+    }
+  },
+  "12": {
+    "train": {
+      "n": 6236,
+      "narrow": 30914,
+      "wide": 38173,
+      "fixed": {
+        "wide": 331,
+        "extra": 1489,
+        "net": 138.52,
+        "budget_us_per_read": 65.3
+      },
+      "tree": {
+        "wide": 201,
+        "extra": 1044,
+        "net": 223.92,
+        "budget_us_per_read": 105.6
+      },
+      "oracle": {
+        "wide": 334,
+        "extra": 1986,
+        "net": 623.28,
+        "budget_us_per_read": 294.0
+      }
+    },
+    "dev": {
+      "n": 172,
+      "narrow": 928,
+      "wide": 1229,
+      "fixed": {
+        "wide": 28,
+        "extra": 136,
+        "net": 21.76,
+        "budget_us_per_read": 372.1
+      },
+      "tree": {
+        "wide": 16,
+        "extra": 89,
+        "net": 23.72,
+        "budget_us_per_read": 405.6
+      },
+      "oracle": {
+        "wide": 21,
+        "extra": 125,
+        "net": 39.32,
+        "budget_us_per_read": 672.4
+      }
+    },
+    "external": {
+      "n": 1240,
+      "narrow": 5093,
+      "wide": 6098,
+      "fixed": {
+        "wide": 37,
+        "extra": 131,
+        "net": -19.96,
+        "budget_us_per_read": -47.3
+      },
+      "tree": {
+        "wide": 23,
+        "extra": 85,
+        "net": -8.84,
+        "budget_us_per_read": -21.0
+      },
+      "oracle": {
+        "wide": 37,
+        "extra": 205,
+        "net": 54.04,
+        "budget_us_per_read": 128.2
+      }
+    }
+  }
+}

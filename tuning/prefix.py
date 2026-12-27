@@ -13,10 +13,11 @@ from tuning.data import Model, checked, validation
 from tuning.fit import forward, init
 
 
-def keep(ids, prob, gold, *, slots=7):
+def keep(ids, prob, gold, *, slots=7, trace=None):
     """Fixed VerifyBudget::kPrior and four children in Splash 9b9c018."""
     order = np.argsort(-prob, axis=-1, kind="stable")[..., :4]
-    q = np.take_along_axis(prob, order, axis=-1).clip(1e-6, 1 - 1e-6)
+    raw = np.take_along_axis(prob, order, axis=-1)
+    q = raw.clip(1e-6, 1 - 1e-6)
     if slots not in (7, 15) or ids.shape[1] < slots or gold.shape[1] < slots:
         raise ValueError("prefix budget exceeds the recorded positions")
     prior = np.array([0, -0.35, -0.8, -0.75, -0.75, -0.85, -0.45], dtype="f")
@@ -27,6 +28,10 @@ def keep(ids, prob, gold, *, slots=7):
     b = np.arange(len(ids))
     # Child entries are appended in the same order as in the original kernel.
     available = np.full((len(b), 4 * slots), -np.inf)
+    if trace is not None:
+        if trace.shape != (len(ids), slots, 2):
+            raise ValueError("expected a pair of scores per proposed node")
+        edge = np.zeros_like(available)
     depths = np.zeros((len(b), 4 * slots), dtype=int)
     nodes = np.zeros_like(depths)
     parent_hit = np.zeros_like(available, dtype=bool)
@@ -42,10 +47,15 @@ def keep(ids, prob, gold, *, slots=7):
             np.isin(token, list(EOS)), -np.inf, mass[:, None] * scores[at]
         )
         depths[:, 4 * slot : 4 * slot + 4] = d[:, None]
+        if trace is not None:
+            edge[:, 4 * slot : 4 * slot + 4] = raw[at]
         nodes[:, 4 * slot : 4 * slot + 4] = idx
         parent_hit[:, 4 * slot : 4 * slot + 4] = hit[:, None]
         pos = available.argmax(-1)
         mass = available[b, pos].copy()
+        if trace is not None:
+            trace[:, slot, 0] = np.where(np.isfinite(mass), edge[b, pos], 0)
+            trace[:, slot, 1] = np.where(np.isfinite(mass), mass, 0)
         available[b, pos] = -np.inf
         prev = nodes[b, pos]
         d = depths[b, pos]
