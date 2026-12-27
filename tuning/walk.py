@@ -145,7 +145,19 @@ def stopped(pool, gold, retained, top4, top16, logits):
     )
 
 
-def infer(net, weights, ids, first, tape, captures, batch, width=8, corrections=None):
+def infer(
+    net,
+    weights,
+    ids,
+    first,
+    tape,
+    captures,
+    batch,
+    width=8,
+    corrections=None,
+    *,
+    widths=False,
+):
     # All models, including at old anchors, run the same MLX approximation.
     # Never feed the native future tree, logits or saved last-layer activations.
     kv = mx.array(tape).view(mx.bfloat16)
@@ -188,6 +200,11 @@ def infer(net, weights, ids, first, tape, captures, batch, width=8, corrections=
             if width == 16:
                 retained, short, mixed, wide = priced(pool, prob, gold)
                 alternatives.update(short=short, mixed=mixed, wide=wide)
+            elif widths:
+                by_width = np.empty((len(gold), 8), dtype=np.int32)
+                trace = np.zeros((len(gold), 7, 2), dtype=np.float64)
+                retained = keep(pool, prob, gold, trace=trace, by_width=by_width)
+                alternatives.update(by_width=by_width, mass=trace[:, :, 1])
             else:
                 retained = keep(pool, prob, gold)
             alternatives["reason"] = stopped(

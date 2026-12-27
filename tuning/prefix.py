@@ -13,7 +13,7 @@ from tuning.data import Model, checked, validation
 from tuning.fit import forward, init
 
 
-def keep(ids, prob, gold, *, slots=7, trace=None):
+def keep(ids, prob, gold, *, slots=7, trace=None, by_width=None):
     """Fixed VerifyBudget::kPrior and four children in Splash 9b9c018."""
     order = np.argsort(-prob, axis=-1, kind="stable")[..., :4]
     raw = np.take_along_axis(prob, order, axis=-1)
@@ -39,6 +39,10 @@ def keep(ids, prob, gold, *, slots=7, trace=None):
     mass = np.ones(len(b))
     hit = np.ones(len(b), dtype=bool)
     kept = np.ones(len(b), dtype=int)
+    if by_width is not None:
+        if by_width.shape != (len(b), slots + 1):
+            raise ValueError("unexpected per-width count shape")
+        by_width[:, 0] = kept
     for slot in range(slots):
         at = (b, d, prev)
         idx = order[at]
@@ -61,6 +65,8 @@ def keep(ids, prob, gold, *, slots=7, trace=None):
         d = depths[b, pos]
         hit = parent_hit[b, pos] & (ids[b, d, prev] == gold[b, d]) & np.isfinite(mass)
         kept += hit
+        if by_width is not None:
+            by_width[:, slot + 1] = kept
         d = d + 1
     return kept
 
