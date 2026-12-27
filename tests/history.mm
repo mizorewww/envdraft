@@ -29,6 +29,32 @@ static void continuity() {
   // Uncompleted GPU work must not be reused.
   assert(hist.prepare(t,3,0,false)==4753);
   assert(!hist.valid[3332]);
+  auto advance=[&](uint32_t n,bool replace) {
+    hist.scheduled=true;
+    hist.replacing=replace;
+    t.resize(t.size()+n);
+    hist.commit(3,t.size(),n);
+    hist.prepare(t,3,0,false);
+  };
+  advance(8,true);
+  assert(hist.append(64) && !hist.append(0));
+  advance(16,false);
+  assert(hist.append(64) && !hist.append(16));
+  hist.invalidate();
+  assert(!hist.append(64));
+  advance(7,true);
+  hist.commit(3,t.size()+4,4); // no tail scheduled
+  t.resize(t.size()+4);
+  hist.prepare(t,3,0,false);
+  assert(!hist.append(64));
+  advance(8,true);
+  hist.replacing=hist.scheduled=true;
+  hist.commit(3,t.size()+5,4); // failed commit
+  assert(!hist.append(64));
+  advance(1,true);
+  assert(hist.append(64));
+  hist.prepare(t,4,t.size(),true);
+  assert(!hist.append(64));
 }
 
 static float decode(uint16_t b) {return std::bit_cast<float>(uint32_t(b)<<16);}
@@ -51,6 +77,7 @@ int main(int argc,char **argv) {
     return p;
   };
   auto save=pipeline(@"env_history_store"),select=pipeline(@"env_history_select"),pack=pipeline(@"env_history_pack");
+  auto append=pipeline(@"env_history_append");
   auto alloc=[&](size_t n) {
     auto b=[device newBufferWithLength:n options:MTLResourceStorageModeShared];
     assert(b); return b;
@@ -144,7 +171,36 @@ int main(int argc,char **argv) {
       }
       ++ok;
     }
+    const uint32_t pos=rep<16 ? 4095-rep : end;
+    const uint32_t next=rep<16 ? 65535 : mask;
+    *static_cast<uint32_t *>(bits.contents)=next;
+    std::vector<uint16_t> expected(o,o+dst.length/2);
+    for (uint32_t n=0;n<uint32_t(std::popcount(next));++n) {
+      const uint32_t slot=(pos+n)&2047;
+      for (uint32_t head=0;head<10;++head) {
+        const uint32_t h=head%2, base=(head-h)*2048*256;
+        for (uint32_t d=0;d<128;++d) {
+          auto k=base+(h*2048+slot)*128+d, v=base+2048*256+(h*128+d)*2048+slot;
+          expected[k]=r[k];
+          expected[v]=r[v];
+        }
+      }
+    }
+    cmd=[queue commandBuffer];
+    e=[cmd computeCommandEncoder];
+    [e useResource:ring usage:MTLResourceUsageRead];
+    [e setComputePipelineState:append];
+    [e setBuffer:bits offset:0 atIndex:0];
+    [e setBuffer:dst offset:0 atIndex:1];
+    [e setBytes:&pos length:4 atIndex:2];
+    [e setBytes:addr length:sizeof(addr) atIndex:3];
+    [e dispatchThreadgroups:MTLSizeMake(16,10,1) threadsPerThreadgroup:MTLSizeMake(128,1,1)];
+    [e endEncoding];
+    [cmd commit]; [cmd waitUntilCompleted];
+    if (cmd.error) {NSLog(@"%@",cmd.error);return 1;}
+    assert(std::equal(expected.begin(),expected.end(),o));
   }
+  printf("48 complete incremental ring comparisons passed\n");
   printf("48 selections, %zu probes, %zu rotated pairs, max abs %.7f, save/5+select+pack %.2f us\n",
          ok,rotated,worst,ns/(45*5*1000));
  }

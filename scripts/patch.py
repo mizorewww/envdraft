@@ -42,7 +42,7 @@ sub(
 )
 sub(
     "    LookupIndex lookup;",
-    "    LookupIndex lookup;\n    envdraft::Router router;\n    MetalBuffer trainingRows, trainingKV, graftWindow;\n    size_t graftEnd = 0;\n    bool historySeen = false;\n    uint32_t historyPacked = 0;\n    QwenTargetDecodeBuffers::BlockTrace blockTrace;\n    uint32_t trainingPosition = 0, trainingStart = 0;",
+    "    LookupIndex lookup;\n    envdraft::Router router;\n    MetalBuffer trainingRows, trainingKV, graftWindow;\n    size_t graftEnd = 0;\n    bool historySeen = false;\n    uint32_t historyPacked = 0, historyAppended = 0;\n    QwenTargetDecodeBuffers::BlockTrace blockTrace;\n    uint32_t trainingPosition = 0, trainingStart = 0;",
 )
 sub(
     "  std::vector<ops::LaneTable> draftRings(",
@@ -72,15 +72,29 @@ sub(
     """  entry.id = request.id;
   entry.graftEnd = 0;
   entry.historySeen = false;
-  entry.historyPacked = 0;
+  entry.historyPacked = entry.historyAppended = 0;
   entry.router.load(impl_->geometry.target.vocabularySize);""",
+)
+sub(
+    "  void dropDraftAhead() {",
+    "  void dropDraftAhead() {\n    history.invalidate();",
+)
+sub(
+    "  if (layers == Impl::DraftLayers::Run)\n    impl_->backend.settleTail();",
+    """  if (layers == Impl::DraftLayers::Run) {
+    impl_->history.invalidate();
+    impl_->backend.settleTail();
+  }""",
+)
+sub(
+    "void Runtime::suspend(uint64_t requestId) {",
+    "void Runtime::suspend(uint64_t requestId) {\n  impl_->history.invalidate();",
 )
 sub(
     "      commitSelected(entry, {targetTokens, laneResult.retained});",
     """      commitSelected(entry, {targetTokens, laneResult.retained});
-      if (history.pending && history.owner == entry.id && items.size() == 1 &&
-          entry.tokens.size() == history.params.position + laneResult.retained)
-        history.pending = false;
+      if (history.pending && items.size() == 1)
+        history.commit(entry.id, entry.tokens.size(), laneResult.retained);
       entry.graftEnd = 0;
       if (entry.router.graftPending) {
         const auto *window = static_cast<const envdraft::GraftWindow *>(entry.graftWindow.contents());
@@ -108,8 +122,8 @@ sub(
 sub(
     "  impl_->releaseImages(found->second);",
     """  if (envdraft::useHistory() && std::getenv("ENVDRAFT_STATS"))
-    std::fprintf(stderr, "envdraft archived %u packed %u\\n", unsigned(found->second.historySeen),
-                 found->second.historyPacked);
+    std::fprintf(stderr, "envdraft archived %u packed %u appended %u\\n", unsigned(found->second.historySeen),
+                 found->second.historyPacked, found->second.historyAppended);
   found->second.router.finish();
   impl_->releaseImages(found->second);""",
 )
@@ -546,6 +560,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "c10df636627e5572ea3859a10e0f321ed410fa4a117b3c26ff1588e9bad41a9c",
     "d0e658398ec9799d1c4163a6928f0e909dcd87e2ef1e988113deff9e79cde207",
     "53a0dcb4a075905eb128f00c894d435688bceacd02aead95e6fabf26ffb7c5f8",
     "7c4de6838025829aec2c3c20df4183e0c8bc9c7988795507ce7a7153a06a853c",
@@ -631,6 +646,7 @@ def file_patch(rel, changes):
             "3926255a2c58b4405c000c74413644f422d3edd51acc467fd66e66ed36cd3412",
         },
         "runtime/metal/kernels/decode/sampling.metal": {
+            "324b605826863c810f1633bdbe05eb41e4b08588100381aa6d9af5c8d7abbf4e",
             "861357f9a51ec25dd37589913dfe0549391237b60506dcc32f5e42721cf3ac5e",
             "d2fdb1decfabd191aa6617da984515c225b7d0f7f04fa6f71907012b42306b31",
             "0a9b178dca47e8cbf0340f51f88c026d9b664b2656cbc3e580ad70e14bf929e7",

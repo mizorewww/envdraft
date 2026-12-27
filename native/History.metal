@@ -25,6 +25,21 @@ kernel void env_history_store(device ushort *archive [[buffer(0)]],
     archive[a+128+d] = v[(h*128+d)*2048 + slot];
 }
 
+// The old history was already rotated to its virtual positions. Advancing
+// those absolute positions drops the oldest slots without another rotation.
+kernel void env_history_append(device const uint *retained [[buffer(0)]],
+                               device ushort *packed [[buffer(1)]],
+                               constant uint &position [[buffer(2)]],
+                               constant ulong *buffers [[buffer(3)]],
+                               uint2 g [[threadgroup_position_in_grid]],
+                               uint d [[thread_index_in_threadgroup]]) {
+    if (g.x >= popcount(retained[0])) return;
+    const uint h=g.y%2, base=g.y-h, slot=(position+g.x)&2047;
+    const uint key=(h*2048+slot)*128+d, val=(h*128+d)*2048+slot;
+    packed[base*2048*256+key]=reinterpret_cast<device const ushort *>(buffers[base])[key];
+    packed[(base+1)*2048*256+val]=reinterpret_cast<device const ushort *>(buffers[base+1])[val];
+}
+
 // Exact radix threshold. Contiguous thread ranges make the second pass a
 // stable compaction by absolute position, with earlier positions winning ties.
 kernel void env_history_select(device const float *scores [[buffer(0)]],

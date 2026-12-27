@@ -61,10 +61,17 @@
     auto p=history.params;
     p.stride=q.stride;
     p.cap=q.cap;
-    graph.add("env_history_select",{q.scores,decodeArena->batchSlice(DecodeTensor::RetainedRows,1),
-              historySelection},p,{1,1,1},{256,1,1});
-    graph.add("env_history_pack",{historyRows,historySelection,historyScratch},{128,2,10},{128,1,1});
+    const auto retained=decodeArena->batchSlice(DecodeTensor::RetainedRows,1);
+    history.replacing=!history.append(history.interval());
+    if (history.replacing) {
+      graph.add("env_history_select",{q.scores,retained,historySelection},p,{1,1,1},{256,1,1});
+      graph.add("env_history_pack",{historyRows,historySelection,historyScratch},{128,2,10},{128,1,1});
+      ++entry.historyPacked;
+    } else {
+      graph.add("env_history_append",{retained,historyScratch},p.position,{16,10,1},{128,1,1});
+      ++entry.historyAppended;
+    }
     graph.addresses(historyTable(states.draft(entry.stateLane)));
     buffers.rings=virtualRings;
-    ++entry.historyPacked;
+    history.scheduled=true;
   }

@@ -29,6 +29,39 @@ struct History {
     uint64_t owner = 0;
     bool pending = false;
     uint32_t count = 0;
+    bool reusable = false, scheduled = false, replacing = false;
+    uint32_t packedEnd = 0, refreshed = 0;
+
+    static uint32_t interval() {
+        static const auto value = [] {
+            const auto s = std::getenv("ENVDRAFT_REFRESH");
+            if (!s) return 0u;
+            char *end = nullptr;
+            const auto n = std::strtoul(s, &end, 10);
+            return !*end && n <= 512 ? uint32_t(n) : 0u;
+        }();
+        return value;
+    }
+
+    bool append(uint32_t every) const {
+        return pending && reusable && params.position - refreshed < every;
+    }
+
+    void invalidate() { reusable = scheduled = false; }
+
+    void commit(uint64_t request, size_t end, uint32_t retained) {
+        if (!pending || owner != request || !retained || retained > 16 ||
+            end != params.position + retained) {
+            invalidate();
+            return;
+        }
+        pending = false;
+        reusable = scheduled;
+        if (reusable) {
+            packedEnd = static_cast<uint32_t>(end);
+            if (replacing) refreshed = packedEnd;
+        }
+    }
 
     // The current replay must extend a successfully committed prefix. Across
     // requests also insist on a real engine cache hit and compare every id.
@@ -41,6 +74,8 @@ struct History {
         size_t match = 0;
         if (!pending)
             match = std::mismatch(tokens.begin(), tokens.begin()+shared, current.begin()).first - tokens.begin();
+        reusable &= reuse && match == tokens.size() && packedEnd == pos;
+        scheduled = replacing = false;
         std::fill(valid.begin()+match, valid.begin()+std::max(tokens.size(),current.size()), 0);
         const auto first = std::max<uint32_t>(match, pos > ring-1 ? pos-(ring-1) : 0);
         // A prefix hit may start with a hole that is now in the active ring.
