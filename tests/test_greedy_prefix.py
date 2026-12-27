@@ -30,3 +30,27 @@ class GreedyPrefixTests(unittest.TestCase):
         torch.testing.assert_close(
             greedy_prefix(x, idx, path), torch.tensor([1.0, 0.0])
         )
+
+    @unittest.skipUnless(importlib.util.find_spec("mlx"), "optional Apple trainer")
+    def test_mlx_torch_agree(self):
+        import mlx.core as mx
+        import numpy as np
+        import torch
+
+        from tuning.cuda_fit import greedy_prefix
+        from tuning.fit import greedy_prefix as apple
+
+        rng = np.random.default_rng(918)
+        x = rng.normal(size=(4, 7, 16)).astype("float32")
+        idx = rng.integers(0, 16, (4, 7))
+        path = np.arange(7) < np.array([0, 3, 6, 7])[:, None]
+        z = torch.tensor(x, requires_grad=True)
+        truth = greedy_prefix(z, torch.tensor(idx), torch.tensor(path))
+        truth.sum().backward()
+
+        def f(values):
+            return apple(values, mx.array(idx), mx.array(path))
+
+        np.testing.assert_allclose(f(mx.array(x)), truth.detach().numpy(), atol=1e-6)
+        grad = mx.grad(lambda z: f(z).sum())(mx.array(x))
+        np.testing.assert_allclose(grad, z.grad.numpy(), atol=1e-6)

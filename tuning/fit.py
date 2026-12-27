@@ -72,12 +72,20 @@ def prefix_reward(edge, path):
     return (mx.exp(-mx.cumsum(edge, axis=1)) * path).sum(axis=1)
 
 
+def greedy_prefix(logits, idx, path):
+    """MLX version of the smoothed first-miss reward in cuda_fit."""
+    gold = mx.take_along_axis(logits, idx[..., None], axis=-1)[..., 0]
+    target = mx.arange(logits.shape[-1]) == idx[..., None]
+    rival = mx.where(target, -mx.inf, logits).max(axis=-1)
+    return prefix_reward(mx.logaddexp((rival - gold) / 0.75, 0.0), path)
+
+
 def objective(params, model, batch, alpha, measure=False, prefix_loss=False):
     z = forward(params, model, batch[0], alpha)
     return score(z, model, batch[1:], measure, prefix_loss)
 
 
-def score(z, model, labels, measure=False, prefix_loss=False):
+def score(z, model, labels, measure=False, prefix_loss=False, *, margin=False):
     y, valid, prev, idx, path, pool, lookup = labels
     scores = (z @ model.head.T).astype(mx.float32)
     full, truth = nll(scores, y)
@@ -98,7 +106,12 @@ def score(z, model, labels, measure=False, prefix_loss=False):
         if prefix_loss:
             # A smooth proxy. Every term beyond a first miss is zero. Keep
             # both CE penalties so rare tokens and low-probability paths train.
-            bonus = avg(prefix_reward(edge, path), weight[:, 0])
+            reward = (
+                greedy_prefix(conditional, idx, path)
+                if margin
+                else prefix_reward(edge, path)
+            )
+            bonus = avg(reward, weight[:, 0])
             return (
                 0.25 * avg(full, weight * valid)
                 + 0.65 * avg(edge, weight * path)
