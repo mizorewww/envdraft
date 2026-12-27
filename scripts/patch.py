@@ -30,7 +30,7 @@ def sub(a, b):
 
 sub(
     '#include "model/Runtime.hpp"',
-    '#include "model/Runtime.hpp"\n#include "model/EnvDraft.hpp"\n#include "model/Teacher.hpp"\n#include "model/Graft.hpp"',
+    '#include "model/Runtime.hpp"\n#include "model/EnvDraft.hpp"\n#include "model/Teacher.hpp"\n#include "model/Graft.hpp"\n#include "model/History.hpp"',
 )
 sub(
     "    if (value.verifyRows == VerifyRows::All) {",
@@ -42,13 +42,27 @@ sub(
 )
 sub(
     "    LookupIndex lookup;",
-    "    LookupIndex lookup;\n    envdraft::Router router;\n    MetalBuffer trainingRows, trainingKV, graftWindow;\n    size_t graftEnd = 0;\n    QwenTargetDecodeBuffers::BlockTrace blockTrace;\n    uint32_t trainingPosition = 0, trainingStart = 0;",
+    "    LookupIndex lookup;\n    envdraft::Router router;\n    MetalBuffer trainingRows, trainingKV, graftWindow;\n    size_t graftEnd = 0;\n    bool historySeen = false;\n    uint32_t historyPacked = 0;\n    QwenTargetDecodeBuffers::BlockTrace blockTrace;\n    uint32_t trainingPosition = 0, trainingStart = 0;",
+)
+sub(
+    "  std::vector<ops::LaneTable> draftRings(",
+    (root / "native/History.inc").read_text() + "\n  std::vector<ops::LaneTable> draftRings(",
+)
+sub(
+    "    std::array<uint32_t, kLaneCount> cacheLengths{};",
+    "    saveDraftHistory(graph, entries, logicalPositions);\n    std::array<uint32_t, kLaneCount> cacheLengths{};",
+)
+sub(
+    "    draftModel.addLayers(graph, draftDecodeBuffers(entries), lanes, lengths);",
+    """    auto historyBuffers = draftDecodeBuffers(entries);
+    packDraftHistory(graph, entries, positions, historyBuffers);
+    draftModel.addLayers(graph, historyBuffers, lanes, lengths);""",
 )
 sub(
     "    decode.step = step;",
     """    decode.step = step;
     if (lanes == 1 && ((entries[0]->router.capture && std::getenv("ENVDRAFT_QSA")) ||
-                       (envdraft::graftPath() && entries[0]->router.mode == envdraft::Router::ToolWide))) {
+                       ((envdraft::graftPath() || historyReady) && entries[0]->router.mode == envdraft::Router::ToolWide))) {
       entries[0]->blockTrace = {};
       decode.blockTrace = &entries[0]->blockTrace;
     }""",
@@ -57,11 +71,16 @@ sub(
     "  entry.id = request.id;",
     """  entry.id = request.id;
   entry.graftEnd = 0;
+  entry.historySeen = false;
+  entry.historyPacked = 0;
   entry.router.load(impl_->geometry.target.vocabularySize);""",
 )
 sub(
     "      commitSelected(entry, {targetTokens, laneResult.retained});",
     """      commitSelected(entry, {targetTokens, laneResult.retained});
+      if (history.pending && history.owner == entry.id && items.size() == 1 &&
+          entry.tokens.size() == history.params.position + laneResult.retained)
+        history.pending = false;
       entry.graftEnd = 0;
       if (entry.router.graftPending) {
         const auto *window = static_cast<const envdraft::GraftWindow *>(entry.graftWindow.contents());
@@ -88,7 +107,11 @@ sub(
 )
 sub(
     "  impl_->releaseImages(found->second);",
-    "  found->second.router.finish();\n  impl_->releaseImages(found->second);",
+    """  if (envdraft::useHistory() && std::getenv("ENVDRAFT_STATS"))
+    std::fprintf(stderr, "envdraft archived %u packed %u\\n", unsigned(found->second.historySeen),
+                 found->second.historyPacked);
+  found->second.router.finish();
+  impl_->releaseImages(found->second);""",
 )
 sub(
     """    const std::span<const uint32_t> chain = index.proposals(std::min(depth, SPLASH_TREE_CHAIN_TOKENS));
@@ -523,6 +546,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "d0e658398ec9799d1c4163a6928f0e909dcd87e2ef1e988113deff9e79cde207",
     "53a0dcb4a075905eb128f00c894d435688bceacd02aead95e6fabf26ffb7c5f8",
     "7c4de6838025829aec2c3c20df4183e0c8bc9c7988795507ce7a7153a06a853c",
     "8c38bc31dd50ef1b81ba3b5c62e8089e8bac3e282338d959d28a2450284bc90e",
@@ -570,6 +594,7 @@ for name in (
     "SharedBank.hpp",
     "Teacher.hpp",
     "Graft.hpp",
+    "History.hpp",
     "Policy.inc",
     "Width.hpp",
     "Width.inc",
@@ -606,6 +631,7 @@ def file_patch(rel, changes):
             "3926255a2c58b4405c000c74413644f422d3edd51acc467fd66e66ed36cd3412",
         },
         "runtime/metal/kernels/decode/sampling.metal": {
+            "861357f9a51ec25dd37589913dfe0549391237b60506dcc32f5e42721cf3ac5e",
             "d2fdb1decfabd191aa6617da984515c225b7d0f7f04fa6f71907012b42306b31",
             "0a9b178dca47e8cbf0340f51f88c026d9b664b2656cbc3e580ad70e14bf929e7",
             "07e4996444518d77f34aedb93c241b376cfcb13a4b021e3adbf472f8fd2b05e2",
@@ -934,6 +960,7 @@ file_patch(
             + (root / "native/Pointer.metal").read_text()
             + (root / "native/Ancestors.metal").read_text()
             + (root / "native/Graft.metal").read_text()
+            + (root / "native/History.metal").read_text()
             + "\nkernel void draft_select_tree(",
         )
     ],
