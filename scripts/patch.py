@@ -1113,6 +1113,33 @@ file_patch(
     ],
 )
 
+# Only change the census grouping. Captured commands stay untouched.
+file_patch(
+    "dev/benchmarks/decode_profile.mm",
+    [
+        (
+            '#include "benchmarks/ExpertRouting.hpp"',
+            '#include "benchmarks/ExpertRouting.hpp"\n#include <cstdlib>\n#include <cstring>',
+        ),
+        (
+            "    for (const metal::ComputeDispatch &dispatch : all) byPipeline[dispatch.pipelineName].push_back(dispatch);",
+            """    const auto flag = std::getenv("ENVDRAFT_SHAPES");
+    for (const metal::ComputeDispatch &dispatch : all) {
+      std::string name = dispatch.pipelineName;
+      if (flag && flag[0] == '1' && !flag[1] && name.starts_with("gguf_decode_sg_") &&
+          dispatch.bytes.size() && dispatch.bytes.begin()->sizeBytes >= 3 * sizeof(uint32_t)) {
+        // Both GgufDecodeParams variants begin with input_size, splits, out_stride.
+        uint32_t shape[3];
+        std::memcpy(shape, dispatch.bytes.begin()->data, sizeof(shape));
+        name += "_k" + std::to_string(shape[0]) + "_n" + std::to_string(shape[2]) +
+                "_s" + std::to_string(shape[1]) + "_x" + std::to_string(dispatch.threadgroups.x);
+      }
+      byPipeline[name].push_back(dispatch);
+    }""",
+        ),
+    ],
+)
+
 # These two dispatches always use exactly the sizes given in Gguf.h.
 # No threadgroup size, resource lifetime or barrier changes at runtime.
 file_patch(
