@@ -372,10 +372,9 @@ def file_patch(rel, changes):
             "d70e5b20754a52ba72e2a95e942a8a2646fe6d25b896b9376fc7a357307b7da9",
         },
     }
-    if (
-        path.read_text() not in (original, modified)
-        and hashlib.sha256(path.read_bytes()).hexdigest() not in previous.get(rel, ())
-    ):
+    if path.read_text() not in (original, modified) and hashlib.sha256(
+        path.read_bytes()
+    ).hexdigest() not in previous.get(rel, ()):
         sys.exit("Refusing to overwrite " + rel)
     if path.read_text() != modified:
         path.write_text(modified)
@@ -544,8 +543,10 @@ constant bool kEnvRead = is_function_constant_defined(kEnvDirect) && kEnvDirect 
         ),
         (
             "groups = K / 32, splits = p.splits;",
-            "groups = K / 32, splits = is_function_constant_defined(kEnvSplits) ? "
-            "kEnvSplits : p.splits;",
+            (
+                "groups = K / 32, splits = is_function_constant_defined(kEnvSplits) ? "
+                "kEnvSplits : p.splits;"
+            ),
         ),
         (
             "  float2 acc[L][2];\n#pragma unroll",
@@ -601,6 +602,96 @@ file_patch(
       return envdraft_gate8(x, s, scale, origin, my, simd_lane);
   }
   const uint steps = K / GGUF_STAGED_STEP;""",
+        ),
+    ],
+)
+
+
+# Produce the down projection's first eight-row tile during normalization.
+file_patch(
+    "runtime/metal/kernels/shared/hyper_connection.metal",
+    [
+        (
+            "template <uint kNormHidden, bool kCombines, uint kRows, class Stream>",
+            (root / "native/HyperTable.inc").read_text()
+            + "\ntemplate <uint kNormHidden, bool kCombines, uint kRows, class Stream, bool kPack = false>",
+        ),
+        (
+            "uint sg, threadgroup float *scratch, threadgroup uint *arrival) {",
+            """uint sg, threadgroup float *scratch, threadgroup uint *arrival,
+                                   device bfloat *table = nullptr, device float *sums = nullptr) {""",
+        ),
+        (
+            "      out[first + i * kRowThreads] = bfloat(v);",
+            """      out[first + i * kRowThreads] = bfloat(v);
+      if constexpr (kPack)
+        envdraft_half_table(table, sums, width, first_row + r, first + i * kRowThreads, bfloat(v));""",
+        ),
+        (
+            "#define HYPER_NORM_STREAMS_KERNEL(",
+            (root / "native/HyperNorm.inc").read_text()
+            + "\n#define HYPER_NORM_STREAMS_KERNEL(",
+        ),
+    ],
+)
+file_patch(
+    "runtime/ops/HyperConnection.hpp",
+    [
+        (
+            "uint32_t groupRows = 1, bool codes = false);",
+            "uint32_t groupRows = 1, bool codes = false,\n                      const LinearScratch *table = nullptr);",
+        ),
+    ],
+)
+file_patch(
+    "runtime/ops/HyperConnection.cpp",
+    [
+        (
+            "uint32_t groupRows, bool codes) {",
+            "uint32_t groupRows, bool codes,\n                              const LinearScratch *table) {",
+        ),
+        (
+            "  graph.add(kernel, std::move(bindings), hyperParams(shape, rows, injects),\n            {shape.streams,",
+            """  if (table) {
+    if (groupRows != 1 || shape.hidden != 2048 || rows != 8 || shape.streamElement != FloatOutput::Float32)
+      throw std::invalid_argument("invalid hyper-connection normalization tile");
+    requireTableScratch(*table, LinearInput::Table16, shape.width(), rows);
+    bindings.insert(bindings.end(), {table->input, table->sums});
+  }
+  graph.add(table ? "envdraft_" + kernel : kernel, std::move(bindings), hyperParams(shape, rows, injects),
+            {shape.streams,""",
+        ),
+    ],
+)
+file_patch(
+    "runtime/model/Qwen4ExpTarget.cpp",
+    [
+        (
+            '#include "model/Qwen4ExpTarget.hpp"',
+            '#include "model/Qwen4ExpTarget.hpp"\n#include "model/Expert.hpp"',
+        ),
+        (
+            "  ops::HyperConnection::addNorm(step.graph, h.streams, hyper.norm,",
+            """  const ops::LinearPlan downPlan = linear.plan(hyper.down, rows), upPlan = linear.plan(hyper.up, rows);
+  static const auto flag = std::getenv("ENVDRAFT_HYPER");
+  const bool pack = envdraft::expert.turbo && flag && flag[0] == '1' && !flag[1] &&
+                    step.decode && rows == 8 && hs.hidden == 2048 && hs.streamElement == ops::FloatOutput::Float32 &&
+                    operators_.hyperNormGroupRows(rows) == 1 && downPlan.input() == ops::LinearInput::Table16;
+  ops::HyperConnection::addNorm(step.graph, h.streams, hyper.norm,""",
+        ),
+        (
+            "{h.normPartials, h.normCounters}, operators_.hyperNormGroupRows(rows));",
+            "{h.normPartials, h.normCounters}, operators_.hyperNormGroupRows(rows), false, pack ? &scratch : nullptr);",
+        ),
+        (
+            "  const ops::LinearPlan downPlan = linear.plan(hyper.down, rows), upPlan = linear.plan(hyper.up, rows);\n  const bool lowInDown =",
+            "  const bool lowInDown =",
+        ),
+        (
+            "{.input = h.normalized, .output = h.low, .scratch = scratch}, hyper.down,",
+            """{.input = h.normalized, .output = h.low, .scratch = scratch,
+                          .prepared = pack ? ops::PreparedInput{h.normalized, downPlan.input()} : ops::PreparedInput{}},
+             hyper.down,""",
         ),
     ],
 )
