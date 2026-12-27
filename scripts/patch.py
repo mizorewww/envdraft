@@ -859,6 +859,25 @@ file_patch(
 )
 
 
+# Apple9 can serve more than eight routes per expert on its staged M32
+# kernel. Set the tile in the planner so scratch and indirect grids agree.
+file_patch(
+    "runtime/ops/KernelSelection.cpp",
+    [
+        ("#include <array>", "#include <array>\n#include <cstdlib>"),
+        (
+            "  config.expertTile = routes <= shape.experts ? MoeExpertTile::M8 : MoeExpertTile::M32;",
+            """  config.expertTile = routes <= shape.experts ? MoeExpertTile::M8 : MoeExpertTile::M32;
+  static const auto reuse = std::getenv("ENVDRAFT_REUSE16");
+  if (step == StepKind::Decode && rows == 16 && reuse && reuse[0] == '1' && !reuse[1] &&
+      calibration.matmulLanes == MatmulLanes::Pairs && !shape.trellisExperts &&
+      shape.sharedSlices == 1 && shape.hiddenSize == 2048 &&
+      shape.expertIntermediateSize == 512 && shape.expertsPerToken == 8)
+    config.expertTile = MoeExpertTile::M32;""",
+        ),
+    ],
+)
+
 # These two dispatches always use exactly the sizes given in Gguf.h.
 # No threadgroup size, resource lifetime or barrier changes at runtime.
 file_patch(

@@ -161,6 +161,7 @@ KERNELS = (
     "long",
     "long-route",
     "threads",
+    "reuse16",
 )
 
 
