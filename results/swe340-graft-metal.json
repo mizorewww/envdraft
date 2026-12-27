@@ -1,0 +1,40 @@
+{
+  "reference_replacements": 363,
+  "probe": [
+    {
+      "samples": 2216,
+      "malformed": 0,
+      "disagreed": 0,
+      "gpu_us": 106.738
+    },
+    {
+      "samples": 2216,
+      "malformed": 0,
+      "disagreed": 0,
+      "gpu_us": 105.042
+    },
+    {
+      "samples": 2216,
+      "malformed": 0,
+      "disagreed": 0,
+      "gpu_us": 105.043
+    }
+  ],
+  "live": {
+    "extract": {
+      "dispatches": 275,
+      "changes": 67,
+      "proposed_tokens": 82
+    },
+    "exit": {
+      "dispatches": 167,
+      "changes": 67,
+      "proposed_tokens": 98
+    },
+    "single": {
+      "dispatches": 634,
+      "changes": 178,
+      "proposed_tokens": 209
+    }
+  }
+}
