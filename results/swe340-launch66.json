@@ -1,0 +1,185 @@
+{
+  "folds": [
+    {
+      "train_states": 1818,
+      "eval_tokens": 8724,
+      "eval_intervals": 20
+    },
+    {
+      "train_states": 8712,
+      "eval_tokens": 1824,
+      "eval_intervals": 6
+    }
+  ],
+  "wide_ms": 28.560000000000002,
+  "walks": {
+    "scores/verified_kv/immediate": {
+      "tokens": 10548,
+      "steps": 1921,
+      "wide": 330,
+      "ms": 40290.2,
+      "estimated_tps": 261.801
+    },
+    "scores/perfect/immediate": {
+      "tokens": 10548,
+      "steps": 1772,
+      "wide": 420,
+      "ms": 38224.0,
+      "estimated_tps": 275.952
+    },
+    "scores/verified_kv/two": {
+      "tokens": 10548,
+      "steps": 1939,
+      "wide": 307,
+      "ms": 40428.72,
+      "estimated_tps": 260.904
+    },
+    "scores/perfect/two": {
+      "tokens": 10548,
+      "steps": 1761,
+      "wide": 418,
+      "ms": 37992.28,
+      "estimated_tps": 277.635
+    },
+    "scores/verified_kv/three": {
+      "tokens": 10548,
+      "steps": 1941,
+      "wide": 300,
+      "ms": 40403.4,
+      "estimated_tps": 261.067
+    },
+    "scores/perfect/three": {
+      "tokens": 10548,
+      "steps": 1753,
+      "wide": 430,
+      "ms": 37947.0,
+      "estimated_tps": 277.967
+    },
+    "scores/verified_kv/full": {
+      "tokens": 10548,
+      "steps": 1899,
+      "wide": 378,
+      "ms": 40303.08,
+      "estimated_tps": 261.717
+    },
+    "scores/perfect/full": {
+      "tokens": 10548,
+      "steps": 1691,
+      "wide": 677,
+      "ms": 39006.72,
+      "estimated_tps": 270.415
+    },
+    "hidden/verified_kv/immediate": {
+      "tokens": 10548,
+      "steps": 1831,
+      "wide": 941,
+      "ms": 44140.96,
+      "estimated_tps": 238.962
+    },
+    "hidden/perfect/immediate": {
+      "tokens": 10548,
+      "steps": 1673,
+      "wide": 831,
+      "ms": 40068.16,
+      "estimated_tps": 263.251
+    },
+    "hidden/verified_kv/two": {
+      "tokens": 10548,
+      "steps": 1918,
+      "wide": 503,
+      "ms": 41816.68,
+      "estimated_tps": 252.244
+    },
+    "hidden/perfect/two": {
+      "tokens": 10548,
+      "steps": 1763,
+      "wide": 589,
+      "ms": 39597.44,
+      "estimated_tps": 266.381
+    },
+    "hidden/verified_kv/three": {
+      "tokens": 10548,
+      "steps": 1862,
+      "wide": 862,
+      "ms": 44018.72,
+      "estimated_tps": 239.625
+    },
+    "hidden/perfect/three": {
+      "tokens": 10548,
+      "steps": 1673,
+      "wide": 795,
+      "ms": 39738.4,
+      "estimated_tps": 265.436
+    },
+    "hidden/verified_kv/full": {
+      "tokens": 10548,
+      "steps": 1914,
+      "wide": 654,
+      "ms": 43122.24,
+      "estimated_tps": 244.607
+    },
+    "hidden/perfect/full": {
+      "tokens": 10548,
+      "steps": 1718,
+      "wide": 690,
+      "ms": 39649.6,
+      "estimated_tps": 266.03
+    },
+    "shuffled/verified_kv/immediate": {
+      "tokens": 10548,
+      "steps": 1868,
+      "wide": 726,
+      "ms": 42889.36,
+      "estimated_tps": 245.935
+    },
+    "shuffled/perfect/immediate": {
+      "tokens": 10548,
+      "steps": 1655,
+      "wide": 939,
+      "ms": 40708.24,
+      "estimated_tps": 259.112
+    },
+    "shuffled/verified_kv/two": {
+      "tokens": 10548,
+      "steps": 1873,
+      "wide": 732,
+      "ms": 43041.32,
+      "estimated_tps": 245.067
+    },
+    "shuffled/perfect/two": {
+      "tokens": 10548,
+      "steps": 1725,
+      "wide": 756,
+      "ms": 40389.96,
+      "estimated_tps": 261.154
+    },
+    "shuffled/verified_kv/three": {
+      "tokens": 10548,
+      "steps": 1823,
+      "wide": 891,
+      "ms": 43527.76,
+      "estimated_tps": 242.328
+    },
+    "shuffled/perfect/three": {
+      "tokens": 10548,
+      "steps": 1678,
+      "wide": 900,
+      "ms": 40797.2,
+      "estimated_tps": 258.547
+    },
+    "shuffled/verified_kv/full": {
+      "tokens": 10548,
+      "steps": 1820,
+      "wide": 1000,
+      "ms": 44468.0,
+      "estimated_tps": 237.204
+    },
+    "shuffled/perfect/full": {
+      "tokens": 10548,
+      "steps": 1706,
+      "wide": 925,
+      "ms": 41569.4,
+      "estimated_tps": 253.744
+    }
+  }
+}
