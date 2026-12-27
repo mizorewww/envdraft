@@ -43,7 +43,9 @@ class SuffixIndex:
         for end in range(max(old_length, self.n), len(text)):
             self.index[text[end - self.n : end]].append((text if prompt else None, end))
 
-    def propose(self, history, prefix):
+    def propose(self, history, prefix, *, limit=15):
+        if len(prefix) > limit:
+            raise ValueError("prefix longer than proposal limit")
         query = history[-48:] + prefix
         if len(query) < self.n:
             return
@@ -58,7 +60,7 @@ class SuffixIndex:
                 and doc[end - length - 1] == query[-length - 1]
             ):
                 length += 1
-            yield length, prefix + doc[end : end + 15 - len(prefix)]
+            yield length, prefix + doc[end : end + limit - len(prefix)]
 
 
 def choices(index, history, step):
