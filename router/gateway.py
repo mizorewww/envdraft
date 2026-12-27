@@ -17,6 +17,7 @@ from tokenizers import Tokenizer
 from router import fusion
 from router.bank import MODES, publish, views
 from router.compiler import Compiler, proposals
+from router.stream import forward
 from router.swe import dispatch, read_policy
 
 ROOT = Path(os.environ.get("ENVDRAFT_STATE", ".local"))
@@ -123,34 +124,11 @@ async def handle(request):
                 headers={"Content-Type": resp.headers["Content-Type"]},
             )
             await output.prepare(request)
-            for_hash = hashlib.sha256()
-            async for raw in resp.content:
-                await output.write(raw)
-                try:
-                    chunk = json.loads(raw.removeprefix(b"data: "))
-                except ValueError:
-                    continue
-                if not isinstance(chunk, dict):
-                    continue
-                if chunk.get("timings"):
-                    data["timings"] = chunk["timings"]
-                if chunk.get("usage"):
-                    data["usage"] = chunk["usage"]
-                if chunk.get("metrics"):
-                    data["speculation"] = chunk["metrics"].get("speculation")
-                for c in chunk.get("choices", []):
-                    d = c.get("delta") or c.get("message") or {}
-                    for_hash.update((d.get("content") or "").encode())
-                    for tc in d.get("tool_calls") or []:
-                        for_hash.update(
-                            (tc.get("function", {}).get("arguments") or "").encode()
-                        )
-            await output.write_eof()
+            await forward(resp.content, output, data)
             data["elapsed_ms"] = round(1000 * (time.perf_counter() - start), 2)
             if decision:
                 data["route"] = decision
                 data["bank_n"] = decision["bank_n"]
-            data["text_args_sha256"] = for_hash.hexdigest()
             if os.getenv("ENVDRAFT_TOKEN_DIGEST") == "1" and resp.status == 200:
                 # Only for isolated, serial benchmarks, with lookahead intact.
                 audit = Path(os.environ["ENVDRAFT_AUDIT"])
