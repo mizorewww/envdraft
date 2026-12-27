@@ -232,14 +232,21 @@ def runtime(s):
         "    entry.router.choose(index.tokens(),entry.generatedTokens,cap,chain,length);",
         """    entry.router.choose(index.tokens(),entry.generatedTokens,cap,chain,length);
     static const bool forkWidth = std::getenv("ENVDRAFT_FORK_WIDTH") != nullptr;
-    if (forkWidth && entry.router.mode == envdraft::Router::ToolWide && !forcedStep &&
-        !entry.router.rows && !verifyBudget && !samplingEnabled(entry)) {
+    static const bool promote = std::getenv("ENVDRAFT_FORK_PROMOTE") != nullptr;
+    if ((forkWidth || promote) && entry.router.mode == envdraft::Router::ToolWide && !forcedStep &&
+        !entry.router.rows && !verifyBudget && !samplingEnabled(entry) && !entry.router.budget.forceNarrow()) {
       const auto match = index.match();
-      const bool eligible = entry.router.wide && !entry.router.selected && chain.size() == 15;
+      const auto hist = index.tokens();
+      const bool tool = hist.size() > entry.generatedTokens &&
+          hist[hist.size()-1-entry.generatedTokens] == envdraft::toolCall;
+      const bool grow = promote && tool && !entry.router.wide && match.length >= 8 &&
+          std::ranges::none_of(chain, [&](uint32_t t) { return isStopToken(geometry, t); });
+      const bool eligible = (grow || (forkWidth && entry.router.wide)) &&
+          !entry.router.selected && chain.size() == 15;
       const auto x = entry.fork.observe(index.tokens(), size_t(match.end) + 1, match.length,
           entry.generatedTokens, entry.router.lastKept, eligible);
-      if (eligible && envdraft::ForkWidth::demote(x)) {
-        entry.router.wide = false;
+      if (eligible && envdraft::ForkWidth::unanimous(x, grow)) {
+        entry.router.wide = grow;
         static const bool auditFork = std::getenv("ENVDRAFT_FORK_AUDIT") != nullptr;
         if (auditFork)
           std::fprintf(stderr, "fork-width %llu %llu\\n",

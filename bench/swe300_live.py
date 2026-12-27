@@ -181,6 +181,7 @@ KERNELS = (
     "wide-gate",
     "bridge32",
     "fork-width",
+    "fork-promote",
     "archive32",
     "ahead32",
     "confirmed",
@@ -261,8 +262,10 @@ def experiment_options(
         raise ValueError("archive32 needs history and --chain32")
     if "pair32" in names and "direct32" not in names:
         raise ValueError("pair32 requires direct32")
-    if "fork-width" in names and (chain32 is None or "feedback" in names):
-        raise ValueError("fork-width needs --chain32 and the original width policy")
+    if names.intersection({"fork-width", "fork-promote"}) and (
+        chain32 is None or "feedback" in names
+    ):
+        raise ValueError("fork policies need --chain32 and the original width policy")
     if "mix16" in names and ("mix" not in names or chain32 is None):
         raise ValueError("mix16 requires mix and --chain32")
     if names.intersection({"prefetch-meta", "prefetch-meta16"}) and chain32 is None:

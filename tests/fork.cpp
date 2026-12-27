@@ -11,13 +11,14 @@ int main() {
     envdraft::ForkWidth router;
     for (size_t i = 0; i < count; ++i) {
       size_t end, start, position;
-      unsigned depth, kept, demote;
+      unsigned depth, kept, demote, promote;
       envdraft::ForkWidth::Features expected;
-      if (!(std::cin >> end >> start >> depth >> position >> kept >> demote) || end > total)
+      if (!(std::cin >> end >> start >> depth >> position >> kept >> demote >> promote) || end > total)
         return 2;
       for (auto &value : expected) if (!(std::cin >> value)) return 2;
       const auto x = router.observe({history.data(), end}, start, depth, position, kept, true);
-      if (x != expected || router.demote(x) != bool(demote)) return 1;
+      if (x != expected || router.demote(x) != bool(demote) ||
+          router.promote(x) != bool(promote)) return 1;
       ++checked;
     }
   }

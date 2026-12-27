@@ -35,6 +35,7 @@ def fixture(dense, votes):
                             pos,
                             kept,
                             int(demote(votes, x)),
+                            int(np.min(votes @ np.array((1, *x))) >= 3.0),
                             *selected,
                         )
                     )

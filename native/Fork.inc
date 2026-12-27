@@ -43,14 +43,17 @@ struct ForkWidth {
     return {depth, unique, divergence(history, start), unsigned(same), std::min(8u, kept)};
   }
 
-  static bool demote(const Features &x) {
+  static bool unanimous(const Features &x, bool promote) {
     if (x[0] < 8) return false;
     for (const auto &w : forkVotes) {
       double value = w[0];
       for (size_t i = 0; i < x.size(); ++i) value += w[i + 1] * x[i];
-      if (value >= 2.0) return false;
+      if (promote ? value < 3.0 : value >= 2.0) return false;
     }
     return true;
   }
+
+  static bool demote(const Features &x) { return unanimous(x, false); }
+  static bool promote(const Features &x) { return unanimous(x, true); }
 };
 } // namespace envdraft

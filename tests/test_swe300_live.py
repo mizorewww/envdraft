@@ -224,6 +224,7 @@ class LiveSweepTests(unittest.TestCase):
             ("toolwide", ["wide-gate"], None),
             ("toolwide", ["pair32"], 64),
             ("toolwide", ["fork-width"], None),
+            ("toolwide", ["fork-promote"], None),
             ("toolwide", ["fork-width", "feedback"], 64),
             ("toolwide", ["mix16"], 64),
             ("toolwide", ["split-burst"], 64),
