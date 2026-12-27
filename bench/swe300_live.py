@@ -195,6 +195,7 @@ KERNELS = (
     "local-eight",
     "narrow-sum",
     "stage-input",
+    "register-input",
     "feedback",
     "hyper",
     "low",
@@ -256,8 +257,9 @@ def experiment_options(
     if "feedback" in names and mode != "toolwide":
         raise ValueError("width feedback requires toolwide")
     layouts = {"span", "shuffle", "grid16", "grid32", "pack", "local-sum"}
-    if "stage-input" in names and names.intersection(
-        layouts | {"narrow-sum", "hyper", "low", "mix"}
+    inputs = names.intersection({"stage-input", "register-input"})
+    if len(inputs) > 1 or (
+        inputs and names.intersection(layouts | {"narrow-sum", "hyper", "low", "mix"})
     ):
         raise ValueError("inline input staging needs the original unprepared input")
     if len(names.intersection(layouts)) > 1:

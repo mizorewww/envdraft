@@ -110,6 +110,8 @@ class LiveSweepTests(unittest.TestCase):
             ("toolwide", ["narrow-sum", "grid16"]),
             ("toolwide", ["stage-input", "hyper"]),
             ("toolwide", ["stage-input", "narrow-sum"]),
+            ("toolwide", ["stage-input", "register-input"]),
+            ("toolwide", ["register-input", "pack"]),
             ("turbo", ["feedback"]),
             ("toolwide", ["grid16", "grid32"]),
             ("toolwide", ["grid16", "pack"]),

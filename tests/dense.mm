@@ -57,7 +57,8 @@ int main(int argc, char **argv) {
       uint32_t lanes, variant, fixed;
     };
     for (const auto [lanes, variant, fixed] :
-         {Case{1, 12, 0}, Case{1, 12, 16}, Case{1, 11, 16}, Case{1, 10, 8},
+         {Case{1, 13, 0}, Case{1, 13, 16}, Case{1, 12, 0}, Case{1, 12, 16},
+          Case{1, 11, 16}, Case{1, 10, 8},
           Case{1, 9, 0}, Case{1, 9, 2}, Case{1, 1, 0},
           Case{2, 1, 0}, Case{1, 2, 0}, Case{1, 1, 1},
           Case{1, 1, 2}, Case{1, 1, 4}, Case{1, 1, 8}, Case{2, 1, 1},
@@ -126,7 +127,7 @@ int main(int argc, char **argv) {
                   n * (kind == GGUF_DECODE_FLOAT32 ? 4 : 2) +
                   (pack ? table16_sums_per_tile(cols) * 4 : 0);
               auto table = allocate(8 * k * 2 * lanes);
-              auto input = variant == 12 ? allocate(table.length) : nil;
+              auto input = variant >= 12 ? allocate(table.length) : nil;
               if (input)
                 for (NSUInteger i = 0; i < input.length / 2; ++i)
                   static_cast<uint16_t *>(input.contents)[i] = bf16();
