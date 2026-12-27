@@ -641,6 +641,7 @@ def file_patch(rel, changes):
             "8c024de72d9db88282f095129cf314e5c173eaf5f30e3b9bcb53138427411a8f",
         },
         "runtime/metal/MetalBackend.mm": {
+            "dcf797662cd190c5c8a99be884d5c941b42f469dc9e7e8eeb2fed784d04cb8a6",
             "35501f31fbfdb61e98e51341a0edfae410034ce55580eaf190e4cb6687b38be0",
             "47ebe0bb66bd24385315b47cfad719676fb423a6271060ef996d237782de75a5",
             "59fc5a15efadc427caf4cf89ce8931345b90c5d322ada55d3fcb3f186d2929ba",
@@ -1922,7 +1923,7 @@ file_patch(
             "                    auto step = events.begin();",
             """                    static const auto sync = std::getenv("ENVDRAFT_SYNC");
                     static const auto independent = std::getenv("ENVDRAFT_INDEPENDENT");
-                    const bool waves = independent && (independent[0] >= '1' && independent[0] <= '5') && !independent[1] &&
+                    const bool waves = independent && (independent[0] >= '1' && independent[0] <= '6') && !independent[1] &&
                         events.empty() && dispatches.size() >= 256 &&
                         std::ranges::any_of(dispatches, [](const auto &d) {
                             return d.source->pipelineName == "decode_accept_tree";
@@ -1931,7 +1932,8 @@ file_patch(
                                               dispatches.size() >= 256);
                     envdraft::Independent pending;
                     const bool plain = waves && independent[0] >= '4';
-                    const bool bounded = waves && independent[0] == '5';
+                    const bool bounded = waves && independent[0] >= '5';
+                    const bool scoped = waves && independent[0] == '6';
                     const auto mustFence = [&](envdraft::Independent &state, const PreparedDispatch &op) {
                         const auto &d = *op.source;
                         const bool direct = !d.indirectThreadgroups.buffer && (!d.addresses.buffers || bounded);
@@ -1995,6 +1997,7 @@ file_patch(
                     envdraft::StageTiming clock(command, dispatches, !explicitSync && events.empty());
 #endif
                     size_t concurrent = 0;
+                    id<MTLFence> regionFence = nil;
                     auto step = events.begin();""",
         ),
         (
@@ -2011,7 +2014,20 @@ file_patch(
                 "                            encoder = nil;\n"
                 "                        }\n"
                 "#endif\n"
-                "                        const bool continuing = encoder != nil;\n                        if (!encoder) {"
+                """                        // qkvOrder moves only QKV, placing it directly after
+                        // an index operation that passed the same hazard test.
+                        const bool second = scoped && order[index] > index;
+                        const bool first = scoped && index+1 < order.size() && order[index+1] > index+1;
+                        const bool cut = scoped && encoder && (first || (index && order[index-1] > index-1));
+                        if (cut) {
+                            if (!regionFence) regionFence = [command.device newFence];
+                            if (!regionFence) failEncoding("unable to create Metal region fence");
+                            [encoder updateFence:regionFence];
+                            [encoder endEncoding];
+                            encoder = nil;
+                        }
+                        const bool continuing = encoder != nil;
+                        if (!encoder) {"""
             ),
         ),
         (
@@ -2020,7 +2036,7 @@ file_patch(
                             if (clock.samples) encoder = clock.open(command);
                             else
 #endif
-                            encoder = explicitSync
+                            encoder = (scoped ? first : explicitSync)
                                 ? [command computeCommandEncoderWithDispatchType:MTLDispatchTypeConcurrent]
                                 : [command computeCommandEncoder];""",
         ),
@@ -2028,9 +2044,12 @@ file_patch(
             """                            encoderResidency.begin(encoder);
                         }
                         [encoder setComputePipelineState:item.pipeline];""",
-            """                            encoderResidency.begin(encoder);
+            """                            if (cut) [encoder waitForFence:regionFence];
+                            encoderResidency.begin(encoder);
                         }
-                        if (explicitSync) {
+                        if (scoped) {
+                            concurrent += second;
+                        } else if (explicitSync) {
                             bool barrier = true;
                             if (waves) {
                                 barrier = mustFence(pending,item);
@@ -2067,7 +2086,7 @@ file_patch(
         desc.maxTotalThreadsPerThreadgroup = dense ? GGUF_REGISTER_THREADS : GGUF_STAGED_THREADS;
         result = [device newComputePipelineStateWithDescriptor:desc options:MTLPipelineOptionNone
                                                   reflection:nil error:&error];
-    } else if (readMask && waveMode && waveMode[0] >= '2' && waveMode[0] <= '5' && !waveMode[1]) {
+    } else if (readMask && waveMode && waveMode[0] >= '2' && waveMode[0] <= '6' && !waveMode[1]) {
         MTLComputePipelineReflection *info = nil;
         result = [device newComputePipelineStateWithFunction:function options:MTLPipelineOptionBindingInfo
                                                   reflection:&info error:&error];
