@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <fstream>
 #include <span>
@@ -6,6 +8,42 @@
 #include <vector>
 
 namespace envdraft {
+// Snapshot the continuation of the *selected* source before verification.
+// Only counts leave the request, never the continuation or generated text.
+struct CopyProfile {
+  using Tokens = std::span<const uint32_t>;
+  struct Offer {
+    uint64_t index, generated;
+    uint32_t anchor, available;
+    std::array<uint32_t, 31> candidate{};
+  };
+  const char *path = nullptr;
+  std::vector<Offer> offers;
+
+  void add(uint64_t index, uint64_t generated, uint32_t anchor, Tokens chosen, Tokens rest) {
+    if (chosen.size() != 15 || rest.size() < chosen.size() ||
+        !std::equal(chosen.begin(), chosen.end(), rest.begin())) return;
+    const auto n = uint32_t(std::min<size_t>(31, rest.size()));
+    auto &offer = offers.emplace_back(Offer{index, generated, anchor, n});
+    std::copy_n(rest.begin(), n, offer.candidate.begin());
+  }
+
+  void finish(uint64_t serial, Tokens response) const {
+    if (!path || offers.empty()) return;
+    std::ofstream out(path, std::ios::app);
+    for (const auto &o : offers) {
+      if (o.generated >= response.size() || response[o.generated] != o.anchor)
+        throw std::logic_error("copy profile offset mismatch");
+      const auto tail = response.subspan(o.generated + 1);
+      uint32_t hit = 0;
+      while (hit < o.available && hit < tail.size() && o.candidate[hit] == tail[hit]) ++hit;
+      out << serial << ',' << o.index << ',' << o.generated << ',' << o.available
+          << ',' << hit << ',' << tail.size() << '\n';
+    }
+    if (!out.flush()) throw std::runtime_error("writing copy profile");
+  }
+};
+
 struct CycleProfile {
   struct Cycle {
     uint64_t index, position, rows, cap, retained, accepted, lookup, length;

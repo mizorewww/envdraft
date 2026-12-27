@@ -136,6 +136,9 @@ sub(
     auto chain = index.proposals(cap);
     auto length = index.match().length;
     entry.router.choose(index.tokens(),entry.generatedTokens,cap,chain,length);
+    if (entry.router.copies.path && chain.size() == 15)
+      entry.router.copies.add(entry.router.cycles, entry.generatedTokens, *entry.pendingToken,
+          chain, entry.router.selected ? entry.router.follow : index.proposals(31));
     if (chain.empty()) return {};""",
 )
 sub(
@@ -565,6 +568,7 @@ if p.read_text() not in (before, t) and hashlib.sha256(
     p.read_bytes()
 ).hexdigest() not in (
     v1,
+    "9926ee84441de0d98cc8934fc37f9d90efc553b5bde46341c01406168069886c",
     "2acff9a773737f9fcf858a490ca272232b3acf9f4f4ddd9352c970f461d65f1b",
     "16b133891835036f9b920264b3f580fd43789befdc0d61754d7600be7688e725",
     "c10df636627e5572ea3859a10e0f321ed410fa4a117b3c26ff1588e9bad41a9c",
