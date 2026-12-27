@@ -378,6 +378,7 @@ def file_patch(rel, changes):
             "5c520df6abf1c3c0d20bcceb66772082e8fd269534e0b1c42e86e14dfc2b29ed",
         },
         "runtime/ops/LinearGguf.cpp": {
+            "50bf686900f217c45afc9c6252082f603c1e980fc47836f93183c56d87cbe6b9",
             "ddfa03a0857ab92e6cdf4e00cd94695965c5c830debe24f68cfafc9edfe3a76f",
             "2c217d898f262a09a391fc790935dd438c1badf480167e81cfcd2b0a04bff64b",
             "50a1971e5f27f7c49fba703fc037acb778371d9b41e9fd957b173ada2e498af5",
@@ -385,6 +386,7 @@ def file_patch(rel, changes):
             "a8f3acdf092729ef8d314df58c687be473039d233a8a9d5dd9ef197c3900682d",
         },
         "runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal": {
+            "a986a28bc68490df95502600114f95678cb2d28382f04fdfad86e466de647bd7",
             "61786dc24f19931da66ba3f7dbb1e73a746592f1a658ab718f0bfc7a0f08a5b5",
             "c56b8c1de338f3aafcf7989af55591d7f6a4d18f69e59a80a1e215d55ad496eb",
             "14bc80cfffab51ccbd718e49a5fa7419462512652019458a42bd2a941c7daaa3",
@@ -560,12 +562,16 @@ file_patch(
             '  const std::string suffix = "_l" + std::to_string(lanes);\n  const auto [partials, counters] = splitScratch(b, config.splits);',
             """  const std::string suffix = "_l" + std::to_string(lanes);
   const auto [partials, counters] = splitScratch(b, config.splits);
-  const auto pairRows = [&](std::span<const QuantizedSegment> tensors) {
-    static const auto pair = std::getenv("ENVDRAFT_PAIR16");
-    return envdraft::expert.turbo && lanes == 2 && pair && pair[0] == '1' && !pair[1] &&
+  const auto rowMode = [&](std::span<const QuantizedSegment> tensors) {
+    static const auto enabled = [](const char *name) {
+      const auto value = std::getenv(name);
+      return value && value[0] == '1' && !value[1];
+    };
+    static const auto mode = enabled("ENVDRAFT_TEAM16") ? 4u : enabled("ENVDRAFT_PAIR16") ? 3u : 0u;
+    return envdraft::expert.turbo && lanes == 2 && mode &&
            std::all_of(tensors.begin(), tensors.end(), [](const QuantizedSegment &s) {
              return s.formatId == quant_affine_format_of(4, 64);
-           });
+           }) ? mode : 0u;
   };
   const auto direct = [&](std::span<const QuantizedSegment> tensors) {
     if (!envdraft::expert.turbo || (lanes != 1 && lanes != 2)) return;
@@ -576,7 +582,8 @@ file_patch(
       static const auto fixed = std::getenv("ENVDRAFT_FIXED_SPLITS");
       if (fixed && fixed[0] == '1' && !fixed[1])
         graph.specialize({{6, config.splits}});
-      graph.specialize({{5, pairRows(tensors) ? 3u :
+      const auto mode = rowMode(tensors);
+      graph.specialize({{5, mode ? mode :
                              lanes == 1 && span && span[0] == '1' && !span[1] ? 2u : 1u}});
     }
   };""",
@@ -584,8 +591,8 @@ file_patch(
         (
             "{segmentColumns(p) / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});",
             (
-                "{segmentColumns(p) / GGUF_TILE_COLUMNS, config.splits * (pairRows(segments) ? 2u : 1u), 1}, "
-                "{GGUF_REGISTER_THREADS, 1, 1});"
+                "{segmentColumns(p) / GGUF_TILE_COLUMNS, config.splits * (rowMode(segments) == 3 ? 2u : 1u), 1}, "
+                "{GGUF_REGISTER_THREADS * (rowMode(segments) == 4 ? 2u : 1u), 1, 1});"
             ),
         ),
         (
@@ -594,8 +601,8 @@ file_patch(
         ),
         (
             "              {s.outputSize / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});\n    specializeEpilogue(graph, epilogue, plan.destination());",
-            """              {s.outputSize / GGUF_TILE_COLUMNS, config.splits * (pairRows({&s, 1}) ? 2u : 1u), 1},
-              {GGUF_REGISTER_THREADS, 1, 1});
+            """              {s.outputSize / GGUF_TILE_COLUMNS, config.splits * (rowMode({&s, 1}) == 3 ? 2u : 1u), 1},
+              {GGUF_REGISTER_THREADS * (rowMode({&s, 1}) == 4 ? 2u : 1u), 1, 1});
     specializeEpilogue(graph, epilogue, plan.destination());
     direct({&s, 1});
     if (b.lowTable) {
@@ -618,16 +625,18 @@ constant uint kEnvDirect [[function_constant(5)]];
 constant uint kEnvSplits [[function_constant(6)]];
 constant uint kEnvLow [[function_constant(7)]];
 constant bool kEnvPair = is_function_constant_defined(kEnvDirect) && kEnvDirect == 3u;
-constant bool kEnvRead = kEnvPair || (is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u);""",
+constant bool kEnvTeam = is_function_constant_defined(kEnvDirect) && kEnvDirect == 4u;
+constant bool kEnvRead = kEnvPair || kEnvTeam || (is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u);""",
         ),
         (
             "  const uint units = spans / S::UnitSpans;",
-            """  // Two adjacent y groups own disjoint eight-row lanes. Only the final
-  // group reduces all sixteen rows, in the original K-split order.
-  const bool paired = L == 2 && kEnvPair;
-  const uint tileRow = paired ? (tg.y & 1u) : 0u;
+            """  // The upper eight rows can run on a second y group, or on the
+  // second four simdgroups of the same group. Keep the K-split order.
+  const bool paired = L == 2 && (kEnvPair || kEnvTeam);
+  const uint tileRow = !paired ? 0u : kEnvTeam ? sg >> 2 : (tg.y & 1u);
   if (paired) {
-    tg.y >>= 1;
+    if (kEnvTeam) sg &= 3u;
+    else tg.y >>= 1;
     table += tileRow * 8 * K;
     sums += tileRow * table16_sums_per_tile(K);
   }
@@ -646,7 +655,7 @@ constant bool kEnvRead = kEnvPair || (is_function_constant_defined(kEnvDirect) &
         ),
         (
             "if (!split_arrive_last(counter, splits, tid, arrival)) return;",
-            "if (!split_arrive_last(counter, paired ? 2 * splits : splits, tid, arrival)) return;",
+            "if (!split_arrive_last(counter, kEnvPair ? 2 * splits : splits, tid, arrival)) return;",
         ),
         (
             "template <class F, uint L>\ninline void decode",
@@ -682,6 +691,13 @@ constant bool kEnvRead = kEnvPair || (is_function_constant_defined(kEnvDirect) &
         (
             "  split_add<GGUF_TILE_COLUMNS, L * 8, GGUF_REGISTER_THREADS>(",
             (root / "native/HyperLow.inc").read_text()
+            + """  if (L == 2 && kEnvTeam) {
+    split_add<GGUF_TILE_COLUMNS, 16, 256>(
+        splits, 16, tid, [&](uint s, uint row, uint column, uint) { return partial(s, row, column); }, store);
+    split_release(counter, tid);
+    return;
+  }
+"""
             + "  split_add<GGUF_TILE_COLUMNS, L * 8, GGUF_REGISTER_THREADS>(",
         ),
         (

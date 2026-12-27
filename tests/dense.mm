@@ -55,10 +55,11 @@ int main(int argc, char **argv) {
     for (const auto [lanes, variant, fixed] :
          {Case{1, 1, 0}, Case{2, 1, 0}, Case{1, 2, 0}, Case{1, 1, 1},
           Case{1, 1, 2}, Case{1, 1, 4}, Case{1, 1, 8}, Case{2, 1, 1},
-          Case{2, 1, 2}, Case{2, 1, 4}, Case{2, 1, 8}, Case{2, 3, 0}, Case{2, 3, 4}})
+          Case{2, 1, 2}, Case{2, 1, 4}, Case{2, 1, 8}, Case{2, 3, 0},
+          Case{2, 3, 4}, Case{2, 4, 0}, Case{2, 4, 4}})
       for (uint32_t kind = 0; kind <= 6; ++kind) {
         const bool pack = kind == 6;
-        if (pack && (lanes != 1 || fixed == 1))
+        if ((pack && (lanes != 1 || fixed == 1)) || (kind == 5 && variant == 4))
           continue;
         const bool fused = kind == 4 || kind == 5;
         const bool mixed = kind == 5;
@@ -167,9 +168,9 @@ int main(int argc, char **argv) {
                   [enc setBytes:&p length:sizeof(p) atIndex:index];
                 }
                 const auto groups = splits * (direct && variant == 3 ? 2 : 1);
+                const auto threads = GGUF_REGISTER_THREADS * (direct && variant == 4 ? 2 : 1);
                 [enc dispatchThreadgroups:MTLSizeMake(cols / 64, groups, 1)
-                    threadsPerThreadgroup:MTLSizeMake(GGUF_REGISTER_THREADS, 1,
-                                                      1)];
+                    threadsPerThreadgroup:MTLSizeMake(threads, 1, 1)];
                 if (pack && !direct) {
                   [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
                   [enc setComputePipelineState:low];

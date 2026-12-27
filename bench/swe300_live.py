@@ -164,6 +164,7 @@ KERNELS = (
     "reuse16",
     "tile16",
     "pair16",
+    "team16",
 )
 
 
@@ -186,8 +187,9 @@ def experiment_options(mode, kernels, reach=None, grow=False):
         raise ValueError("long-route needs toolwide with long drafts")
     if "tile16" in names and "reuse16" in names:
         raise ValueError("choose a single expert tile for 16-row steps")
-    if "pair16" in names and "direct16" not in names:
-        raise ValueError("pair16 requires direct16")
+    row_modes = names.intersection({"pair16", "team16"})
+    if row_modes and ("direct16" not in names or len(row_modes) > 1):
+        raise ValueError("choose one row layout with direct16")
     if (reach is not None or grow) and mode != "toolwide":
         raise ValueError("adaptive tree experiments require toolwide")
     if reach is not None and not 0 <= reach <= 1000:
