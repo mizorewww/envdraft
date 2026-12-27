@@ -61,12 +61,26 @@ def compare(source, external, run, baseline):
             "lost": int(np.maximum(before - after, 0).sum()),
         }
     metrics = json.loads((run / "metrics.json").read_text())
-    if metrics["config"] != cfg or metrics["best"] != info["metrics"]:
+    if metrics["config"] != cfg:
         raise ValueError("not the selected checkpoint")
-    exported = export_joint(net, params, run / "draft", info, checkpoint)
+    if "best_interpolation" in info:
+        if (
+            metrics["best_interpolation"] != info["best_interpolation"]
+            or metrics["evaluated"] != info["evaluated"]
+            or metrics["adapter_sha256"] != digest(checkpoint)
+            or metrics["draft_sha256"] != digest(run / "draft" / "model.safetensors")
+        ):
+            raise ValueError("pre-exported interpolation mismatch")
+        exported = metrics
+        history = metrics["evaluated"]
+    else:
+        if metrics["best"] != info["metrics"]:
+            raise ValueError("not the selected checkpoint")
+        exported = export_joint(net, params, run / "draft", info, checkpoint)
+        history = metrics["history"]
     return {
         "config": cfg,
-        "history": metrics["history"],
+        "history": history,
         "external": result,
         "draft_sha256": exported["draft_sha256"],
         "adapter_sha256": exported["adapter_sha256"],
