@@ -40,7 +40,9 @@ class Stack(Model):
         }
         mx.eval(self.w)
 
-    def forward(self, inputs, weights=None, *, start=0, stop=5, layers=None):
+    def forward(
+        self, inputs, weights=None, *, start=0, stop=5, layers=None, window=2048
+    ):
         if not 0 <= start < stop <= 5:
             raise ValueError("invalid draft layer range")
         x, kv, pos = inputs
@@ -50,8 +52,10 @@ class Stack(Model):
         if rows not in (8, 16) or pos.shape != (b, rows):
             raise ValueError("expected an eight- or sixteen-row causal block")
         row = mx.arange(rows)
-        j = mx.arange(-2047, rows)
-        ok = (j[None, :] <= row[:, None]) & (j[None, :] > row[:, None] - 2048)
+        if not rows <= window <= 2048 or kv.shape[1] != window - 1:
+            raise ValueError("draft context shape must match its attention window")
+        j = mx.arange(1 - window, rows)
+        ok = (j[None, :] <= row[:, None]) & (j[None, :] > row[:, None] - window)
         mask = ok[None, None, :, :] & (
             j[None, None, None, :] >= -pos[:, None, None, :1]
         )
