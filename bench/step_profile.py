@@ -72,6 +72,8 @@ def kind(s):
         return "neural_lookup" if s.lookup else "neural_empty"
     if s.rows == 16 and s.lookup:
         return "lookup_full" if s.retained == 16 else "lookup_partial"
+    if s.rows == 32 and s.lookup:
+        return "chain32_full" if s.retained == 32 else "chain32_partial"
     return "other"
 
 

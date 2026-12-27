@@ -204,6 +204,21 @@ class LiveSweepTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 experiment_options("toolwide", ["direct16", "indexed", flag])
 
+    def test_long_host_chain(self):
+        from bench.swe300_live import experiment_options
+
+        self.assertEqual(
+            experiment_options("toolwide", [], chain32=24), {"ENVDRAFT_CHAIN32": "24"}
+        )
+        for mode, kernels, threshold in (
+            ("neural", [], 24),
+            ("toolwide", ["long"], 24),
+            ("toolwide", [], 0),
+            ("toolwide", [], 32769),
+        ):
+            with self.assertRaises(ValueError):
+                experiment_options(mode, kernels, chain32=threshold)
+
     def test_history_settings(self):
         from bench.swe300_live import experiment_options
 

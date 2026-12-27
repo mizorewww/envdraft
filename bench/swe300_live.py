@@ -233,10 +233,15 @@ def experiment_options(
     graft=None,
     refresh=None,
     history_blocks=None,
+    chain32=None,
 ):
     names = set(kernels)
     if names.difference(KERNELS):
         raise ValueError("unknown kernel")
+    if chain32 is not None and (
+        mode != "toolwide" or not 1 <= chain32 <= 32768 or "long" in names
+    ):
+        raise ValueError("chain32 needs toolwide and a match length in 1..32768")
     if {"gdn16", "gdn-pair"} <= names:
         raise ValueError("paired GDN state transfers require eight SIMD groups")
     if "history" in names and (
@@ -346,6 +351,8 @@ def experiment_options(
         flags["ENVDRAFT_REACH"] = str(reach)
     if refresh is not None:
         flags["ENVDRAFT_REFRESH"] = str(refresh)
+    if chain32 is not None:
+        flags["ENVDRAFT_CHAIN32"] = str(chain32)
     if history_blocks is not None:
         flags["ENVDRAFT_HISTORY_BLOCKS"] = str(history_blocks)
     if grow:
@@ -392,6 +399,9 @@ def main():
     parser.add_argument("--kernel", choices=KERNELS, action="append", default=[])
     parser.add_argument("--refresh", type=int, help="tokens between history refreshes")
     parser.add_argument(
+        "--chain32", type=int, help="minimum prior match for a 31-token host chain"
+    )
+    parser.add_argument(
         "--history-blocks", type=int, help="number of retrieved four-token blocks"
     )
     parser.add_argument("--ancestors", type=Path, help="projected 31-to-7 reranker")
@@ -412,6 +422,10 @@ def main():
         "--minimum", type=float, help="require this many decode tok/s in all three runs"
     )
     args = parser.parse_args()
+    if args.chain32 is not None and not (
+        Path(os.environ.get("SPLASH", ".")) / "build/chain32.json"
+    ).is_file():
+        parser.error("--chain32 requires the separate scripts/chain32.py checkout")
     if args.minimum is not None and (
         not math.isfinite(args.minimum) or args.minimum <= 0
     ):
@@ -428,6 +442,7 @@ def main():
             args.graft,
             args.refresh,
             args.history_blocks,
+            args.chain32,
         )
     except ValueError as error:
         parser.error(str(error))
