@@ -27,6 +27,7 @@ class LiveSweepTests(unittest.TestCase):
         )
         for args in (
             ("toolwide", ["gate", "separate"]),
+            ("toolwide", ["column", "separate"]),
             ("stock", ["low"]),
             ("toolwide", ["unknown"]),
             ("toolwide", [], -1),

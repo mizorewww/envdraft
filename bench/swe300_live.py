@@ -148,7 +148,16 @@ def reaches_floor(scores, minimum):
     )
 
 
-KERNELS = ("direct16", "gate", "span", "fixed-splits", "hyper", "low", "separate")
+KERNELS = (
+    "direct16",
+    "gate",
+    "span",
+    "fixed-splits",
+    "hyper",
+    "low",
+    "separate",
+    "column",
+)
 
 
 def experiment_options(mode, kernels, reach=None, grow=False):
@@ -164,8 +173,8 @@ def experiment_options(mode, kernels, reach=None, grow=False):
         "ast",
     }:
         raise ValueError("this route does not use direct coefficients")
-    if {"gate", "separate"} <= names:
-        raise ValueError("gate requires chained passes")
+    if "separate" in names and names.intersection({"gate", "column"}):
+        raise ValueError("gate and column require chained passes")
     if (reach is not None or grow) and mode != "toolwide":
         raise ValueError("adaptive tree experiments require toolwide")
     if reach is not None and not 0 <= reach <= 1000:

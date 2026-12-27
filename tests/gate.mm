@@ -11,7 +11,7 @@
 #include <cstring>
 #include <random>
 
-int main(int argc, char **argv) {
+static int check(int argc, char **argv, uint32_t K, uint32_t rows) {
   if (argc != 2)
     return 2;
   @autoreleasepool {
@@ -39,15 +39,19 @@ int main(int argc, char **argv) {
       const float f = float(int(rng() % 4001) - 2000) / 1024;
       return uint16_t(std::bit_cast<uint32_t>(f) >> 16);
     };
-    constexpr uint32_t n = 2048, K = 2048, cells = 8 * n;
+    constexpr uint32_t n = 2048;
+    const bool column = rows <= 2;
+    const uint32_t cells = rows * n;
     id<MTLComputePipelineState> kernels[2];
     for (uint32_t v = 0; v < 2; ++v) {
       auto constants = [MTLFunctionConstantValues new];
+      const uint32_t path = column ? 0xed00 : 1;
       if (v)
-        [constants setConstantValue:&v type:MTLDataTypeUInt atIndex:6];
-      auto fn = [lib newFunctionWithName:@"gate_check"
-                          constantValues:constants
-                                   error:&err];
+        [constants setConstantValue:&path type:MTLDataTypeUInt atIndex:6];
+      auto fn =
+          [lib newFunctionWithName:(column ? @"column_check" : @"gate_check")
+                    constantValues:constants
+                             error:&err];
       if (!fn ||
           !(kernels[v] = [device newComputePipelineStateWithFunction:fn
                                                                error:&err])) {
@@ -57,7 +61,8 @@ int main(int argc, char **argv) {
     }
     auto x = allocate(K * 8 * 2), w = allocate(n * K / 2),
          m = allocate(n * K / 16);
-    id<MTLBuffer> y[2] = {allocate(cells * 2), allocate(cells * 2)};
+    const size_t bytes = cells * (column ? 4 : 2);
+    id<MTLBuffer> y[2] = {allocate(bytes), allocate(bytes)};
     size_t mismatches = 0;
     double cost[2] = {0, 0};
     for (uint i = 0; i < 32; ++i) {
@@ -77,6 +82,10 @@ int main(int argc, char **argv) {
         [enc setBuffer:w offset:0 atIndex:1];
         [enc setBuffer:m offset:0 atIndex:2];
         [enc setBuffer:y[v] offset:0 atIndex:3];
+        if (column) {
+          [enc setBytes:&K length:sizeof(K) atIndex:4];
+          [enc setBytes:&rows length:sizeof(rows) atIndex:5];
+        }
         for (uint r = 0; r < 20; ++r)
           [enc dispatchThreadgroups:MTLSizeMake(n / 32, 1, 1)
               threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
@@ -90,12 +99,23 @@ int main(int argc, char **argv) {
         if (i >= 2)
           cost[v] += (cmd.GPUEndTime - cmd.GPUStartTime) * 1e6 / 600;
       }
+      const uint32_t stride = column ? 4 : 2;
       for (uint j = 0; j < cells; ++j)
         mismatches +=
-            ((uint16_t *)y[0].contents)[j] != ((uint16_t *)y[1].contents)[j];
+            std::memcmp((char *)y[0].contents + stride * j,
+                        (char *)y[1].contents + stride * j, stride) != 0;
     }
-    printf("differing %zu / %u, us %.3f %.3f\n", mismatches, cells * 32,
-           cost[0], cost[1]);
+    printf("K %u rows %u differing %zu / %u, us %.3f %.3f\n", K, rows,
+           mismatches, cells * 32, cost[0], cost[1]);
     return mismatches != 0;
   }
+}
+
+int main(int argc, char **argv) {
+  if (check(argc, argv, 2048, 8))
+    return 1;
+  for (uint32_t k : {512, 2048})
+    for (uint32_t r : {1, 2})
+      if (check(argc, argv, k, r))
+        return 1;
 }

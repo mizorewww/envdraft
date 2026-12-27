@@ -362,8 +362,12 @@ def file_patch(rel, changes):
             "22a6f3b38c5ace9a5e6ac62253d6823872f49d5e3daf3ef7c63f756554bc4522",
         },
         "runtime/ops/MoE.cpp": {
+            "199dc189bb1ac1a68d11ec36c78ee5c7c3b4dccd0522b2a85bbd618472c12321",
             "d4acad5fdca427ad1768338d2567350f25a7929b116f35c8782a97b4666cf3f0",
             "b7cb17d7201d84e0e3867453fbde31cee7adaa482ff446dd46db4ac26d21faaa",
+        },
+        "runtime/metal/kernels/shared/moe_gguf.metal": {
+            "00a5c156c3ac9c8646c2bbe0c89cda2c18fafcc6473655e558c020ecf7781619",
         },
         "runtime/ops/LinearGguf.cpp": {
             "2c217d898f262a09a391fc790935dd438c1badf480167e81cfcd2b0a04bff64b",
@@ -413,12 +417,15 @@ file_patch(
             "{MOE_CONSTANT_DOWN_FORMAT1, downFormats[1]}});",
             """{MOE_CONSTANT_DOWN_FORMAT1, downFormats[1]}});
     static const auto gate = std::getenv("ENVDRAFT_GATE");
-    if (gate && gate[0] == '1' && !gate[1] && envdraft::expert.turbo &&
-        group.rows == 8 && plan.tileRows() == 8 && hidden == 2048 &&
+    static const auto column = std::getenv("ENVDRAFT_COLUMN");
+    if (envdraft::expert.turbo && (group.rows == 8 || group.rows == 16) && plan.tileRows() == 8 && hidden == 2048 &&
         !plan.configuration().matrixTile && !mixed && shape.sharedSlices == 1 &&
         gateUpFormats[0] == quant_affine_format_of(4, 64) &&
-        gateUpFormats[3] == gateUpFormats[0])
-      graph.specialize({{MOE_CONSTANT_DOWN_COLUMN_TILES, 1u}});""",
+        gateUpFormats[3] == gateUpFormats[0]) {
+      uint32_t flags = group.rows == 8 && gate && gate[0] == '1' && !gate[1] ? 1u : 0u;
+      if (column && column[0] == '1' && !column[1]) flags |= 0xed00u;
+      if (flags) graph.specialize({{MOE_CONSTANT_DOWN_COLUMN_TILES, flags}});
+    }""",
         ),
         (
             "{lanes ? shape.routerWidth() : MOE_GROUP_THREADS, 1, 1});",
@@ -627,11 +634,36 @@ constant bool kEnvRead = is_function_constant_defined(kEnvDirect) && kEnvDirect 
     ],
 )
 
-# The chained kernel does not have a down-column multiplier. Only it gets
-# this extra specialization when the 8-row gate experiment is enabled.
+# The staged chained kernel has no down-column multiplier. Its spare
+# constant selects the gate and paired-column paths independently.
+file_patch(
+    "runtime/metal/kernels/common/moe_gguf_expert_tile.h",
+    [
+        (
+            "// noinline and row_at's by-value captures",
+            "constant uint kMoeDownColumnTiles [[function_constant(MOE_CONSTANT_DOWN_COLUMN_TILES)]];\n"
+            + (root / "native/ColumnPair.inc").read_text()
+            + "\n// noinline and row_at's by-value captures",
+        ),
+        (
+            "  formats(s.format, [&](auto f) {\n    column_dot_rows",
+            """  if (is_function_constant_defined(kMoeDownColumnTiles) &&
+      (kMoeDownColumnTiles & ~1u) == 0xed00u && s.format == FmtAF4G64::Id && (K == 2048 || K == 512)) {
+    if (rows == 1) return envdraft_column_pair<1>(row_at, K, s, column, table, sums);
+    if (rows == 2) return envdraft_column_pair<2>(row_at, K, s, column, table, sums);
+  }
+  formats(s.format, [&](auto f) {
+    column_dot_rows""",
+        ),
+    ],
+)
 file_patch(
     "runtime/metal/kernels/shared/moe_gguf.metal",
     [
+        (
+            "constant uint kMoeDownColumnTiles [[function_constant(MOE_CONSTANT_DOWN_COLUMN_TILES)]];\n",
+            "",
+        ),
         (
             "// The input rows of a column tile's live rows.",
             (root / "native/ExpertGate.inc").read_text()
@@ -640,7 +672,7 @@ file_patch(
         (
             "  const uint steps = K / GGUF_STAGED_STEP;",
             """  if constexpr (R == 8 && is_same_v<F, FmtAF4G64>) {
-    if (is_function_constant_defined(kMoeDownColumnTiles) && kMoeDownColumnTiles == 1 && K == 2048)
+    if (is_function_constant_defined(kMoeDownColumnTiles) && (kMoeDownColumnTiles & 1u) && K == 2048)
       return envdraft_gate8(x, s, scale, origin, my, simd_lane);
   }
   const uint steps = K / GGUF_STAGED_STEP;""",
