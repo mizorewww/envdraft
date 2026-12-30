@@ -1,0 +1,14 @@
+# Local model files, Splash builds, virtual environments and benchmark output.
+.local/
+.venv/
+__pycache__/
+*.py[cod]
+*.safetensors
+*.gguf
+*.jsonl
+.env
+.env.*
+.DS_Store
+node_modules/
+.pytest_cache/
+.ruff_cache/
