@@ -121,7 +121,14 @@ async def dispatch(path, mode, seq, body, tok):
     async def prepare():
         try:
             banks = await asyncio.to_thread(candidates, body, tok)
-        except (ValueError, TypeError, KeyError, RecursionError, OverflowError, IndexError):
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            RecursionError,
+            OverflowError,
+            IndexError,
+        ):
             # A tool schema we cannot use should leave plain model decoding intact.
             banks = []
         # Publish on the event loop so a cancelled worker cannot overwrite a new bank.

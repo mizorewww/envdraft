@@ -45,7 +45,9 @@ def views(messages):
                 options.append((2, raw.replace("\n    ", "\n")))
             if "<<" in raw:
                 for doc in re.finditer(
-                    r"""<<\s*['"]?(\w+)['"]?[^\n]*\n(.*?)^\1[ \t]*$""", raw, re.M | re.S
+                    r"""<<\s*['"]?(\w+)['"]?[^\n]*\n(.*?)^\1[ \t]*$""",
+                    raw,
+                    re.MULTILINE | re.DOTALL,
                 ):
                     options.append((1, doc[2]))
             for kind, s in options:

@@ -127,7 +127,9 @@ for modes,valid in [(['toolwide'],True),(['stock','toolwide'],True),(['toolwide'
 
 def jobs():
     for key, (relative, issue) in TASKS.items():
-        source = (Path(__file__).with_name("fixtures") / (Path(relative).name + ".txt")).read_text()
+        source = (
+            Path(__file__).with_name("fixtures") / (Path(relative).name + ".txt")
+        ).read_text()
         name = Path(relative).name
         prompt = (
             f"Update {name} in this directory. {issue} Only this module is available. "

@@ -50,9 +50,10 @@ async def gateway(state, tokenizer, *, measure):
             dispatch(state / "request.bin", mode, seq, body, tok),
             client.post(ENGINE + "/v1/chat/completions", json=body) as resp,
         ):
-            row = dict(id=seq, tag=tag, status=resp.status, mode=mode)
+            row = {"id": seq, "tag": tag, "status": resp.status, "mode": mode}
             output = web.StreamResponse(
-                status=resp.status, headers={"Content-Type": resp.headers["Content-Type"]}
+                status=resp.status,
+                headers={"Content-Type": resp.headers["Content-Type"]},
             )
             await output.prepare(request)
             await forward(resp.content, output, row)

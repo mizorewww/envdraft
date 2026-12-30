@@ -6,7 +6,7 @@ from aiohttp import ClientSession
 
 from router.gateway import ENDPOINT
 
-FUNCTION = '''def label_order(record):
+FUNCTION = """def label_order(record):
     name = record.get("name", "").strip()
     if not name:
         name = "unknown"
@@ -19,28 +19,31 @@ FUNCTION = '''def label_order(record):
     label = separator.join(parts)
     if record.get("active"):
         return label
-    return label.lower()'''
+    return label.lower()"""
 
 
 def tool(name, description, *fields):
-    return dict(
-        type="function",
-        function=dict(
-            name=name, description=description,
-            parameters=dict(
-                type="object",
-                properties={field: {"type": "string"} for field in fields},
-                required=list(fields),
-            ),
-        ),
-    )
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {
+                "type": "object",
+                "properties": {field: {"type": "string"} for field in fields},
+                "required": list(fields),
+            },
+        },
+    }
 
 
 async def complete(body, prefix):
     url = ENDPOINT.replace("/v1", f"/{prefix}/v1") + "/chat/completions"
     async with ClientSession() as client, client.post(url, json=body) as resp:
         if resp.status != 200:
-            raise RuntimeError(f"Splash HTTP {resp.status}: {(await resp.text())[:320]}")
+            raise RuntimeError(
+                f"Splash HTTP {resp.status}: {(await resp.text())[:320]}"
+            )
         return await resp.json()
 
 
@@ -51,7 +54,11 @@ async def warmup():
         "        if x > 0:\n            total += x\n    return total\n"
     )
     await complete(
-        dict(messages=[dict(role="user", content=prompt)], max_tokens=100, stream=False),
+        {
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": 100,
+            "stream": False,
+        },
         "stock/warmup",
     )
 
@@ -65,24 +72,41 @@ async def smoke(turns):
         "as oldText and the complete updated function as newText. Preserve every "
         "other character. Output only the tool call."
     )
-    body = dict(
-        messages=[
-            dict(role="user", content=f"Read {path} and tell me when you're ready."),
-            dict(role="assistant", content="", tool_calls=[dict(
-                id="call_read", type="function",
-                function=dict(name="read", arguments=json.dumps(dict(path=path))),
-            )]),
-            dict(role="tool", tool_call_id="call_read", content=source),
-            dict(role="assistant", content=f"I've read {path} and I'm ready."),
-            dict(role="user", content=task),
+    body = {
+        "messages": [
+            {"role": "user", "content": f"Read {path} and tell me when you're ready."},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "call_read",
+                        "type": "function",
+                        "function": {
+                            "name": "read",
+                            "arguments": json.dumps({"path": path}),
+                        },
+                    }
+                ],
+            },
+            {"role": "tool", "tool_call_id": "call_read", "content": source},
+            {"role": "assistant", "content": f"I've read {path} and I'm ready."},
+            {"role": "user", "content": task},
         ],
-        tools=[
+        "tools": [
             tool("read", "Read the complete file.", "path"),
-            tool("edit", "Replace the unique exact occurrence of oldText in the file with newText.",
-                 "path", "oldText", "newText"),
+            tool(
+                "edit",
+                "Replace the unique exact occurrence of oldText in the file with newText.",
+                "path",
+                "oldText",
+                "newText",
+            ),
         ],
-        max_tokens=768, stream=False, reasoning_effort="none",
-    )
+        "max_tokens": 768,
+        "stream": False,
+        "reasoning_effort": "none",
+    }
     response = await complete(body, "toolwide/smoke")
     choice = response["choices"][0]
     calls = choice["message"].get("tool_calls") or []
@@ -92,7 +116,8 @@ async def smoke(turns):
     edit = json.loads(call["arguments"])
     expected = source.replace("label.lower()", "label.upper()")
     if (
-        call["name"] != "edit" or edit["path"] != path
+        call["name"] != "edit"
+        or edit["path"] != path
         or edit["oldText"].rstrip("\n") != FUNCTION
         or source.count(edit["oldText"]) != 1
         or source.replace(edit["oldText"], edit["newText"]) != expected

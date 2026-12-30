@@ -170,9 +170,7 @@ def _wire(name, path, param, value):
     )
 
 
-def proposals(
-    body: dict, *, cache: TraceCache = _CACHE
-) -> list[tuple[str, str]]:
+def proposals(body: dict, *, cache: TraceCache = _CACHE) -> list[tuple[str, str]]:
     """Rank relevant snippets. Neither a future answer nor a project path is accepted."""
     messages = body.get("messages") or []
     if not messages or not isinstance(messages, list):

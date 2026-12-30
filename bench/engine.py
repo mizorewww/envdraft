@@ -20,7 +20,8 @@ DRAFT = LOCAL / "stack-v19/draft"
 
 def environment(state, measure):
     env = {
-        k: v for k, v in os.environ.items()
+        k: v
+        for k, v in os.environ.items()
         if k in {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "USER"}
     }
     env.update(
@@ -67,23 +68,47 @@ async def serve(splash, *, measure):
             sock.bind(("127.0.0.1", port))
 
     command = [
-        str(splash / "splash"), "serve",
-        "--model", "mlx-community/Qwen4-35B-A3B-4bit",
-        "--model-dir", str(TARGET), "--draft-model", str(DRAFT),
-        "--language-only", "--served-model-name", "qwen4", "--announce-served-name",
-        "--host", "127.0.0.1", "--port", "18381",
-        "--max-concurrent-requests", "1", "--max-context", "32768",
-        "--max-cache-disk", "0", "--ple-memory", "off",
-        "--verify-rows", "all", "--reasoning-effort", "none",
-        "--sampling-default", "temperature=0",
+        str(splash / "splash"),
+        "serve",
+        "--model",
+        "mlx-community/Qwen4-35B-A3B-4bit",
+        "--model-dir",
+        str(TARGET),
+        "--draft-model",
+        str(DRAFT),
+        "--language-only",
+        "--served-model-name",
+        "qwen4",
+        "--announce-served-name",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "18381",
+        "--max-concurrent-requests",
+        "1",
+        "--max-context",
+        "32768",
+        "--max-cache-disk",
+        "0",
+        "--ple-memory",
+        "off",
+        "--verify-rows",
+        "all",
+        "--reasoning-effort",
+        "none",
+        "--sampling-default",
+        "temperature=0",
     ]
     print("Starting Splash…", flush=True)
     with tempfile.TemporaryDirectory(dir=LOCAL) as folder:
         state = Path(folder)
         with (state / "engine.log").open("wb") as log:
             proc = await asyncio.create_subprocess_exec(
-                *command, env=environment(state, measure),
-                stdout=log, stderr=log, start_new_session=True,
+                *command,
+                env=environment(state, measure),
+                stdout=log,
+                stderr=log,
+                start_new_session=True,
             )
         try:
             try:
@@ -91,7 +116,9 @@ async def serve(splash, *, measure):
             except RuntimeError:
                 print((state / "engine.log").read_text(errors="replace")[-1800:])
                 raise
-            async with gateway(state, TARGET / "tokenizer.json", measure=measure) as turns:
+            async with gateway(
+                state, TARGET / "tokenizer.json", measure=measure
+            ) as turns:
                 yield state, turns
         finally:
             if proc.returncode is None:
