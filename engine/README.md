@@ -39,6 +39,20 @@ patch in the nested Splash checkout. Both commands work without Metal or model
 weights. Repeat builds reuse that checkout. If you edited it, use a fresh path
 such as `--out .local/another-build`. The builder never resets a checkout.
 
+### Check the router without model weights
+
+After `--apply-only`, replay a deterministic synthetic fixture against the
+reference signature recorded with the full v131 implementation.
+
+```sh
+xcrun clang++ -std=c++20 -O2 -I.local/splash/runtime engine/test_router.cpp -o .local/test-router
+.local/test-router
+```
+
+This CPU test covers 36,864 routing steps in modes 0 and 29 plus 512 history
+updates. It checks host-side decisions and bookkeeping. Use the live comparison
+for token output and speed on the actual model.
+
 ## What changes in v131
 
 - `runtime/model/EnvDraft.hpp` reads a bounded token bank for one request.
