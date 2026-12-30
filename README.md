@@ -51,6 +51,8 @@ The full command restarts the engine three times and rotates the tasks. The thre
 | Three Pi tasks × three rounds, EnvDraft | 352.04 tok/s | All 9 attempts, 6 passed |
 | Only the successful Pi attempts | 268.92 tok/s | 6 attempts |
 
+On the release build the [same paired replay](bench/REPLAY.md) produced four matching outputs at 207.62 and 342.78 tok/s respectively, a **1.65×** speedup.
+
 The opening comparison is a controlled replay. The live Pi run measures EnvDraft alone. The first token of each response comes from prefill, so decode rate is `sum(tokens − requests) / sum(decode seconds)`. It excludes prefill and tool time. The failed task produced 76.5% of the output. The three live tasks can take different paths even with greedy decoding.
 
 A later rebuild completed one round at 358.84 tok/s and timed out on the third task in the next two rounds. The [evidence](evidence/) keeps these measurements separate. Treat 352.04 as the outcome of one recorded experiment. Rerunning it can give a different result.
