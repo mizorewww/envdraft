@@ -55,8 +55,13 @@ async def gateway(state, tokenizer, *, measure):
                 status=resp.status,
                 headers={"Content-Type": resp.headers["Content-Type"]},
             )
-            await output.prepare(request)
-            await forward(resp.content, output, row)
+            try:
+                await output.prepare(request)
+                await forward(resp.content, output, row)
+            except ConnectionResetError:
+                # The Pi time limit can close the client mid-turn. Cancel
+                # without creating a partial measurement or an HTTP 500.
+                raise asyncio.CancelledError from None
             if measure and mode != "stock" and resp.status == 200:
                 row["command_ms"] = await audit_turn(
                     state / "audit", seq, row["timings"]["predicted_n"]
