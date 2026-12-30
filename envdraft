@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""One entry point for the pinned Splash experiment."""
+
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+PY = ROOT / ".venv/bin/python"
+LOCAL = ROOT / ".local"
+USAGE = """Usage: ./envdraft COMMAND
+
+  report               Recompute published numbers offline with Python 3
+  setup                Install, build and verify the model files
+  smoke [--compare]    Apply a public edit in memory, optionally vs stock
+  replay               Replay the article’s function extraction vs stock
+  serve                Serve qwen4 on http://127.0.0.1:18382/v1
+  benchmark            Run three rounds of isolated Pi tasks
+    [--rounds 1|2|3] [--save .local/new.csv]
+
+Live commands run setup automatically on first use. See README.md for hardware
+and download requirements. Only benchmark needs a running Docker engine and npm."""
+
+
+def run(*cmd):
+    subprocess.run(cmd, check=True)
+
+
+def require(*tools):
+    missing = [name for name in tools if not shutil.which(name)]
+    if missing:
+        sys.exit("Missing " + ", ".join(missing) + ". See README.md for setup.")
+
+
+def build(stock=False):
+    require("git", "make", "xcrun")
+    if subprocess.call(
+        ["xcrun", "-sdk", "macosx", "metal", "-v"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    ):
+        sys.exit("Install Xcode's Metal toolchain. See engine/README.md.")
+    run(PY, "engine/build.py", *(["--stock"] if stock else []))
+
+
+def main(args):
+    os.chdir(ROOT)
+    if not args or args[0] in ("help", "-h", "--help"):
+        print(USAGE)
+        return
+    action, *opts = args
+    if args == ["report"]:
+        os.execv(sys.executable, [sys.executable, "evidence/report.py"])
+    if action not in ("setup", "smoke", "benchmark", "serve", "replay"):
+        sys.exit(USAGE)
+    if action == "benchmark":
+        import argparse
+
+        p = argparse.ArgumentParser(prog="./envdraft benchmark")
+        p.add_argument("--rounds", choices=["1", "2", "3"])
+        p.add_argument("--save")
+        p.parse_args(opts)
+    elif opts and not (action == "smoke" and opts == ["--compare"]):
+        sys.exit(USAGE)
+    if sys.platform != "darwin" or platform.machine() != "arm64":
+        sys.exit(
+            "Live inference requires Apple Silicon. Use ./envdraft report for the data."
+        )
+    if any(c.isspace() for c in str(ROOT)):
+        sys.exit("Splash Make needs a checkout in a path without spaces.")
+    if action == "benchmark":
+        require("docker", "npm")
+        run("docker", "info", "--format", "{{.ServerVersion}}")
+    setup = action == "setup"
+    if setup or not PY.exists() or not (LOCAL / "ready").exists():
+        require("uv", "curl")
+        if not PY.exists():
+            run("uv", "venv", "--python", "3.12", ".venv")
+        run("uv", "pip", "install", "--python", PY, "-r", "requirements.txt")
+        setup = True
+    os.environ["PATH"] = str(PY.parent) + os.pathsep + os.environ["PATH"]
+    if setup or not (LOCAL / "splash/build/splash").is_file():
+        build()
+    if ("--compare" in opts or action == "replay") and not (
+        LOCAL / "splash-stock/build/splash"
+    ).is_file():
+        build(stock=True)
+    if setup or not (LOCAL / "stack-v19/draft/model.safetensors").is_file():
+        cache = os.environ.get("ENVDRAFT_MODEL_CACHE")
+        run(PY, "models/prepare.py", *(["--cache-dir", cache] if cache else []))
+        (LOCAL / "ready").touch()
+    if action == "replay":
+        os.execv(PY, [str(PY), "-m", "bench.replay"])
+    if action != "setup":
+        os.execv(PY, [str(PY), "-m", "bench.run", *args])
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except subprocess.CalledProcessError as e:
+        sys.exit(e.returncode)
+    except KeyboardInterrupt:
+        sys.exit(130)
