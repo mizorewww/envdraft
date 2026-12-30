@@ -82,3 +82,16 @@ isolate the effect of changing patches.
 
 Both runs reproduced the original token counts and verification step
 counts on `extract` and `exit`. Neither contributes to the headline rate.
+
+## Three-round retest of the release patch
+
+[release.csv](release.csv) records a fresh run of the [three live
+tasks](../bench/README.md#three-live-tasks) with the smaller patch on
+the same M3 Max. Six of nine attempts passed. The first and third rounds
+reached 292.19 and 276.51 tok/s. In both, Pi finished `single` but failed
+its tests. In the second round `single` timed out. The run has no pooled
+score and did not reproduce the headline speed.
+
+Pi took different paths across the two complete rounds. For example,
+`single` produced 15,598 net tokens in round one and 8,604 in round three.
+Use the paired replays above to compare identical edits.

@@ -146,3 +146,5 @@ if __name__ == "__main__":
     print("\nPre-release integration checks, separate from the article runs")
     live("full.csv", 1)
     live("slim.csv", 1)
+    print("\nThree-round retest with the release patch")
+    live("release.csv", 3)
