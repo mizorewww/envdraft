@@ -1,0 +1,3 @@
+aiohttp==3.14.5
+tokenizers==0.22.2
+-r models/requirements.txt
