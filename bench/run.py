@@ -9,9 +9,9 @@ from pathlib import Path
 
 from bench.commit_jobs import jobs
 from bench.container import prepare_image, task
-from bench.engine import DRAFT, LOCAL, TARGET, serve
+from bench.engine import DRAFT, LOCAL, STOCK_DRAFT, TARGET, serve
 from bench.metrics import COLUMNS, REPETITIONS, STAGES, aggregate, metrics
-from bench.smoke import smoke, warmup
+from bench.smoke import edit_request, smoke, warmup
 from router.gateway import ENDPOINT
 
 
@@ -80,7 +80,22 @@ async def main():
     parser.add_argument(
         "--rounds", type=int, choices=[1, 2, 3], help="restarts, default 3"
     )
+    parser.add_argument(
+        "--compare",
+        action="store_true",
+        help="smoke only: run the same edit on unmodified Splash first",
+    )
     args = parser.parse_args()
+    stock = LOCAL / "splash-stock"
+    if args.compare:
+        if args.action != "smoke":
+            parser.error("--compare applies only to smoke")
+        if not (stock / "build/splash").is_file():
+            parser.error(
+                "Build the unmodified server with python engine/build.py --stock first."
+            )
+        if not STOCK_DRAFT.is_dir():
+            parser.error("Prepare the original DFlash2 model first.")
     args.splash = args.splash.expanduser().resolve()
     if not (args.splash / "build/splash").is_file():
         parser.error("Build the v131 overlay with python engine/build.py first.")
@@ -91,13 +106,24 @@ async def main():
         return await benchmark(args)
     if args.rounds or args.save:
         parser.error("--rounds and --save apply only to benchmark")
-    async with serve(args.splash, measure=args.action == "smoke") as (_, turns):
-        if args.action == "serve":
+    if args.action == "serve":
+        async with serve(args.splash, measure=False):
             print(f"Qwen4 available at {ENDPOINT} (Ctrl-C to quit)", flush=True)
             await asyncio.Event().wait()
-        else:
-            await warmup()
-            await smoke(turns)
+    print("Smoke only: one synthetic assistant turn editing labels.py in memory.")
+    body = edit_request()
+    if args.compare:
+        async with serve(stock, measure=False, stock=True) as (_, turns):
+            baseline, old_result, old_passed = await smoke(turns, body)
+    async with serve(args.splash, measure=True) as (_, turns):
+        output, result, passed = await smoke(turns, body)
+    if args.compare:
+        same = output == baseline
+        same_file = result is not None and old_result == result
+        print(f"Identical assistant text, tool functions and finish reason: {same}")
+        print(f"Identical edited file: {same_file}")
+        return int(not (same and same_file and passed and old_passed))
+    return int(not passed)
 
 
 if __name__ == "__main__":

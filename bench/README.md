@@ -10,6 +10,17 @@ Start at the repository root after [setup](../README.md). Only `benchmark` needs
 
 This supplies a synthetic file read, asks Qwen4 for one `edit` call, applies it to an in-memory string and compares the entire resulting file. It never executes model output. The single-turn speed is only a sanity check.
 
+To compare the same edit on the unmodified upstream revision, build it once and run the paired check.
+
+```sh
+.venv/bin/python engine/build.py --stock
+.venv/bin/python -m bench.run smoke --compare
+```
+
+Both runs use the same target, greedy settings, warm-up and chat request. Stock Splash runs first with the original DFlash2 and automatic verification width. The patched server runs second with v19, the CPU candidates and wide verification. This compares the two complete configurations on one example. It cannot attribute a speedup to any one change.
+
+The command checks the assistant text, finish reason, tool names and arguments, ignoring generated call IDs. It separately checks the resulting file against the expected source. A mismatch in either check exits with status 1. Matching outputs here say nothing about other prompts or internal token IDs.
+
 ## Try it interactively
 
 ```sh

@@ -16,14 +16,17 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".local"
 TARGET = LOCAL / "Qwen4-35B-A3B-4bit"
 DRAFT = LOCAL / "stack-v19/draft"
+STOCK_DRAFT = LOCAL / "Qwen4-35B-A3B-DFlash2"
 
 
-def environment(state, measure):
+def environment(state, measure, stock):
     env = {
         k: v
         for k, v in os.environ.items()
         if k in {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "USER"}
     }
+    if stock:
+        return env
     env.update(
         ENVDRAFT_BANK=str(state / "request.bin"),
         ENVDRAFT_WIDE="1",
@@ -61,7 +64,7 @@ async def ready(process):
 
 
 @asynccontextmanager
-async def serve(splash, *, measure):
+async def serve(splash, *, measure, stock=False):
     for port in (18381, 18382):
         with socket.socket() as sock:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -75,7 +78,7 @@ async def serve(splash, *, measure):
         "--model-dir",
         str(TARGET),
         "--draft-model",
-        str(DRAFT),
+        str(STOCK_DRAFT if stock else DRAFT),
         "--language-only",
         "--served-model-name",
         "qwen4",
@@ -93,19 +96,19 @@ async def serve(splash, *, measure):
         "--ple-memory",
         "off",
         "--verify-rows",
-        "all",
+        "auto" if stock else "all",
         "--reasoning-effort",
         "none",
         "--sampling-default",
         "temperature=0",
     ]
-    print("Starting Splash…", flush=True)
+    print("Starting stock Splash…" if stock else "Starting v131…", flush=True)
     with tempfile.TemporaryDirectory(dir=LOCAL) as folder:
         state = Path(folder)
         with (state / "engine.log").open("wb") as log:
             proc = await asyncio.create_subprocess_exec(
                 *command,
-                env=environment(state, measure),
+                env=environment(state, measure, stock),
                 stdout=log,
                 stderr=log,
                 start_new_session=True,
@@ -116,6 +119,9 @@ async def serve(splash, *, measure):
             except RuntimeError:
                 print((state / "engine.log").read_text(errors="replace")[-1800:])
                 raise
+            if stock:
+                yield state, None
+                return
             async with gateway(
                 state, TARGET / "tokenizer.json", measure=measure
             ) as turns:

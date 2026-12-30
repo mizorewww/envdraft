@@ -4,7 +4,7 @@ import json
 
 from aiohttp import ClientSession
 
-from router.gateway import ENDPOINT
+from router.gateway import ENDPOINT, ENGINE
 
 FUNCTION = """def label_order(record):
     name = record.get("name", "").strip()
@@ -37,9 +37,12 @@ def tool(name, description, *fields):
     }
 
 
-async def complete(body, prefix):
-    url = ENDPOINT.replace("/v1", f"/{prefix}/v1") + "/chat/completions"
-    async with ClientSession() as client, client.post(url, json=body) as resp:
+async def complete(body, mode, tag, *, stock=False):
+    # Send identical chat JSON to both engines. Stock bypasses the candidate gateway.
+    payload = {**body, "model": "qwen4", "temperature": 0, "cache_salt": tag}
+    base = ENGINE if stock else ENDPOINT.removesuffix("/v1") + f"/{mode}/{tag}"
+    url = base + "/v1/chat/completions"
+    async with ClientSession() as client, client.post(url, json=payload) as resp:
         if resp.status != 200:
             raise RuntimeError(
                 f"Splash HTTP {resp.status}: {(await resp.text())[:320]}"
@@ -47,7 +50,7 @@ async def complete(body, prefix):
         return await resp.json()
 
 
-async def warmup():
+async def warmup(*, stock=False):
     prompt = (
         "Return only the following Python source, unchanged.\n\n"
         "def score(xs):\n    total = 0\n    for x in xs:\n"
@@ -59,11 +62,13 @@ async def warmup():
             "max_tokens": 100,
             "stream": False,
         },
-        "stock/warmup",
+        "stock",
+        "warmup",
+        stock=stock,
     )
 
 
-async def smoke(turns):
+def edit_request():
     source = FUNCTION + "\n"
     path = "labels.py"
     task = (
@@ -72,7 +77,7 @@ async def smoke(turns):
         "as oldText and the complete updated function as newText. Preserve every "
         "other character. Output only the tool call."
     )
-    body = {
+    return {
         "messages": [
             {"role": "user", "content": f"Read {path} and tell me when you're ready."},
             {
@@ -107,24 +112,56 @@ async def smoke(turns):
         "stream": False,
         "reasoning_effort": "none",
     }
-    response = await complete(body, "toolwide/smoke")
-    choice = response["choices"][0]
-    calls = choice["message"].get("tool_calls") or []
-    if choice["finish_reason"] != "tool_calls" or len(calls) != 1:
-        raise RuntimeError("Expected one completed tool call")
-    call = calls[0]["function"]
-    edit = json.loads(call["arguments"])
-    expected = source.replace("label.lower()", "label.upper()")
+
+
+def apply(choice):
+    """Return the edited string or None. All model output is treated as data."""
+    message = choice["message"]
+    calls = message.get("tool_calls") or []
     if (
-        call["name"] != "edit"
-        or edit["path"] != path
-        or edit["oldText"].rstrip("\n") != FUNCTION
-        or source.count(edit["oldText"]) != 1
-        or source.replace(edit["oldText"], edit["newText"]) != expected
+        choice["finish_reason"] != "tool_calls"
+        or len(calls) != 1
+        or (message.get("content") or "").strip()
     ):
-        raise RuntimeError("The proposed edit did not reproduce the expected file")
-    [record] = await turns("smoke")
-    t = record["timings"]
+        return None
+    source = FUNCTION + "\n"
+    try:
+        call = calls[0]["function"]
+        edit = json.loads(call["arguments"])
+        if (
+            call["name"] == "edit"
+            and edit["path"] == "labels.py"
+            and edit["oldText"].rstrip("\n") == FUNCTION
+            and source.count(edit["oldText"]) == 1
+        ):
+            return source.replace(edit["oldText"], edit["newText"])
+    except (TypeError, KeyError, ValueError, AttributeError):
+        pass
+    return None
+
+
+async def smoke(turns, body):
+    stock = turns is None
+    await warmup(stock=stock)
+    response = await complete(body, "toolwide", "smoke", stock=stock)
+    if not stock:
+        [record] = await turns("smoke")
+        if record["timings"] != response["timings"]:
+            raise RuntimeError("Splash and gateway timing records disagree")
+    t = response["timings"]
     speed = 1000 * (t["predicted_n"] - 1) / t["predicted_ms"]
-    print(f"Verified one in-memory edit to {path}: label.lower() → label.upper()")
-    print(f"Smoke only: {speed:.2f} tok/s (one synthetic assistant turn)")
+    choice = response["choices"][0]
+    message = choice["message"]
+    output = (
+        choice["finish_reason"],
+        message.get("content"),
+        [call["function"] for call in message.get("tool_calls") or []],
+    )
+    result = apply(choice)
+    passed = result == (FUNCTION + "\n").replace("label.lower()", "label.upper()")
+    label = "Stock Splash + original DFlash2" if stock else "v131 + v19"
+    print(
+        f"{label}: {speed:.2f} tok/s, {t['predicted_n'] - 1} decoded, edit {'verified' if passed else 'failed'}",
+        flush=True,
+    )
+    return output, result, passed
