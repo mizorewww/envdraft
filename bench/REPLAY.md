@@ -28,18 +28,31 @@ engine. The ratio is printed only when all four streams complete with one
 argument strings. Server-generated response IDs are ignored. A mismatch stops
 the comparison and exits nonzero.
 
-## One M3 Max run
+## Separate pre-release check on 2026-12-30
+
+We reran the public command on an Apple M3 Max with 40 GPU cores and
+128 GiB of unified memory, running macOS 27.2.1 and Xcode 27.3 (27C47).
+The harness used Python 3.12.13. Both Splash servers used Python 3.13.14
+and the [same upstream revision](../engine/README.md). Each ran the same
+[4-bit Qwen4-35B-A3B target](../models/README.md) with one request at a time,
+greedy decoding, reasoning off and a 32,768-token context limit. Stock used
+`--verify-rows auto`. The v131 overlay used `--verify-rows all` and the
+[benchmark flags](engine.py).
 
 All four completions matched. Each had 3,827 uncached input tokens and
 793 decoded tokens after the first emission.
 
-| Run | Stock Splash with DFlash2 | v131 with v19 |
-| --- | ---: | ---: |
-| Stock first | 209.27 tok/s | 346.24 tok/s |
-| v131 first | 205.99 tok/s | 339.39 tok/s |
-| Pooled | 207.62 tok/s | 342.78 tok/s |
+| Order | Server and draft | Decode time | Decode throughput |
+| ---: | --- | ---: | ---: |
+| 1 | Stock Splash with DFlash2 | 3,789.314 ms | 209.27 tok/s |
+| 2 | v131 with v19 | 2,290.312 ms | 346.24 tok/s |
+| 3 | v131 with v19 | 2,336.563 ms | 339.39 tok/s |
+| 4 | Stock Splash with DFlash2 | 3,849.757 ms | 205.99 tok/s |
 
-That gives a 1.65× speedup for this single edit. The live task also includes
+Across the two pairs, stock reached 207.62 tok/s and v131 reached 342.78 tok/s,
+a 1.65× speedup for this single edit. These measurements are independent of
+the original blog run. The check has no speed threshold. Other workloads
+and chip temperature can affect your times. The live task also includes
 other model turns, file reads, tool execution and validation.
 
 ## Input provenance
