@@ -1,4 +1,4 @@
-# Replay the extract edit
+# Compare two engines on the same Python edit
 
 After [preparing the models](../models/README.md) and [building both versions of Splash](../engine/README.md), run this from the repository root with both local ports free.
 
@@ -27,6 +27,26 @@ engine. The ratio is printed only when all four streams complete with one
 `edit` call, matching counts, identical text and reasoning, and byte-identical
 argument strings. Server-generated response IDs are ignored. A mismatch stops
 the comparison and exits nonzero.
+
+## Fresh clone of v1.0.0
+
+This is the run shown on the [project home page](../README.md). It used an
+anonymous checkout of [v1.0.0](https://github.com/mizorewww/envdraft/releases/tag/v1.0.0)
+on the M3 Max listed below. We built both engines from source, verified the
+cached public model files and downloaded the draft update from the release.
+The merged draft matched its [published checksum](../models/README.md).
+
+| Run | Engine | Input tokens | Decoded tokens | Decode time | Tokens/s |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Splash | 3,827 | 793 | 3,547.330 ms | 223.55 |
+| 2 | EnvDraft | 3,827 | 793 | 2,120.993 ms | 373.88 |
+| 3 | EnvDraft | 3,827 | 793 | 2,072.868 ms | 382.56 |
+| 4 | Splash | 3,827 | 793 | 3,821.376 ms | 207.52 |
+
+All four edits matched. Each engine decoded 1,586 tokens in total.
+Dividing 7,368.706 ms by 4,193.861 ms gives **1.76×**. The mean decode
+times per edit were 3.68 s and 2.10 s. These are measurements from one
+machine. The comparison checks output agreement and has no speed threshold.
 
 ## Separate pre-release check on 2026-12-30
 

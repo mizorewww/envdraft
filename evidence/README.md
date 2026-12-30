@@ -95,3 +95,13 @@ score and did not reproduce the headline speed.
 Pi took different paths across the two complete rounds. For example,
 `single` produced 15,598 net tokens in round one and 8,604 in round three.
 Use the paired replays above to compare identical edits.
+
+## Fresh clone of v1.0.0
+
+The [paired edit](../bench/REPLAY.md#fresh-clone-of-v100) checks the two
+engines on one identical request. A separate run of `./envdraft benchmark`
+allowed the coding agent to choose its own actions. The first round reached
+294.93 tok/s. The single-configuration task timed out in rounds two and three.
+Six of nine attempts passed. [These nine records](reader.csv) are separate
+from the historical CSVs distributed with the tagged release. No three-round
+rate can be computed for this run.
