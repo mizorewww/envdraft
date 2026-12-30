@@ -1,0 +1,2583 @@
+diff --git a/runtime/metal/abi/ExecutionGeometry.h b/runtime/metal/abi/ExecutionGeometry.h
+index 315530338d14a8bb6081374f5fe8b10bff0c0aea..99fd19fc6fe66eb6e07ed07d31aa8295aed70d1a 100644
+--- a/runtime/metal/abi/ExecutionGeometry.h
++++ b/runtime/metal/abi/ExecutionGeometry.h
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #pragma once
+ 
+ // Constants shared by host and shader compilation.
+@@ -7,8 +8,8 @@
+ #define SPLASH_DRAFT_PROPOSAL_TOKENS 7u
+ #define SPLASH_DRAFT_MOST_PROPOSAL_TOKENS (SPLASH_DRAFT_LONG_QUERY_ROWS - 1u)
+ // The most rows of a lane's verify block: its anchor and the chain or tree proposed after it.
+-#define SPLASH_TARGET_VERIFY_ROWS 16u
+-// Rows held by the narrow GDN decode kernels (kernels/decode/gdn.metal, those without _r16).
++#define SPLASH_TARGET_VERIFY_ROWS 32u
++// Rows held by the narrow GDN decode kernels (kernels/decode/gdn.metal, those without _r16 or _r32).
+ #define SPLASH_GDN_NARROW_ROWS 8u
+ // Four times the targets' native window, the most YaRN serves.
+ #define SPLASH_MAXIMUM_CONTEXT_TOKENS 1048576u
+@@ -17,9 +18,9 @@
+   (SPLASH_TARGET_VERIFY_ROWS - 1u)
+ #define SPLASH_MAXIMUM_PHYSICAL_KV_TOKENS                                  \
+   (SPLASH_MAXIMUM_CONTEXT_TOKENS + SPLASH_SPECULATIVE_SCRATCH_TOKENS)
+-// draft_verify_rows takes a thread a verify row (64 x 16 = 1,024, the most),
++// draft_verify_rows takes a thread a verify row (32 x 32 = 1,024, the most),
+ // and DraftTreeParams must fit in 4 KB inline.
+-#define SPLASH_MAXIMUM_BATCH_WIDTH 64u
++#define SPLASH_MAXIMUM_BATCH_WIDTH 32u
+ #define SPLASH_MAXIMUM_STEP_ROWS 512u
+ #define SPLASH_DEFAULT_LANES 4u
+ #define SPLASH_PREFILL_TOKEN_BUDGET 2048u
+@@ -57,3 +58,5 @@
+ #define SPLASH_STAGED_NORM_WIDTH 2048u
+ #define SPLASH_STAGED_NORM_ROWS 64u
+ #define SPLASH_STAGED_NORM_THREADS 1024u
++
++#define SPLASH_RELATIVE_VERIFY_ROWS 16u
+diff --git a/runtime/metal/kernels/common/gdn_decode.h b/runtime/metal/kernels/common/gdn_decode.h
+index 1fffc9410b80eb6b8699c1795280937167d7a1c2..6d324429f58760c52effb0d8f075fcebc12f2ec5 100644
+--- a/runtime/metal/kernels/common/gdn_decode.h
++++ b/runtime/metal/kernels/common/gdn_decode.h
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #pragma once
+ 
+ #include "metal/abi/KernelABI.h"
+@@ -31,12 +32,12 @@ template <uint HeadDim, uint Rows> struct GdnDecodeShared {
+   bfloat queries[Rows * HeadDim];
+   bfloat keys[Rows * HeadDim];
+   bfloat values[HeadDim * Rows];
+-  bfloat rows[Rows * HeadDim];
++  bfloat rows[Rows == 32 ? 1 : Rows * HeadDim];
+   float decay[Rows];
+   bfloat beta[Rows];
+   uint paths[Rows];
+   float coefficients[Rows * Rows];
+-  GdnPendingShared<HeadDim, Rows> pending;
++  GdnPendingShared<HeadDim, Rows == 32 ? 1 : Rows> pending;
+ };
+ 
+ // One layer's tape of one lane's step (metal/abi/GDN.h).
+@@ -123,7 +124,7 @@ inline void gdn_decode_prologue(
+   constexpr uint Passes = gdn_decode_passes<Rows, Simdgroups>();
+   for (uint pass = 0; pass < Passes; ++pass) {
+     const uint token = simd_group + pass * Simdgroups;
+-    if (token < uint(popcount(pending_path)))
++    if constexpr (Rows <= 16) if (token < uint(popcount(pending_path)))
+       gdn_load_pending<KeyHeads, ValueHeads, HeadDim, Rows>(
+           pending_tape, shared.pending, token, splash_path_row(pending_path, token), value_head, lane);
+ 
+@@ -213,14 +214,14 @@ template <uint Steps> __attribute__((always_inline)) inline uint gdn_first_colum
+ }
+ 
+ // `row` points at the lane's first column.
+-template <uint Steps> inline float2 gdn_row_pair(threadgroup const bfloat *row, uint step) {
++template <uint Steps, class Source> inline float2 gdn_row_pair(Source row, uint step) {
+   constexpr uint Columns = 128 / Steps;
+   return float2(float(row[Columns * step]), float(row[Columns * step + 1]));
+ }
+ 
+ // Sums a row in eight parts that meet in pairs, then over the four lanes that share it: fewer parts round worse.
+-template <uint Steps>
+-inline float gdn_row_product(thread const float2 (&state)[Steps], threadgroup const bfloat *row) {
++template <uint Steps, class Source>
++inline float gdn_row_product(thread const float2 (&state)[Steps], Source row) {
+ #pragma clang fp reassociate(off)
+   constexpr uint Parts = Steps / 4;
+   float2 parts[Parts] = {};
+@@ -243,8 +244,8 @@ inline float gdn_row_product(thread const float2 (&state)[Steps], threadgroup co
+ 
+ // S = d S + b (v - d S k) k'. The operations are fused and ordered as written, so that every kernel that folds or
+ // reads a state takes the same bits.
+-template <uint Steps>
+-inline void gdn_advance_row(thread float2 (&state)[Steps], threadgroup const bfloat *key, float value, float decay,
++template <uint Steps, class Source>
++inline void gdn_advance_row(thread float2 (&state)[Steps], Source key, float value, float decay,
+                             float beta) {
+ #pragma clang fp reassociate(off)
+   const float delta = fma(-decay, gdn_row_product(state, key), value) * beta;
+@@ -263,13 +264,17 @@ inline void gdn_fold_rows(thread float2 (&state)[Steps], threadgroup const GdnPe
+ 
+ template <uint HeadDim, uint Rows>
+ inline void gdn_read_chain(thread float2 (&state)[HeadDim / 8], threadgroup GdnDecodeShared<HeadDim, Rows> &shared,
+-                           uint rows, uint value_dim, sgmatrix::Lane at) {
++                           uint rows, uint value_dim, sgmatrix::Lane at, device bfloat *temp, uint stride) {
+   for (uint token = 0; token < rows; ++token) {
+     gdn_advance_row(state, shared.keys + token * HeadDim + at.fn, float(shared.values[value_dim * Rows + token]),
+                     shared.decay[token], float(shared.beta[token]));
+     const float output = gdn_row_product(state, shared.queries + token * HeadDim + at.fn);
+     if (at.fn == 0)
+-      shared.rows[token * HeadDim + value_dim] = bfloat(output);
++      {
++        auto v = bfloat(output);
++        if constexpr (Rows == 32) temp[token * stride + value_dim] = v;
++        else shared.rows[token * HeadDim + value_dim] = v;
++      }
+   }
+ }
+ 
+@@ -278,7 +283,7 @@ inline void gdn_read_chain(thread float2 (&state)[HeadDim / 8], threadgroup GdnD
+ template <uint Blocks, uint HeadDim, uint Rows>
+ inline void gdn_read_block(thread const float2 (&state)[HeadDim / 8],
+                            threadgroup GdnDecodeShared<HeadDim, Rows> &shared, uint rows, uint value_dim,
+-                           sgmatrix::Lane at) {
++                           sgmatrix::Lane at, device bfloat *temp, uint stride) {
+   constexpr uint Steps = HeadDim / 8;
+   threadgroup const float *transformed = reinterpret_cast<threadgroup const float *>(shared.queries);
+   float2 outputs[Blocks] = {};
+@@ -299,16 +304,21 @@ inline void gdn_read_block(thread const float2 (&state)[HeadDim / 8],
+     for (uint i = 0; i < 2; ++i) {
+       const uint token = 8 * n + at.fn + i;
+       if (token < rows)
+-        shared.rows[token * HeadDim + value_dim] = bfloat(outputs[n][i]);
++        {
++        auto v = bfloat(outputs[n][i]);
++        if constexpr (Rows == 32) temp[token * stride + value_dim] = v;
++        else shared.rows[token * HeadDim + value_dim] = v;
++      }
+     }
+ }
+ 
+ // Eight state rows a simdgroup at a time: the pending rows advance the state, which goes to state_out, then the
+ // block's rows read it. The next rows' state loads only then, to save registers.
+-template <uint HeadDim, uint Rows, class State, uint Simdgroups>
++template <uint KeyHeads, uint ValueHeads, uint HeadDim, uint Rows, class State, uint Simdgroups>
+ inline void gdn_decode_scan(device const State *state_in, device State *state_out,
+                             threadgroup GdnDecodeShared<HeadDim, Rows> &shared, uint pending, uint rows, bool direct,
+-                            uint value_head, uint lane, uint simd_group) {
++                            uint value_head, uint lane, uint simd_group, GdnTape tape,
++                            uint pending_path, device bfloat *temp) {
+   constexpr uint Steps = HeadDim / 8, Batches = Steps / Simdgroups;
+   const sgmatrix::Lane at = sgmatrix::lane_map(lane);
+   const auto value_dim = [&](uint batch) { return 8 * (batch * Simdgroups + simd_group) + at.fm; };
+@@ -320,15 +330,26 @@ inline void gdn_decode_scan(device const State *state_in, device State *state_ou
+     float2 state[Steps];
+     for (uint step = 0; step < Steps; ++step)
+       state[step] = float2(*reinterpret_cast<device const vec<State, 2> *>(state_in + first(batch) + 8 * step));
+-    gdn_fold_rows(state, shared.pending, pending, value_dim(batch), at);
++    if constexpr (Rows == 32) {
++      constexpr uint Kv = (KeyHeads + ValueHeads) * HeadDim;
++      const uint key = (value_head / (ValueHeads / KeyHeads)) * HeadDim + gdn_first_column<Steps>(at);
++      const uint val = (KeyHeads + value_head) * HeadDim + value_dim(batch);
++      for (uint r = 0; r < pending; ++r) {
++        uint row = splash_path_row(pending_path, r);
++        gdn_advance_row(state, tape.kv + row * Kv + key, float(tape.kv[row * Kv + val]),
++                        tape.decay[row * ValueHeads + value_head], float(tape.beta[row * ValueHeads + value_head]));
++      }
++    } else {
++      gdn_fold_rows(state, shared.pending, pending, value_dim(batch), at);
++    }
+     for (uint step = 0; step < Steps; ++step)
+       *reinterpret_cast<device vec<State, 2> *>(state_out + first(batch) + 8 * step) = vec<State, 2>(state[step]);
+     if (direct)
+-      gdn_read_chain(state, shared, rows, value_dim(batch), at);
++      gdn_read_chain(state, shared, rows, value_dim(batch), at, temp, ValueHeads * HeadDim);
+     else if (rows > 8)
+-      gdn_read_block<Rows / 8>(state, shared, rows, value_dim(batch), at);
++      gdn_read_block<Rows / 8>(state, shared, rows, value_dim(batch), at, temp, ValueHeads * HeadDim);
+     else
+-      gdn_read_block<1>(state, shared, rows, value_dim(batch), at);
++      gdn_read_block<1>(state, shared, rows, value_dim(batch), at, temp, ValueHeads * HeadDim);
+   }
+ }
+ 
+@@ -393,13 +414,13 @@ inline void gdn_decode_gate(threadgroup GdnDecodeShared<HeadDim, Rows> &shared,
+                             device const W *norm_weight, device bfloat *hidden,
+                             bool tiled, bool sigmoid_gate, uint value_head, uint lane,
+                             uint token) {
+-  threadgroup bfloat *row = shared.rows + token * HeadDim + lane;
++  threadgroup bfloat *row = (Rows == 32 ? shared.queries : shared.rows) + token * HeadDim + lane;
+   device const bfloat *gate = packed + token * PackedWidth + ConvDim + value_head * HeadDim + lane;
+   device bfloat *output =
+       hidden + (ulong(token) * ValueHeads + gdn_output_head<KeyHeads, ValueHeads>(value_head, tiled)) * HeadDim + lane;
+   float4 value, weight, z;
+   for (uint g = 0; g < HeadDim / 32; ++g) {
+-    value[g] = float(row[32 * g]);
++    value[g] = Rows == 32 ? float(output[32 * g]) : float(row[32 * g]);
+     weight[g] = float(norm_weight[32 * g + lane]);
+     z[g] = float(gate[32 * g]);
+   }
+@@ -463,11 +484,16 @@ inline void gdn_decode_batch_phase(
+   const bool direct = rows <= kGdnDirectRead && gdn_decode_chain(shared, rows, lane);
+   if (!direct)
+     gdn_decode_transform<HeadDim, Rows, Simdgroups>(shared, rows, lane, simd_group);
+-  gdn_decode_scan<HeadDim, Rows, State, Simdgroups>(state_in, state_out, shared, pending, rows, direct, group.x, lane,
+-                                                    simd_group);
+-  threadgroup_barrier(mem_flags::mem_threadgroup);
+-  // No barrier past here: a simdgroup's rows past the block's are done.
+   const bool tiled = (params.flags & GDN_TILED_HEADS) != 0;
++  device bfloat *temp = lane_hidden + gdn_output_head<KeyHeads, ValueHeads>(group.x, tiled) * HeadDim;
++  gdn_decode_scan<KeyHeads, ValueHeads, HeadDim, Rows, State, Simdgroups>(
++      state_in, state_out, shared, pending, rows, direct, group.x, lane,
++      simd_group, pending_tape, pending_path, temp);
++  if constexpr (Rows == 32)
++    threadgroup_barrier(mem_flags::mem_device | mem_flags::mem_threadgroup);
++  else
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++  threadgroup const bfloat *gated_rows = Rows == 32 ? shared.queries : shared.rows;
+   constexpr uint Passes = gdn_decode_passes<Rows, Simdgroups>();
+   for (uint pass = 0; pass < Passes; ++pass) {
+     const uint token = simd_group + pass * Simdgroups;
+@@ -487,7 +513,7 @@ inline void gdn_decode_batch_phase(
+         const uint local = token * HeadDim + g * 64 + 2 * lane;
+         Table::write(table + ulong(tile) * ValueWidth * gguf_sg::kRows,
+                      sums + ulong(tile) * Table::sums_per_tile(ValueWidth), ValueWidth,
+-                     column / 64, row % gguf_sg::kRows, lane, shared.rows[local], shared.rows[local + 1]);
++                     column / 64, row % gguf_sg::kRows, lane, gated_rows[local], gated_rows[local + 1]);
+       }
+     }
+   }
+@@ -527,15 +553,19 @@ inline void gdn_decode_batch_phase(
+     GDN_DECODE_BODY(KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, Rows, table, sums, Layout, W, State, \
+                     Simdgroups) \
+   }
+-// Each entry over an fp32 or a bf16 state (_bf16_state), of the narrow rows or a verify block's (_r16).
++// Each entry over an fp32 or a bf16 state (_bf16_state), of the narrow rows or a verify block's (_r16 or _r32).
+ #define GDN_DECODE_STATES(Kernel, Name, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, Simdgroups, ...) \
+   Kernel(Name, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, SPLASH_GDN_NARROW_ROWS, __VA_ARGS__, float, \
+          Simdgroups) \
+   Kernel(Name##_bf16_state, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, SPLASH_GDN_NARROW_ROWS, \
+          __VA_ARGS__, bfloat, Simdgroups) \
+-  Kernel(Name##_r16, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, SPLASH_TARGET_VERIFY_ROWS, __VA_ARGS__, \
++  Kernel(Name##_r16, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, 16u, __VA_ARGS__, \
++         float, Simdgroups) \
++  Kernel(Name##_bf16_state_r16, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, 16u, \
++         __VA_ARGS__, bfloat, Simdgroups) \
++  Kernel(Name##_r32, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, SPLASH_TARGET_VERIFY_ROWS, __VA_ARGS__, \
+          float, Simdgroups) \
+-  Kernel(Name##_bf16_state_r16, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, SPLASH_TARGET_VERIFY_ROWS, \
++  Kernel(Name##_bf16_state_r32, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, SPLASH_TARGET_VERIFY_ROWS, \
+          __VA_ARGS__, bfloat, Simdgroups)
+ // Every compiled shape (ops/GDN.cpp kCompiledGdn), with bf16 or F32 norms (_f32); a TableEntry also writes the
+ // out-projection's table.
+diff --git a/runtime/metal/kernels/common/gguf_staged_tile.h b/runtime/metal/kernels/common/gguf_staged_tile.h
+index 3abb121deb9a6bc5580387b1300fecc62462176c..cd8b1da023a8e843ef50613b1e2aa4c07525a65b 100644
+--- a/runtime/metal/kernels/common/gguf_staged_tile.h
++++ b/runtime/metal/kernels/common/gguf_staged_tile.h
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #pragma once
+ #include "metal/abi/Gguf.h"
+ #include "metal/kernels/common/gguf_staged.h"
+@@ -127,7 +128,7 @@ inline void gguf_staged_steps(Input input, device uchar *w0, device uchar *w1, d
+   device uchar *tw1 = w1 + (ulong(plane_tile) * groups * QUANT_TILE_ROWS + plane_row) * F::P1;
+   device uchar *tmeta = meta + (ulong(plane_tile) * units * QUANT_TILE_ROWS + plane_row) * F::MetaBytes;
+   tensor<threadgroup half, dextents<int, 2>, tensor_inline> bt0(stage, dextents<int, 2>{KS, Cols}, array<int, 2>{1, KS});
+-  tensor<threadgroup half, dextents<int, 2>, tensor_inline> bt1(stage + KS * Cols, dextents<int, 2>{KS, Cols}, array<int, 2>{1, KS});
++  tensor<threadgroup half, dextents<int, 2>, tensor_inline> bt1(kCoherentInput<Input> ? stage : stage + KS * Cols, dextents<int, 2>{KS, Cols}, array<int, 2>{1, KS});
+   auto b0 = bt0.slice<KS, Cols>(0, 0), b1 = bt1.slice<KS, Cols>(0, 0);
+   // Per item: the payload of the step it stages next and that step's meta unit.
+   typename F::Payload packed[IPT]; typename F::Meta hdr[IPT];
+diff --git a/runtime/metal/kernels/common/kv_paging.h b/runtime/metal/kernels/common/kv_paging.h
+index 51728e306ed80a5195f2008cee9053e5927ed83c..11e9183cab1342036e3754cfa345c7ea89034bf4 100644
+--- a/runtime/metal/kernels/common/kv_paging.h
++++ b/runtime/metal/kernels/common/kv_paging.h
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #pragma once
+ 
+ #include "metal/abi/ExecutionGeometry.h"
+@@ -61,7 +62,7 @@ template <typename CacheElement, uint HeadDim> constexpr uint splash_kv_scale_by
+   using Format = SplashKvFormat<CacheElement>;
+   static_assert(!Format::ScaleBlock || HeadDim % Format::ScaleBlock == 0, "a head holds whole scale blocks");
+   return Format::TokenScales ? sizeof(typename Format::Scale)
+-                             : Format::ScaleBlock ? HeadDim / Format::ScaleBlock * sizeof(typename Format::Scale) : 0;
++                             : Format::ScaleBlock ? HeadDim / (Format::ScaleBlock ? Format::ScaleBlock : 1) * sizeof(typename Format::Scale) : 0;
+ }
+ 
+ template <typename CacheElement, bool ValuesTokenMajor> constexpr bool splash_kv_in_blocks() {
+diff --git a/runtime/metal/kernels/common/moe_gguf_expert_tile.h b/runtime/metal/kernels/common/moe_gguf_expert_tile.h
+index 7bea60fcfe32792c1ab91510222687e0a57c4be5..cd9bcfdcac5389d94e9c109a93d908ed854355ca 100644
+--- a/runtime/metal/kernels/common/moe_gguf_expert_tile.h
++++ b/runtime/metal/kernels/common/moe_gguf_expert_tile.h
+@@ -1,8 +1,66 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #pragma once
+ #include "metal/kernels/common/gguf_column_tile.h"
+ #include "metal/kernels/common/gguf_staged_tile.h"
+ #include "metal/kernels/common/moe_expert_slab.h"
+ 
++constant uint kMoeDownColumnTiles [[function_constant(MOE_CONSTANT_DOWN_COLUMN_TILES)]];
++// Qwen4 AF4G64, 8 x K by 32 x K. Keep W and X in registers through
++// W * transpose(X). Clamp both rows before reading a chained down input.
++// Another expert may be writing the next row in the same dispatch.
++template <uint K = 2048, class Input>
++__attribute__((noinline)) void envdraft_gate8(
++    Input x, MoeGgufSegment s, float scale, uint origin,
++    threadgroup half *my, uint lane, uint live = 8) {
++  const sgmatrix::Lane l = sgmatrix::lane_map(lane);
++  constexpr uint T = QUANT_TILE_ROWS;
++  const uint row = origin % T + l.fm;
++  device const uint *q = reinterpret_cast<device const uint *>(s.w0)
++      + ((origin / T) * (K / 32) * T + row) * 4 + (l.fn >> 2);
++  device const uint *m = reinterpret_cast<device const uint *>(s.meta)
++      + (origin / T) * (K / 64) * T + row;
++  auto a = x + (min(uint(l.fn), live - 1)) * K + l.fm;
++  auto b = x + (min(uint(l.fn) + 1, live - 1)) * K + l.fm;
++  float2 sums[4] = {};
++  const uint offset = (l.fn & 2u) * 2u;
++  for (uint g = 0; g < K / 64; ++g) {
++    float2 co[4];
++#pragma unroll
++    for (uint n = 0; n < 4; ++n)
++      co[n] = float2(as_type<bfloat2>(m[g * T + n * 8]));
++#pragma unroll
++    for (uint part = 0; part < 2; ++part) {
++      const uint t = g * 2 + part;
++      bfloat2 inputs[4];
++#pragma unroll
++      for (uint k = 0; k < 4; ++k) {
++        const uint d = t * 32 + k * 8;
++        inputs[k] = bfloat2(a[d], b[d]);
++      }
++#pragma unroll
++      for (uint n = 0; n < 4; ++n) {
++        device const uint *w = q + 4 * (t * T + n * 8);
++        const uint lo = w[0] >> offset, hi = w[2] >> offset;
++#pragma unroll
++        for (uint k = 0; k < 4; ++k) {
++          // Low and high shorts hold adjacent inputs. Their nibbles
++          // alternate between the first and second half of this group.
++          const uint bits = ((k & 1 ? hi : lo) >> (k >= 2 ? 8u : 0u)) & 0x000f000fu;
++          const half2 weight = staged_linear<FmtAF4G64>(bits, co[n].x, co[n].y);
++          sgmatrix::mma_acc(sums[n], weight, inputs[k]);
++        }
++      }
++    }
++  }
++  threadgroup bfloat *park = reinterpret_cast<threadgroup bfloat *>(my);
++#pragma unroll
++  for (uint n = 0; n < 4; ++n) {
++    const uint cell = l.fn * 32 + n * 8 + l.fm;
++    park[cell] = bfloat(sums[n].x * scale);
++    park[cell + 32] = bfloat(sums[n].y * scale);
++  }
++}
++
+ // noinline and row_at's by-value captures work around miscompiles under shader validation: wrong staged sums on Apple9,
+ // zero row pointers in the down pass on Apple10 and 11.
+ template <class Formats, class RowAt>
+@@ -23,7 +81,7 @@ inline auto moe_tile_input_rows(uint live) {
+ 
+ // Projection: 0 gate, 1 up, 2 down (metal/abi/MoE.h). Threadgroup (x, y) computes 64 columns of tile y, 32 a simdgroup;
+ // store(o, v) must round the fp32 sum v to bf16.
+-template <ushort Rows, uint Shared, uint Projection, bool Chained = false, class Store,
++template <ushort Rows, uint Shared, uint Projection, bool Chained = false, bool Lean = false, class Store,
+           class Formats = any_quant_format, class Input>
+ inline void moe_gguf_expert_tile(Input input, device const MoeTileDescriptor *tiles,
+                                  device const uint *tile_count, device uchar *sw0, device uchar *sw1,
+@@ -43,7 +101,11 @@ inline void moe_gguf_expert_tile(Input input, device const MoeTileDescriptor *ti
+   const ulong out = ulong(tile.first_row) * p.output_size;
+   const uint origin = group.x * GGUF_TILE_COLUMNS + simd_group * GGUF_STAGED_COLUMNS;
+   const uint steps = p.input_size / GGUF_STAGED_STEP;
+-  threadgroup half *my = stage + simd_group * kStagedSimdgroupStage;
++  static_assert(!Lean || (Rows == 8 && Chained && Projection == 2 && kCoherentInput<Input> &&
++                           GGUF_STAGED_STEP == 32 && GGUF_STAGED_COLUMNS == 32));
++  // 32x32 weights, followed by the live 8x32 input. The partial store
++  // reuses the first 256 halfwords after its original barrier.
++  threadgroup half *my = stage + simd_group * (Lean ? 1280u : kStagedSimdgroupStage);
+   if (column_tiles && moe_column_tile(tiles, t)) {
+     formats(s.format, [&](auto f) {
+       quant_pair_table<decltype(f)>(tl, simd_group * 32 + simd_lane, GGUF_STAGED_THREADS);
+diff --git a/runtime/metal/kernels/common/relative_attention_part.h b/runtime/metal/kernels/common/relative_attention_part.h
+index 3bf69c2683876c79abfc25ea6ecdc8f4ab55c4e7..7c085000acbd5fe757fc9e4c5c95ad16e452d6ca 100644
+--- a/runtime/metal/kernels/common/relative_attention_part.h
++++ b/runtime/metal/kernels/common/relative_attention_part.h
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #pragma once
+ 
+ #include "metal/abi/RelativeAttention.h"
+@@ -23,7 +24,7 @@ constant constexpr ushort SplashRelativeSimdgroups = SplashRelativeHeadDim / 32;
+ constant constexpr ushort SplashRelativeSpan = 48, SplashRelativeSlack = 15;
+ // A token past every position a sequence reaches.
+ constant constexpr uint SplashRelativeUnseen = 1u << 30;
+-static_assert(SPLASH_TARGET_VERIFY_ROWS - 1 <= SplashRelativeSlack, "a tree's depths lie within the slack");
++static_assert(SPLASH_RELATIVE_VERIFY_ROWS - 1 <= SplashRelativeSlack, "a tree's depths lie within the slack");
+ static_assert(SPLASH_RELATIVE_ATTENTION_PART_ROWS / SPLASH_RELATIVE_ATTENTION_GROUP + 1 <= SplashRelativeSlack,
+               "a chain part's positions lie within the slack");
+ static_assert(SplashRelativeSpan == SplashKvPageTokens + SplashRelativeSlack + 1,
+diff --git a/runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal b/runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal
+index ef8d2f3d541a478f8ecc8721be3aae5a7f604bc8..737848c90624baa664fae4692c3a17ee023bf987 100644
+--- a/runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal
++++ b/runtime/metal/kernels/decode/linear_gguf_sgmatrix.metal
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ // GGUF decode with simdgroup_matrix on Apple9, whose MMA runs on the FP32 pipe, so other FP32 work is kept to a
+ // minimum. A request lane's arithmetic does not depend on how many lanes share the threadgroup, nor does its result.
+ #pragma clang fp reassociate(off)
+@@ -10,6 +11,47 @@
+ #include "metal/kernels/common/split_reduce.h"
+ 
+ namespace gguf_sg {
++constant uint kEnvDirect [[function_constant(5)]];
++constant bool kEnvReg = is_function_constant_defined(kEnvDirect) && kEnvDirect == 13u;
++constant bool kEnvRead = kEnvReg || (is_function_constant_defined(kEnvDirect) && kEnvDirect == 1u);
++
++// For each half of a 64-input span, lanes with fm=2a+e, fn=2c load
++// four consecutive values of row 2c+e. XOR 2 exchanges e within a pair.
++// Shared memory, a precomputed Table16 and separate sums are not needed.
++inline vec<bfloat, 8> env_register_input(device const bfloat *x,
++                                        uint width, uint fm, uint fn, uint q,
++                                        thread float &first, thread float2 &sum) {
++  const uint e = fm & 1u, a = fm >> 1;
++  vec<bfloat, 8> bq;
++  float parts[2];
++#pragma unroll
++  for (uint h = 0; h < 2; ++h) {
++    const auto row = x + ulong(fn + e) * width + 32 * q + 16 * h + 4 * a;
++    const bfloat4 v = *reinterpret_cast<device const bfloat4 *>(row);
++    float s = (float(v.x) + float(v.y)) + (float(v.z) + float(v.w));
++    s += simd_shuffle_xor(s, 4u);
++    s += simd_shuffle_xor(s, 16u);
++    parts[h] = s;
++    const uint2 pair = as_type<uint2>(v);
++    const bfloat4 peer = as_type<bfloat4>(uint2(simd_shuffle_xor(pair.x, 2u),
++                                               simd_shuffle_xor(pair.y, 2u)));
++    const bfloat4 even = e ? peer : v, odd = e ? v : peer;
++    bq[4 * h] = even[e];
++    bq[4 * h + 1] = odd[e];
++    bq[4 * h + 2] = even[2 + e];
++    bq[4 * h + 3] = odd[2 + e];
++  }
++  const float current = parts[0] + parts[1];
++  if (!q) {
++    first = current;
++  } else {
++    const float own = current + first;
++    const float peer = simd_shuffle_xor(own, 2u);
++    sum = e ? float2(peer, own) : float2(own, peer);
++  }
++  return bq;
++}
++
+ 
+ template <class F> struct Shape {
+   enum : uint {
+@@ -165,25 +207,30 @@ inline void decode(device const bfloat *table, device const float *sums, device
+   load(cur);
+   for (uint u = u0; u < u1; ++u) {
+     // Each coefficient is decoded once, and every source load is issued before the first decode waits for one.
+-    constexpr uint I = (NC * S::J + 31) / 32;
+-    CoefSource<F> src[I];
++    constexpr bool affine64 = is_same_v<F, FmtAF4G64> && (L == 1 || L == 2 || L == 4);
++    if (!(kEnvRead && affine64)) {
++      constexpr uint I = (NC * S::J + 31) / 32;
++      CoefSource<F> src[I];
+ #pragma unroll
+-    for (uint i = 0; i < I; ++i) {
+-      const uint e = lane + 32 * i;
+-      if (e < NC * S::J) src[i] = coefficient_source<F>(w0, w1, meta, plane_tile, groups, plane_row + e % NC, u, e / NC);
+-    }
+-    simdgroup_barrier(mem_flags::mem_threadgroup);
++      for (uint i = 0; i < I; ++i) {
++        const uint e = lane + 32 * i;
++        if (e < NC * S::J) src[i] = coefficient_source<F>(w0, w1, meta, plane_tile, groups, plane_row + e % NC, u, e / NC);
++      }
++      simdgroup_barrier(mem_flags::mem_threadgroup);
+ #pragma unroll
+-    for (uint i = 0; i < I; ++i) {
+-      const uint e = lane + 32 * i;
+-      if (e < NC * S::J) cu[e] = coefficient<F>(src[i], u, e / NC);
++      for (uint i = 0; i < I; ++i) {
++        const uint e = lane + 32 * i;
++        if (e < NC * S::J) cu[e] = coefficient<F>(src[i], u, e / NC);
++      }
++      simdgroup_barrier(mem_flags::mem_threadgroup);
+     }
+-    simdgroup_barrier(mem_flags::mem_threadgroup);
+ #pragma unroll
+     for (uint us = 0; us < S::UnitSpans; ++us) {
+       const bool more = us + 1 < S::UnitSpans || u + 1 < u1;
+       at += 2 * QUANT_TILE_ROWS;
+       if (more) load(nxt);
++      float firstSum[L] = {};
++
+ #pragma unroll
+       for (uint q = 0; q < 2; ++q) {
+         bfloat2 a[2][4];
+@@ -193,15 +240,26 @@ inline void decode(device const bfloat *table, device const float *sums, device
+ #pragma unroll
+           for (uint f = 0; f < 4; ++f) a[nf][f] = operand<F>(cur[nf][q], f, lut);
+ #pragma unroll
+-          for (uint h = 0; h < S::CG; ++h) cs[h][nf] = cu[((us * 2 + q) * S::CG + h) / S::CPG * NC + nf * 8 + fm];
++          for (uint h = 0; h < S::CG; ++h) {
++            // AF4G64 has exactly one coefficient per 64-input span.
++            if (kEnvRead && affine64) {
++              const auto source = coefficient_source<F>(w0, w1, meta, plane_tile, groups, plane_row + nf * 8 + fm, u, us);
++              cs[h][nf] = coefficient<F>(source, u, us);
++            } else {
++              cs[h][nf] = cu[((us * 2 + q) * S::CG + h) / S::CPG * NC + nf * 8 + fm];
++            }
++          }
+         }
+         // Whether this 32-input group of the table closes a term's inputs, a coefficient group or its span.
+         const bool closes = ((us * 2 + q) * S::CG + S::CG) % S::MinChains == 0;
+ #pragma unroll
+         for (uint r = 0; r < L; ++r) {
+-          const vec<bfloat, 8> bq = xt[span * (GGUF_TABLE16_SPAN_VALUES / 8) + (r * K + (8 * q + fm) * 4 + c)];
++          const bool regInput = kEnvReg && affine64;
+           float2 sum = float2(0), seed[S::CG];
+-          if ((S::HasMin || S::Seeded) && S::CG == 1 && closes) {
++          const vec<bfloat, 8> bq = regInput
++              ? env_register_input(table + span * 64, K, fm, fn + r * 8, q, firstSum[r], sum)
++              : xt[span * (GGUF_TABLE16_SPAN_VALUES / 8) + (r * K + (8 * q + fm) * 4 + c)];
++          if (!regInput && (S::HasMin || S::Seeded) && S::CG == 1 && closes) {
+             // The sum of the term's inputs: this 32-input sum and, closing a term of 64 inputs, the span's other.
+             sum = pairs[span * (GGUF_TABLE16_SPAN_SUMS / 2) + (sums32 + r * tilePairs + q * 4 + c)];
+ #pragma unroll
+diff --git a/runtime/metal/kernels/decode/sampling.metal b/runtime/metal/kernels/decode/sampling.metal
+index 94e76e151bec3bb88d0482be006498554f660791..e9dc97f7f29d1bb3543dfdb64918ece67a0bf4ae 100644
+--- a/runtime/metal/kernels/decode/sampling.metal
++++ b/runtime/metal/kernels/decode/sampling.metal
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #include "metal/abi/KernelABI.h"
+ #include "metal/kernels/common/logit_key.h"
+ 
+@@ -1112,6 +1113,167 @@ inline void tree_expand(threadgroup TreeLattice &lattice,
+   }
+ }
+ 
++// Five layers, two heads. The archive stores both K and V row-major. The
++// read-only real ring and the scratch ring use Splash's transposed V layout.
++struct EnvHistoryParams {
++    uint position, stride, cap;
++    uint available[128];
++    uint blocks;
++};
++struct EnvHistoryMap {
++    uint end;
++    uint blocks[503];
++    uint count;
++};
++
++// Copy only positions committed before this decode. No live state is mutated.
++kernel void env_history_store(device ushort *archive [[buffer(0)]],
++                              constant uint &begin [[buffer(1)]],
++                              constant ulong *buffers [[buffer(2)]],
++                              uint2 g [[threadgroup_position_in_grid]],
++                              uint d [[thread_index_in_threadgroup]]) {
++    const uint h = g.y % 2, base = g.y - h;
++    const uint pos = begin + g.x, slot = pos & 2047;
++    auto k = reinterpret_cast<device const ushort *>(buffers[base]);
++    auto v = reinterpret_cast<device const ushort *>(buffers[base+1]);
++    const uint a = (g.y*16384u + pos)*256;
++    archive[a+d] = k[(h*2048 + slot)*128 + d];
++    archive[a+128+d] = v[(h*128+d)*2048 + slot];
++}
++
++// The old history was already rotated to its virtual positions. Advancing
++// those absolute positions drops the oldest slots without another rotation.
++kernel void env_history_append(device const uint *retained [[buffer(0)]],
++                               device ushort *packed [[buffer(1)]],
++                               constant uint &position [[buffer(2)]],
++                               constant ulong *buffers [[buffer(3)]],
++                               uint2 g [[threadgroup_position_in_grid]],
++                               uint d [[thread_index_in_threadgroup]]) {
++    if (g.x >= popcount(retained[0])) return;
++    const uint h=g.y%2, base=g.y-h, slot=(position+g.x)&2047;
++    const uint key=(h*2048+slot)*128+d, val=(h*128+d)*2048+slot;
++    packed[base*2048*256+key]=reinterpret_cast<device const ushort *>(buffers[base])[key];
++    packed[(base+1)*2048*256+val]=reinterpret_cast<device const ushort *>(buffers[base+1])[val];
++}
++
++// Exact radix threshold. Contiguous thread ranges make the second pass a
++// stable compaction by absolute position, with earlier positions winning ties.
++kernel void env_history_select(device const float *scores [[buffer(0)]],
++                               device const uint *retained [[buffer(1)]],
++                               device EnvHistoryMap &out [[buffer(2)]],
++                               constant EnvHistoryParams &p [[buffer(3)]],
++                               uint tid [[thread_index_in_threadgroup]]) {
++    const uint bits = retained[0];
++    const uint end = p.position + popcount(bits);
++    if (tid == 0) { out.end = 0; out.count = 0; }
++    if (!bits || (31-clz(bits)) >= p.cap || end < 2048 || end > 16384) return;
++    if (!p.blocks || p.blocks > 503) return;
++    const uint cutoff = (end - (2047 - 4*p.blocks))/4;
++    if (cutoff > p.stride) return;
++    const uint row = 31-clz(bits);
++    uint keys[16];
++    for (uint j=0; j<16; ++j) {
++        uint b=16*tid+j;
++        keys[j]=0;
++        if (b<cutoff && ((p.available[b/32]>>(b%32))&1)) {
++            float s=scores[row*p.stride+b];
++            uint u=as_type<uint>(s);
++            if (!(u&0x7fffffffu)) u=0;
++            if ((u&0x7f800000u)!=0x7f800000u)
++                keys[j]=(u>>31) ? ~u : u|0x80000000u;
++        }
++    }
++    threadgroup atomic_uint histogram[256];
++    threadgroup uint prefix[256];
++    threadgroup uint threshold, rank;
++    if (tid==0) { threshold=0; rank=p.blocks; }
++    uint mask=0;
++    for (int shift=24; shift>=0; shift-=8) {
++        atomic_store_explicit(histogram+tid,0,memory_order_relaxed);
++        threadgroup_barrier(mem_flags::mem_threadgroup);
++        uint want=threshold;
++        for (uint j=0; j<16; ++j)
++            if (keys[j] && (keys[j]&mask)==want)
++                atomic_fetch_add_explicit(histogram+((keys[j]>>shift)&255),1,memory_order_relaxed);
++        threadgroup_barrier(mem_flags::mem_threadgroup);
++        if (tid==0) {
++            for (int i=255; i>=0; --i) {
++                const uint n=atomic_load_explicit(histogram+i,memory_order_relaxed);
++                if (rank<=n) { threshold |= uint(i)<<shift; break; }
++                rank-=n;
++            }
++        }
++        mask |= 255u<<shift;
++        threadgroup_barrier(mem_flags::mem_threadgroup);
++    }
++    const uint cut=threshold;
++    uint tally=0;
++    for (uint j=0; j<16; ++j)
++        tally += keys[j]>cut ? 1 : (keys[j]==cut && cut ? 65536 : 0);
++    prefix[tid]=tally;
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++    if (tid==0) {
++        uint before=0;
++        for (uint i=0; i<256; ++i) {
++            const uint n=prefix[i];
++            prefix[i]=before;
++            before+=n;
++        }
++        if ((before&65535u)+min(before>>16,rank)==p.blocks && cut) {
++            out.end=end;
++            out.count=p.blocks;
++        }
++    }
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++    uint idx=(prefix[tid]&65535u)+min(prefix[tid]>>16,rank);
++    uint tied=prefix[tid]>>16;
++    for (uint j=0; j<16; ++j) {
++        const bool take=keys[j]>cut || (keys[j]==cut && tied<rank);
++        tied+=keys[j]==cut;
++        if (take && idx<p.blocks) out.blocks[idx++]=16*tid+j;
++    }
++}
++
++// Transport each old key by the *difference* in RoPE position. Recent
++// positions are copied bit for bit. An invalid selection copies the real ring.
++kernel void env_history_pack(device const ushort *archive [[buffer(0)]],
++                             device const EnvHistoryMap &map [[buffer(1)]],
++                             device ushort *packed [[buffer(2)]],
++                             constant ulong *buffers [[buffer(3)]],
++                             uint3 g [[threadgroup_position_in_grid]],
++                             uint tid [[thread_index_in_threadgroup]]) {
++    const uint i=g.x*16+(tid/8);
++    const uint f=g.y*32+(tid%8)*4;
++    const uint head=g.z, h=head%2, base=head-h;
++    const uint end=map.end;
++    const uint pos=end ? end-2047+i : i, slot=pos&2047;
++    const bool old=end && i<4*map.count;
++    const uint src=old ? map.blocks[i/4]*4+i%4 : pos;
++    const uint k0=(h*2048+slot)*128;
++    const uint a=(head*16384+src)*256;
++    const auto k=old ? archive+a : reinterpret_cast<device const ushort *>(buffers[base])+k0;
++    const auto v=reinterpret_cast<device const ushort *>(buffers[base+1]);
++    auto dest=packed+base*(2048u*256u);
++    auto dv=dest+2048u*256u;
++#pragma unroll
++    for (uint j=0;j<4;++j) {
++        const uint d=f+j;
++        ushort x=k[d], y=k[d+64];
++        if (old && src!=pos) {
++            float angle=float(pos-src)*exp(-16.11809565095832f*float(d)*(1.0f/64));
++            float c, s=sincos(angle,c);
++            float l=float(as_type<bfloat>(x)), r=float(as_type<bfloat>(y));
++            x=as_type<ushort>(bfloat(l*c-r*s));
++            y=as_type<ushort>(bfloat(l*s+r*c));
++        }
++        dest[k0+d]=x;
++        dest[k0+d+64]=y;
++        const uint off=(h*128+d)*2048+slot;
++        dv[off]=old ? archive[a+128+d] : v[off];
++        dv[off+64*2048]=old ? archive[a+192+d] : v[off+64*2048];
++    }
++}
++
+ // Grows a lane's tree (DraftTreeParams), its rows from row l * SPLASH_TARGET_VERIFY_ROWS, parents before children.
+ // scores holds a row's draft probability (-1 for a chain row no draft step joined) and its estimate.
+ kernel void draft_select_tree(
+diff --git a/runtime/metal/kernels/shared/block_indexer.metal b/runtime/metal/kernels/shared/block_indexer.metal
+index a1c29daeab198155216be5dfaa9750160a29a3a2..dbb0f6291c2d5f7deaa8443465b176a6ef440977 100644
+--- a/runtime/metal/kernels/shared/block_indexer.metal
++++ b/runtime/metal/kernels/shared/block_indexer.metal
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #include "metal/abi/BlockIndexer.h"
+ #include "metal/abi/KernelABI.h"
+ #include "metal/abi/VerifyTree.h"
+@@ -601,8 +602,11 @@ inline void indexer_score_tree_body(
+   if (!indexer_lane(batch, p.lanes)) return;
+   const SplashLaneRows lane = lane_rows[batch];
+   if (!lane.rows) return;
+-  const uint rows = min(TileRows, lane.rows), anchor = p.first_position[batch], history = anchor / kBlock;
+-  if ((anchor + rows) / kBlock <= p.top_blocks) return;
++  const uint offset = TileRows * group.y;
++  if (offset >= lane.rows) return;
++  const uint begin = lane.first + offset;
++  const uint rows = min(TileRows, lane.rows - offset), anchor = p.first_position[batch], history = anchor / kBlock;
++  if ((anchor + lane.rows) / kBlock <= p.top_blocks) return;
+   const bool own = group.x + 1 == groups.x;
+   const uint2 run =
+       own ? uint2(0) : indexer_step_run((history + kScoreBlocks - 1) / kScoreBlocks, group.x, groups.x - 1);
+@@ -611,7 +615,7 @@ inline void indexer_score_tree_body(
+     for (uint chunk = tid; chunk < kScoreBlocks * kScoreChunks; chunk += kScoreThreads) {
+       const uint row = chunk / kScoreChunks;
+       uint4 data = 0;
+-      if (row < rows && (anchor + tree[lane.first + row].depth) % kBlock == kBlock - 1)
++      if (row < lane.rows && (anchor + tree[lane.first + row].depth) % kBlock == kBlock - 1)
+         data = reinterpret_cast<device const uint4 *>(block_keys +
+                                                       (ulong(lane.first) + row) * kDimension)[chunk % kScoreChunks];
+       reinterpret_cast<threadgroup uint4 *>(tile.k)[chunk] = data;
+@@ -623,13 +627,13 @@ inline void indexer_score_tree_body(
+   const auto score = [&](auto lane_queries) {
+     if (own) {
+       indexer_tile_products<TileRows, true>(lane_queries, tile_k, products);
+-      indexer_emit_own_scores(tree, scores, products, lane.first, rows, anchor, score_stride, tid);
++      indexer_emit_own_scores(tree, scores, products, begin, rows, anchor, score_stride, tid);
+     } else {
+       indexer_score_steps<TileRows, 1, true>(lane_queries, tile_k, products, index_table, index_offset, scores,
+-                                             lane.first, rows, score_stride, run, history, tid);
++                                             begin, rows, score_stride, run, history, tid);
+     }
+   };
+-  device bfloat *lane_queries = queries + ulong(lane.first) * kHeads * kDimension;
++  device bfloat *lane_queries = queries + ulong(begin) * kHeads * kDimension;
+   if (rows == TileRows) {
+     score(lane_queries);
+   } else {
+@@ -651,7 +655,7 @@ static_assert(SPLASH_TARGET_VERIFY_ROWS <= kScoreBlocks, "the last tile holds a
+                                       tid, tile);                                                                \
+   }
+ INDEXER_SCORE_TREE_KERNEL(block_indexer_score_tree, kScoreRows)
+-INDEXER_SCORE_TREE_KERNEL(block_indexer_score_tree16, SPLASH_TARGET_VERIFY_ROWS)
++INDEXER_SCORE_TREE_KERNEL(block_indexer_score_tree16, 16)
+ #undef INDEXER_SCORE_TREE_KERNEL
+ 
+ // A radix select finds the top_blocks-th highest score; of equal scores the earliest blocks win. It reads only the bits
+diff --git a/runtime/metal/kernels/shared/gguf_float.metal b/runtime/metal/kernels/shared/gguf_float.metal
+index cf48730664557a22ccfed5ebd7ec85ab903e9e99..2debf2d69e26aae9b4787c554d8b9fe6fc3fc4b2 100644
+--- a/runtime/metal/kernels/shared/gguf_float.metal
++++ b/runtime/metal/kernels/shared/gguf_float.metal
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ // fp32 projections out[r][n] = sum_k x[r][k] W[n][k] of the tensors kept as rows (ops/Linear.hpp float segments).
+ // Operands are exact, bf16 and quantized ones widened to fp32, so only the accumulation rounds.
+ #pragma clang fp reassociate(off)
+@@ -165,6 +166,40 @@ GGUF_FLOAT_KERNEL(gguf_float_f32_bf16, float, bfloat)
+ GGUF_FLOAT_KERNEL(gguf_float_f32_f32, float, float)
+ GGUF_FLOAT_KERNEL(gguf_float_bf16_bf16, bfloat, bfloat)
+ GGUF_FLOAT_KERNEL(gguf_float_bf16_f32, bfloat, float)
++// Separate groups for the shared gate, alongside the stock BF16 router.
++#include "metal/kernels/common/activation.h"
++[[max_total_threads_per_threadgroup(256)]]
++kernel void envdraft_route_scores(
++    device const bfloat *input [[buffer(0)]],
++    device const uchar *weights [[buffer(1)]],
++    device float *output [[buffer(2)]],
++    device const float *gate [[buffer(3)]],
++    device float *routed [[buffer(4)]],
++    constant GgufFloatParams &p [[buffer(5)]],
++    uint group [[threadgroup_position_in_grid]],
++    uint tid [[thread_index_in_threadgroup]],
++    uint sg [[simdgroup_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]]) {
++  threadgroup float2 parts[GGUF_FLOAT_SPLITS * gguf_float::kFragments * 32];
++  if (group < 32) {
++    gguf_float::project<bfloat, float>(
++        input, float_projection(p, group, GGUF_FLOAT_COLUMNS, weights, output, weights, output),
++        p, 0, sg, lane, parts);
++    return;
++  }
++  const uint row = group - 32;
++  float sum = 0;
++  for (uint i = tid; i < 2048; i += 256)
++    sum += float(input[row * 2048 + i]) * gate[i];
++  sum = simd_sum(sum);
++  if (!lane) parts[sg].x = sum;
++  threadgroup_barrier(mem_flags::mem_threadgroup);
++  if (!tid) {
++    float total = 0;
++    for (uint i = 0; i < 8; ++i) total += parts[i].x;
++    routed[row * 9 + 8] = splash_sigmoid(total);
++  }
++}
++
+ // A decode step's few rows (ops/Lora.hpp): one 8-row fragment a threadgroup, one K part a simdgroup.
+ #define GGUF_FLOAT_FEW_KERNEL(Name, W, T)                                                                      \
+   [[max_total_threads_per_threadgroup(32 * GGUF_FLOAT_FEW_SPLITS)]] kernel void Name(                          \
+diff --git a/runtime/metal/kernels/shared/moe.metal b/runtime/metal/kernels/shared/moe.metal
+index 6ee14e59e3409103244cee7591ab61c5f91d4f60..957f5e208462c618e155f4fa970eacf6b077d978 100644
+--- a/runtime/metal/kernels/shared/moe.metal
++++ b/runtime/metal/kernels/shared/moe.metal
+@@ -1,4 +1,8 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #include "metal/abi/KernelABI.h"
++constant uint kEnvOrder [[function_constant(0)]];
++constant uint kEnvSchedule = is_function_constant_defined(kEnvOrder) ? kEnvOrder & 255u : 0u;
++constant bool kEnvScored = is_function_constant_defined(kEnvOrder) && (kEnvOrder & 256u);
+ #include "metal/kernels/common/activation.h"
+ #include "metal/kernels/common/lane_table.h"
+ #include "metal/kernels/common/moe_expert_slab.h"
+@@ -219,7 +223,15 @@ inline void moe_group_routes_phase(
+   const uint expert_tiles = (count + params.tile_rows - 1) / params.tile_rows;
+   const bool absent = slot_thread && first_rows[thread_index];
+   // Tiles and rows of the experts before this one: (x, z) resident, (y, w) absent.
+-  const uint4 own = absent ? uint4(0, expert_tiles, 0, count) : uint4(expert_tiles, 0, count, 0);
++  // Resident chained passes only. Prefix sums count tiles per expert.
++  // Reuse the absent-expert counters for the two-row and first partitions.
++  const bool ordered = Verified && kEnvSchedule >= 2;
++  const bool tiers = ordered && kEnvSchedule == 4;
++  const bool heavy_first = kEnvSchedule != 3;
++  const bool front = ordered && ((count > 2) == heavy_first);
++  const bool middle = tiers && count == 2;
++  const uint4 own = ordered ? uint4(expert_tiles, middle, count, front ? expert_tiles : 0u)
++                            : absent ? uint4(0, expert_tiles, 0, count) : uint4(expert_tiles, 0, count, 0);
+   uint4 prefix = simd_prefix_exclusive_sum(own);
+   if (simd_lane == 31 && slot_thread)
+     simd_totals[simd_group] = prefix + own;
+@@ -234,7 +246,14 @@ inline void moe_group_routes_phase(
+       (params.rows + params.tile_rows - 1) / params.tile_rows;
+   const uint resident = total.x + Shared * shared_tiles;
+   const uint shared_first_row = total.z;
+-  const uint tile_offset = absent ? resident + prefix.y : prefix.x;
++  const uint shared_start = ordered && heavy_first ? 0u : total.x;
++  const uint routed_start = ordered && heavy_first ? Shared * shared_tiles : 0u;
++  const uint middle_count = total.y;
++  const uint middle_prefix = prefix.y;
++  if (ordered) total.y = 0;
++  const uint tail = total.w + middle_count + prefix.x - prefix.w - middle_prefix;
++  const uint rank = front ? prefix.w : middle ? total.w + middle_prefix : tail;
++  const uint tile_offset = ordered ? routed_start + rank : (absent ? resident + prefix.y : prefix.x);
+   const uint first_row = absent ? shared_first_row + Shared * params.rows + prefix.w : prefix.z;
+   if (slot_thread)
+     first_rows[thread_index] = first_row;
+@@ -260,7 +279,7 @@ inline void moe_group_routes_phase(
+ 
+   for (uint tile = thread_index; tile < shared_tiles; tile += threads) {
+     for (uint slice = 0; slice < Shared; ++slice)
+-      tiles[total.x + slice * shared_tiles + tile] = MoeTileDescriptor{
++      tiles[shared_start + slice * shared_tiles + tile] = MoeTileDescriptor{
+           params.experts + slice,
+           min(params.tile_rows, params.rows - tile * params.tile_rows),
+           shared_first_row + slice * params.rows + tile * params.tile_rows};
+@@ -331,6 +350,81 @@ inline void moe_group_routes_phase(
+     constexpr uint threads = Slots;                                            \
+     MOE_GROUP_ROUTES_BODY(Slots, Shared, true, lane_rows)                      \
+   }
++// One SIMD group per row. Reproduce all eight original 32-lane reductions
++// before summing their partials in increasing order, as in moe_route_selection.
++// Keep the device selected[] contract even for unverified padding rows.
++[[max_total_threads_per_threadgroup(256)]]
++kernel void envdraft_route_verified(
++    device uint *selected [[buffer(0)]],
++    device MoeTileDescriptor *tiles [[buffer(1)]],
++    device MoeTileCount *tile_count [[buffer(2)]],
++    device uint *grouped_routes [[buffer(3)]],
++    device uint *route_rows [[buffer(4)]],
++    device const uint *slots [[buffer(5)]],
++    device uint *expert_slots [[buffer(6)]],
++    device const SplashLaneRows *lane_rows [[buffer(7)]],
++    device const float *scores [[buffer(8)]],
++    device const bfloat *input [[buffer(9)]],
++    device const float *shared_gate [[buffer(10)]],
++    device float *routing_weights [[buffer(11)]],
++    constant MoeGroupParams &params [[buffer(12)]],
++    uint thread_index [[thread_index_in_threadgroup]],
++    uint simd_lane [[thread_index_in_simdgroup]],
++    uint simd_group [[simdgroup_index_in_threadgroup]]) {
++  threadgroup float ordered[8][8];
++  constexpr uint threads = 256;
++  for (uint row = simd_group; row < params.rows; row += 8) {
++    const uint base = row * 9;
++    float total = 0;
++    if (!kEnvScored) for (uint part = 0; part < 8; ++part) {
++      float scalar = 0;
++      for (uint i = 32 * part + simd_lane; i < 2048; i += 256)
++        scalar += float(input[row * 2048 + i]) * shared_gate[i];
++      total += simd_sum(scalar);
++    }
++    if (!simd_lane) {
++      selected[base + 8] = params.experts;
++      if (!kEnvScored) routing_weights[base + 8] = splash_sigmoid(total);
++    }
++    float lane_scores[8];
++    for (uint slot = 0; slot < 8; ++slot) {
++      const uint column = simd_lane + slot * 32;
++      lane_scores[slot] = column < params.experts ? scores[row * 256 + column]
++                                                  : -numeric_limits<float>::infinity();
++    }
++    for (uint rank = 0; rank < params.top_k; ++rank) {
++      float best = -numeric_limits<float>::infinity();
++      uint best_slot = 0;
++      for (uint slot = 0; slot < 8; ++slot) {
++        if (lane_scores[slot] > best) {
++          best = lane_scores[slot];
++          best_slot = slot;
++        }
++      }
++      const float row_best = simd_max(best);
++      const uint candidate = best == row_best ? simd_lane + 32 * best_slot : ~0u;
++      const uint winner = simd_min(candidate);
++      if (candidate == winner)
++        lane_scores[best_slot] = -numeric_limits<float>::infinity();
++      if (!simd_lane) {
++        ordered[simd_group][rank] = row_best;
++        selected[base + rank] = winner;
++      }
++    }
++    simdgroup_barrier(mem_flags::mem_threadgroup);
++    if (simd_lane < params.top_k) {
++      float denom = 0;
++      for (uint other = 0; other < params.top_k; ++other)
++        denom += fast::exp2((ordered[simd_group][other] - ordered[simd_group][0]) * 1.44269504089f);
++      routing_weights[base + simd_lane] =
++          fast::exp2((ordered[simd_group][simd_lane] - ordered[simd_group][0]) * 1.44269504089f) / denom;
++    }
++    simdgroup_barrier(mem_flags::mem_threadgroup);
++  }
++  threadgroup_barrier(mem_flags::mem_device);
++  MOE_GROUP_ROUTES_BODY(256, 1, true, lane_rows)
++}
++
+ MOE_GROUP_ROUTES_ENTRY(moe_group_routes, SPLASH_MOE_EXPERT_SLOTS, 1)
+ MOE_GROUP_ROUTES_ENTRY(moe_group_routes_e512, SPLASH_MOE_WIDE_EXPERT_SLOTS, 1)
+ MOE_GROUP_ROUTES_VERIFIED_ENTRY(moe_group_routes_verified, SPLASH_MOE_EXPERT_SLOTS, 1)
+diff --git a/runtime/metal/kernels/shared/moe_gguf.metal b/runtime/metal/kernels/shared/moe_gguf.metal
+index 36d2471e9f275bb8ee9f2f29e4c5ab4f29b81f77..2d05352ce4b3b9ae3ba5783a0361acd7c999817a 100644
+--- a/runtime/metal/kernels/shared/moe_gguf.metal
++++ b/runtime/metal/kernels/shared/moe_gguf.metal
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ // GGUF MoE expert passes on the staged tile and the matrix tile (ops::selectMoe picks).
+ #pragma clang fp reassociate(off)
+ #include "metal/kernels/common/moe_formats.h"
+@@ -20,7 +21,6 @@ struct moe_chained_down_formats {
+ constant bool kMoeStagedOnly [[function_constant(MOE_CONSTANT_STAGED_ONLY)]];
+ constant bool kMoeColumnTiles = !is_function_constant_defined(kMoeStagedOnly) || !kMoeStagedOnly;
+ 
+-constant uint kMoeDownColumnTiles [[function_constant(MOE_CONSTANT_DOWN_COLUMN_TILES)]];
+ constant bool kMoeOneDownColumnTile = kMoeDownColumnTiles == 1;
+ 
+ template <ushort Rows, uint Shared>
+@@ -202,6 +202,10 @@ template <class F, ushort R>
+ __attribute__((noinline)) void moe_gate_up_staged(device bfloat *x, MoeGgufSegment s, float scale, uint K,
+                                                   uint origin, threadgroup half *my, threadgroup half2 *table,
+                                                   uint simd_lane) {
++  if constexpr (R == 8 && is_same_v<F, FmtAF4G64>) {
++    if (is_function_constant_defined(kMoeDownColumnTiles) && (kMoeDownColumnTiles & 1u) && K == 2048)
++      return envdraft_gate8(x, s, scale, origin, my, simd_lane);
++  }
+   const uint steps = K / GGUF_STAGED_STEP;
+   auto acc = staged_accumulator<R, GGUF_STAGED_COLUMNS, GGUF_STAGED_STEP>(x, K, my);
+   gguf_zero(acc);
+@@ -262,7 +266,7 @@ inline void moe_gate_up_column(RowAt row_at, uint rows, uint K, MoeGateUpWeights
+ 
+ // Threadgroup (x, y)'s tile of the gate/up pass: simdgroup 0 the gate, 1 the up, on the same 32 columns. Each parks
+ // bf16 sums in its stage and the up writes the activation, bitwise as separate passes would.
+-template <ushort Rows, ushort Tables, uint Shared, class Activation, class Output>
++template <ushort Rows, ushort Tables, uint Shared, class Activation, bool Compact = false, class Output>
+ inline void moe_gguf_gate_up_tile(device bfloat *input, device const MoeTileDescriptor *tiles,
+                                   device const uint *tile_count, device uchar *gsw0, device uchar *gsw1,
+                                   device uchar *gsmeta, device uchar *usw0, device uchar *usw1, device uchar *usmeta,
+@@ -283,7 +287,7 @@ inline void moe_gguf_gate_up_tile(device bfloat *input, device const MoeTileDesc
+   };
+   const ulong out = ulong(tile.first_row) * N;
+   const uint origin = group.x * GGUF_STAGED_COLUMNS;
+-  threadgroup half *my = stage + simd_group * kStagedSimdgroupStage;
++  threadgroup half *my = stage + simd_group * (Compact ? 256u : kStagedSimdgroupStage);
+   threadgroup bfloat *gate = reinterpret_cast<threadgroup bfloat *>(stage);
+   if (kMoeColumnTiles && moe_column_tile(tiles, t)) {
+     moe_gate_up_column<Activation>([&](uint row) { return input + ulong(input_row(row)) * K; }, tile.rows, K, w, up,
+@@ -297,7 +301,10 @@ inline void moe_gguf_gate_up_tile(device bfloat *input, device const MoeTileDesc
+     constexpr ushort R = decltype(rows)::value;
+     static_assert(R * GGUF_STAGED_COLUMNS * sizeof(bfloat) <= kStagedSimdgroupStage * sizeof(half),
+                   "the gate fits a stage");
+-    moe_formats<4>()(w.segment.format, [&](auto f) {
++    if constexpr (Compact) {
++      static_assert(R == 8 && Rows == 8);
++      envdraft_gate8(x, w.segment, w.scale, origin, my, simd_lane, p.input_rows ? p.input_rows : tile.rows);
++    } else moe_formats<4>()(w.segment.format, [&](auto f) {
+       moe_gate_up_staged<decltype(f), R>(x, w.segment, w.scale, K, origin, my, w.table, simd_lane);
+     });
+     threadgroup_barrier(mem_flags::mem_threadgroup);
+@@ -443,7 +450,7 @@ constant constexpr uint kMoeChainedReady = 1, kMoeChainedGivenUp = 2;
+ static_assert(MOE_CHAINED_MAX_DOWN_COLUMNS <= GGUF_STAGED_THREADS, "a thread marks each down column tile");
+ constant constexpr uint kMoeScaleStageHalves = kMoeScaleStage * sizeof(float2) / sizeof(half),
+                         kMoeMatrixStage = 2 * kMoeScaleStageHalves + kMoeMatrixRows * GGUF_COLUMN_COLUMNS;
+-template <ushort Rows, ushort Tables, uint Shared, class Activation, bool Matrix>
++template <ushort Rows, ushort Tables, uint Shared, class Activation, bool Matrix, bool Lean = false>
+ kernel void moe_expert_gguf_chained(
+     device bfloat *input [[buffer(0)]], device const MoeTileDescriptor *tiles [[buffer(1)]],
+     device uint *tile_count [[buffer(2)]], device uchar *gsw0 [[buffer(3)]], device uchar *gsw1 [[buffer(4)]],
+@@ -456,7 +463,8 @@ kernel void moe_expert_gguf_chained(
+     uint i [[threadgroup_position_in_grid]], uint thread_index [[thread_index_in_threadgroup]],
+     uint simd_lane [[thread_index_in_simdgroup]], uint simd_group [[simdgroup_index_in_threadgroup]]) {
+   static_assert(kCoherentInput<decltype(intermediate)>, "threadgroups of one dispatch share coherent intermediates");
+-  alignas(16) threadgroup half stage[Matrix ? kMoeMatrixStage : kStagedStages];
++  static_assert(!Lean || (Rows == 8 && Tables == 1 && Shared == 1 && !Matrix));
++  alignas(16) threadgroup half stage[Lean ? 2560 : Matrix ? kMoeMatrixStage : kStagedStages];
+   threadgroup half2 tl[Tables * kQuantPairTableEntries];
+   threadgroup uint arrival[1], marks[MOE_CHAINED_MAX_DOWN_COLUMNS];
+   const uint G = p.gate_up.output_size / GGUF_STAGED_COLUMNS, D = p.down.output_size / GGUF_TILE_COLUMNS;
+@@ -469,7 +477,7 @@ kernel void moe_expert_gguf_chained(
+       moe_matrix_down_tiles<Shared>(intermediate, tiles, y, dsw0, dsw1, dsmeta, output, slots, expert_scales, p.down,
+                                     chunks, x, 1, simd_lane, simd_group, tl, scales, moe_chained_down_formats());
+     else
+-      moe_gguf_expert_tile<Rows, Shared, 2, true>(intermediate, tiles, tile_count, dsw0, dsw1, dsmeta, slots,
++      moe_gguf_expert_tile<Rows, Shared, 2, true, Lean>(intermediate, tiles, tile_count, dsw0, dsw1, dsmeta, slots,
+                                                   expert_scales, p.down, chunks, uint2(x, y), simd_lane, simd_group,
+                                                   stage, tl, [&](ulong o, float v) { output[o] = bfloat(v); },
+                                                   moe_chained_down_formats(), kMoeColumnTiles);
+@@ -482,7 +490,7 @@ kernel void moe_expert_gguf_chained(
+           p.gate_up, chunks, i % G, simd_lane, simd_group, tl, scales,
+           reinterpret_cast<threadgroup bfloat(*)[GGUF_COLUMN_COLUMNS]>(stage + 2 * kMoeScaleStageHalves));
+     else
+-      moe_gguf_gate_up_tile<Rows, Tables, Shared, Activation>(
++      moe_gguf_gate_up_tile<Rows, Tables, Shared, Activation, Lean>(
+           input, tiles, tile_count, gsw0, gsw1, gsmeta, usw0, usw1, usmeta, intermediate, slots, expert_scales,
+           grouped_routes, p.gate_up, chunks, uint2(i % G, y), simd_lane, simd_group, stage, tl);
+     device atomic_uint *tile = counters + y * moe_chained_tile_words(D);
+@@ -531,6 +539,8 @@ using MoeExpertGgufChainedKernel = void(device bfloat *, device const MoeTileDes
+   template [[host_name(Name "_chained_mixed_s0_softcap4_25")]] kernel MoeExpertGgufChainedKernel                     \
+       moe_expert_gguf_chained<Rows, 2, 0, SoftcappedSwiglu<4, 25>, Matrix>;
+ MOE_CHAINED_INSTANCES("moe_expert_gguf_m8", 8, false)
++template [[host_name("moe_expert_gguf_m8_lean")]] kernel MoeExpertGgufChainedKernel
++    moe_expert_gguf_chained<8, 1, 1, MoeSiluGate, false, true>;
+ MOE_CHAINED_INSTANCES("moe_expert_gguf_m32", 32, false)
+ MOE_CHAINED_INSTANCES("moe_expert_gguf_matrix", 32, true)
+ #undef MOE_CHAINED_INSTANCES
+diff --git a/runtime/model/EnvDraft.hpp b/runtime/model/EnvDraft.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..3cde1e03a4989e373273003d13fa8a05610e2438
+--- /dev/null
++++ b/runtime/model/EnvDraft.hpp
+@@ -0,0 +1,202 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
++#pragma once
++// An isolated, serial benchmark adapter. Inputs are already-tokenized
++// proposals, never paths or executable commands from an agent. Target
++// verification stays intact.
++#include "Expert.hpp"
++#include "Fusion.hpp"
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <cstdlib>
++#include <fstream>
++#include <span>
++#include <string>
++#include <vector>
++
++namespace envdraft {
++class Router {
++  struct Source {
++    uint32_t kind;
++    std::vector<uint32_t> ids;
++  };
++  std::vector<Source> sources;
++
++public:
++  enum Mode { Stock = 0, ToolWide = 29 };
++  // The gateway atomically exchanges the pending header for a complete
++  // token bank. Never block decode on a producer or consume another request.
++  uint32_t pendingVocab = 0, waited = 0;
++  bool wide = false;
++  uint32_t fullCopies = 0, lastKept = 0;
++  Tournament tournament;
++  Tokens follow;
++  bool toolsEnabled() const { return mode == ToolWide; }
++  uint32_t expertOrder() const { return toolsEnabled() ? 2 : 1; }
++  // Hitting a proposed message terminator consumes the whole remaining
++  // call. On a miss the next step simply runs its ordinary neural draft.
++  bool expectsEnd(unsigned width) const {
++    return toolsEnabled() && selected && !follow.empty() &&
++           follow.size() <= width && follow.back() == endMessage;
++  }
++  bool canExpand(bool sampled, bool forced) const {
++    return wide && !sampled && !forced;
++  }
++  const char *audit = nullptr;
++  std::vector<uint32_t> trace;
++  uint64_t draftSteps = 0, aheadSteps = 0;
++  double gpu = 0, wall = 0, target = 0, draft = 0, tail = 0;
++  uint32_t seen = 0;
++  void buffers(std::span<const double> seconds) {
++    if (!audit || seconds.size() < 2)
++      return;
++    ++seen;
++    target += seconds.back();
++    draft += seconds[seconds.size() - 2];
++    if (seconds.size() > 2)
++      tail += seconds.front();
++  }
++  void record(Tokens out, double gpuSeconds, double wallSeconds) {
++    if (!audit)
++      return;
++    gpu += gpuSeconds;
++    wall += wallSeconds;
++    trace.insert(trace.end(), out.begin(), out.end());
++  }
++  uint32_t mode = Stock, selected = 0;
++  uint64_t serial = 0, cycles = 0, hits = 0, switched = 0,
++           matched = 0, verifyRows = 0;
++  std::array<uint64_t, kinds> counts{};
++  void load(uint32_t vocab) {
++    const char *file = std::getenv("ENVDRAFT_BANK");
++    if (!file)
++      return;
++    std::ifstream in(file, std::ios::binary);
++    if (!in)
++      return;
++    auto get = [&]() {
++      uint32_t x = 0;
++      in.read(reinterpret_cast<char *>(&x), 4);
++      return x;
++    };
++    if (get() != 0x454e5631)
++      return;
++    auto incoming = get(), route = get(), n = get();
++    if (pendingVocab && (!in || serial != incoming || route != mode))
++      return;
++    serial = incoming;
++    mode = route;
++    const bool pending = toolsEnabled() && n == UINT32_MAX;
++    if (!in || (n > 128 && !pending) || (mode != Stock && !toolsEnabled()) ||
++        vocab >= (1u << 21)) {
++      mode = Stock;
++      return;
++    }
++    audit = std::getenv("ENVDRAFT_AUDIT");
++    pendingVocab = pending ? vocab : 0;
++    if (pending)
++      return;
++    uint32_t total = 0;
++    for (unsigned i = 0; i < n; ++i) {
++      const unsigned kind = get(), size = get();
++      if (!in || kind < 1 || kind > (toolsEnabled() ? kinds - 1 : 3) ||
++          size > 65536 - total)
++        return;
++      total += size;
++      Source src{kind, std::vector<uint32_t>(size)};
++      in.read(reinterpret_cast<char *>(src.ids.data()), size * 4);
++      if (!in || std::any_of(src.ids.begin(), src.ids.end(),
++                             [&](auto id) { return id >= vocab; }))
++        return;
++      sources.push_back(std::move(src));
++    }
++    if (toolsEnabled())
++      for (const auto &source : sources)
++        tournament.add(source.kind, source.ids);
++  }
++  void choose(Tokens hist, uint32_t generated, unsigned cap, Tokens &chain,
++              uint32_t &length) {
++    if (pendingVocab && waited < 32) {
++      load(pendingVocab);
++      if (pendingVocab)
++        ++waited;
++    }
++    if (!toolsEnabled())
++      return;
++    follow = {};
++    // Repeated words in a summary can have short exact matches. Require
++    // more evidence to widen native lookups outside a tool call.
++    const bool tool = hist.size() > generated &&
++                      hist[hist.size() - 1 - generated] == toolCall;
++    const bool nativeWide = chain.size() == 15 && (tool || length >= 32);
++    wide = nativeWide && length >= 8;
++    if (!cap || !tournament.find(hist.last(
++                    std::min<size_t>(hist.size(), size_t(generated) + 1))))
++      return;
++    ++hits;
++    auto k = tournament.pick(generated, chain);
++    wide = nativeWide && (length >= 24 || (length >= 12 && fullCopies));
++    k = tournament.toolOffer(k, generated, hist.back(), chain, length);
++    if (!k)
++      return;
++    const auto &o = tournament.offers[k];
++    follow = o.rest;
++    chain = follow.first(std::min<size_t>(cap, follow.size()));
++    length = std::max(3u, o.length);
++    wide = chain.size() == 15 && Tournament::canFill(k, generated, o.length);
++    selected = k;
++    ++counts[k];
++    ++switched;
++  }
++  void observe(Tokens chain, Tokens committed, unsigned rows) {
++    lastKept = 1 + committed.size();
++    ++cycles;
++    verifyRows += rows;
++    if (toolsEnabled()) {
++      tournament.observe(committed, rows);
++      follow = {};
++      // Exclude the anchor, which is supplied by the target. Check that
++      // every accepted token actually came from the lookup path.
++      const bool full =
++          rows >= 8 && committed.size() == rows - 1 &&
++          chain.size() >= committed.size() &&
++          std::equal(committed.begin(), committed.end(), chain.begin());
++      fullCopies = full ? std::min(2u, fullCopies + 1) : 0;
++    }
++    if (selected) {
++      unsigned i = 0;
++      while (i < chain.size() && i < committed.size() &&
++             chain[i] == committed[i])
++        ++i;
++      matched += i;
++    }
++    selected = 0;
++    wide = false;
++  }
++  void finish() const {
++    const char *path = std::getenv("ENVDRAFT_STATS");
++    if (!path || !serial)
++      return;
++    if (audit) {
++      std::ofstream file(audit);
++      file << serial << ' ' << draftSteps << ' ' << aheadSteps << ' '
++           << gpu * 1000 << ' ' << wall * 1000 << ' ' << target * 1000 << ' '
++           << draft * 1000 << ' ' << tail * 1000 << ' ' << seen << '\n';
++      for (auto id : trace)
++        file << id << ' ';
++      file << '\n';
++    }
++    std::ofstream out(path, std::ios::app);
++    out << serial << ' ' << mode << ' ' << cycles << ' ' << verifyRows << ' '
++        << hits << ' ' << 0 << ' ' << switched << ' ' << matched << ' '
++        << counts[1] << ' ' << counts[2] << ' ' << counts[3];
++    if (toolsEnabled()) {
++      out << ' ' << waited << ' ' << bool(pendingVocab);
++      for (unsigned k = 4; k < kinds; ++k)
++        out << ' ' << counts[k];
++      out << ' ' << 0;
++    }
++    out << '\n';
++  }
++};
++} // namespace envdraft
+diff --git a/runtime/model/Expert.hpp b/runtime/model/Expert.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..7620c7a6c33a88b4fc4a850114f598ccc09e9002
+--- /dev/null
++++ b/runtime/model/Expert.hpp
+@@ -0,0 +1,31 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
++#pragma once
++
++#include <cstdint>
++#include <cstdlib>
++
++namespace envdraft {
++inline bool useDirect16() {
++  static const auto flag = std::getenv("ENVDRAFT_DIRECT16");
++  return flag && flag[0] == '1' && flag[1] == 0;
++}
++struct Expert {
++  bool active, turbo;
++  uint32_t polls, order;
++};
++inline thread_local Expert expert{};
++
++struct Scope {
++  Expert saved = expert;
++  explicit Scope(bool active, uint32_t order, bool turbo = false) {
++    expert = {};
++    if (!active)
++      return;
++    expert.active = true;
++    expert.turbo = turbo;
++    expert.order = order;
++    expert.polls = 4096;
++  }
++  ~Scope() { expert = saved; }
++};
++} // namespace envdraft
+diff --git a/runtime/model/Fusion.hpp b/runtime/model/Fusion.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a6d4a87b3c9bd14867cb4f34dbd3976ed7397389
+--- /dev/null
++++ b/runtime/model/Fusion.hpp
+@@ -0,0 +1,184 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
++#pragma once
++#include <algorithm>
++#include <array>
++#include <bit>
++#include <cstdint>
++#include <span>
++#include <unordered_map>
++#include <vector>
++
++namespace envdraft {
++using Tokens = std::span<const uint32_t>;
++inline constexpr size_t kinds = 13;
++// Special IDs in Qwen4's pinned tokenizer.
++inline constexpr uint32_t toolCall = 248058, endMessage = 248046;
++using Evidence = std::array<float, 28>;
++#include "Fusion.inc"
++
++// All spans point into immutable, validated token banks owned by this request.
++// Both training and serving run this matcher, including the feedback update.
++struct Tournament {
++  struct Offer {
++    Tokens rest;
++    unsigned length = 0, choices = 0;
++  };
++  struct Location {
++    Tokens ids;
++    uint32_t pos, kind;
++  };
++  std::unordered_map<uint64_t, std::vector<Location>> index;
++  std::vector<Location> starts;
++  std::array<Offer, kinds> offers{};
++  std::array<uint8_t, kinds> seen{}, wins{};
++  std::array<uint32_t, 4> state{};
++  unsigned streak = 0;
++  static uint64_t key(Tokens t) {
++    return (uint64_t(t[t.size() - 3]) << 42) |
++           (uint64_t(t[t.size() - 2]) << 21) | t.back();
++  }
++  static unsigned common(Tokens a, Tokens b) {
++    unsigned i = 0;
++    while (i < std::min(a.size(), b.size()) && a[i] == b[i])
++      ++i;
++    return i;
++  }
++  void add(unsigned kind, Tokens ids) {
++    if (kind == 1) {
++      if (ids.size() == state.size())
++        std::copy(ids.begin(), ids.end(), state.begin());
++      return;
++    }
++    if (kind < 2 || kind >= kinds)
++      return;
++    if (ids.size() >= 4 && ids[0] == toolCall)
++      starts.push_back({ids, 1, kind});
++    for (unsigned j = 3; j < ids.size(); ++j)
++      index[key(ids.first(j))].push_back({ids, j, kind});
++  }
++  bool find(Tokens hist) {
++    offers = {};
++    if (hist.empty())
++      return false;
++    const bool start = hist.back() == toolCall;
++    if (!start && hist.size() < 3)
++      return false;
++    const auto it = start ? index.end() : index.find(key(hist));
++    if (!start && it == index.end())
++      return false;
++    const auto &options = start ? starts : it->second;
++    unsigned limit = 96;
++    for (auto p = options.rbegin(); p != options.rend() && limit;
++         ++p, --limit) {
++      auto &o = offers[p->kind];
++      if (o.choices >= 16)
++        continue;
++      ++o.choices;
++      unsigned m = start ? 1 : 3;
++      while (m < 64 && m < p->pos && m < hist.size() &&
++             hist[hist.size() - 1 - m] == p->ids[p->pos - 1 - m])
++        ++m;
++      if (m > o.length) {
++        o.length = m;
++        o.rest = p->ids.subspan(p->pos);
++      }
++    }
++    return !options.empty();
++  }
++  Evidence features(unsigned kind, unsigned generated, Tokens stock) const {
++    const auto &o = offers[kind];
++    Evidence x{};
++    const auto prefix = common(stock, o.rest);
++    x[0] = o.length;
++    x[1] = std::min<size_t>(o.rest.size(), 32);
++    x[2] = o.choices;
++    x[3] = std::min<size_t>(stock.size(), 15);
++    x[4] = std::min(prefix, 7u);
++    x[5] = std::min(generated, 128u);
++    for (unsigned i = 0; i < 4; ++i)
++      x[6 + i] = state[i];
++    for (const auto &other : offers) {
++      if (other.rest.empty())
++        continue;
++      x[10] += 1;
++      if (common(other.rest, o.rest) >= 3)
++        x[11] += 1;
++    }
++    x[12 + kind - 2] = 1;
++    for (unsigned i = 0; i < 4; ++i) {
++      unsigned mask = (1u << (1u << i)) - 1;
++      x[23 + i] = 2 * std::popcount(wins[kind] & mask) -
++                  std::popcount(seen[kind] & mask);
++    }
++    x[27] = streak;
++    return x;
++  }
++  static bool differs(Tokens a, Tokens b) {
++    const auto cap = std::min<size_t>(7, std::max(a.size(), b.size()));
++    return common(a, b) < cap;
++  }
++  unsigned pick(unsigned generated, Tokens stock) const {
++    unsigned chosen = 0;
++    float best = 0.25f;
++    for (unsigned k = 2; k < kinds; ++k) {
++      const auto &c = offers[k];
++      if (c.rest.empty() || !differs(stock, c.rest))
++        continue;
++      const auto x = features(k, generated, stock);
++      const float gain = cycleGain(x);
++      if (gain > best) {
++        chosen = k;
++        best = gain;
++      }
++    }
++    return chosen;
++  }
++  // IDs match router.fusion.SOURCES. The learned tournament normally
++  // ignores ties on the first seven tokens. For a 16-row host step we
++  // also need to decide who supplies the continuation after that tie.
++  static constexpr unsigned patch = 4, python = 5, shell = 7, read = 12;
++  unsigned toolOffer(unsigned chosen, unsigned generated, unsigned anchor,
++                     Tokens stock, unsigned nativeLength) const {
++    const auto last = state[0], calls = state[1];
++    if (!generated && anchor == toolCall) {
++      // Observation -> check -> repair -> recheck. A tool provider can
++      // only win here if its actual proposal can fill an entire block.
++      if (!last && offers[read].rest.size() >= 15)
++        return read;
++      if (last >= 2 && last <= 4 && offers[shell].rest.size() >= 15)
++        return shell;
++      if (last == 1 && calls <= 3 && offers[python].rest.size() >= 15)
++        return python;
++      return chosen;
++    }
++    for (unsigned k : {read, shell, python, patch}) {
++      const auto &o = offers[k];
++      if (o.length < 12 || o.rest.size() < 7 ||
++          (chosen && o.length <= offers[chosen].length))
++        continue;
++      if (o.length >= nativeLength || k == read || (k == shell && last == 2) ||
++          common(stock, o.rest) >= 7)
++        chosen = k;
++    }
++    return chosen;
++  }
++
++  static bool canFill(unsigned kind, unsigned generated, unsigned length) {
++    return length >= 8 || kind == read || kind == shell ||
++           (kind == python && (!generated || length >= 5));
++  }
++
++  // Track even losing providers, but only update from tokens actually
++  // committed beyond the anchor. A truncated step gives partial evidence.
++  void observe(Tokens committed, unsigned rows) {
++    for (unsigned k = 2; k < kinds; ++k) {
++      const Tokens rest = offers[k].rest;
++      unsigned n = std::min<size_t>({7, rest.size(), committed.size()});
++      seen[k] = uint8_t((seen[k] << 1) | (n > 0));
++      wins[k] = uint8_t((wins[k] << 1) | (n && common(rest, committed) >= n));
++    }
++    streak = rows == 8 && committed.size() == 7 ? std::min(4u, streak + 1) : 0u;
++    offers = {};
++  }
++};
++} // namespace envdraft
+diff --git a/runtime/model/Fusion.inc b/runtime/model/Fusion.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..185ecde352524216167fbfc28784687e1534be33
+--- /dev/null
++++ b/runtime/model/Fusion.inc
+@@ -0,0 +1,227 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
++// Frozen cycle-gain model used for ToolWide routing.
++inline float cycleGain(const Evidence &x) {
++  if (x[25] <= -0.500f) { // win4
++    if (x[0] <= 4.500f) { // match
++      if (x[17] <= 0.500f) { // shell
++        if (x[4] <= 3.500f) { // common
++          if (x[6] <= 2.500f) { // last
++            if (x[10] <= 4.500f) { // offers
++              if (x[2] <= 15.000f) { // freq
++                return -3.032258f;
++              }
++              return -4.549020f;
++            }
++            if (x[1] <= 25.500f) { // rest
++              return -5.538462f;
++            }
++            return -4.615385f;
++          }
++          if (x[2] <= 4.500f) { // freq
++            if (x[25] <= -1.500f) { // win4
++              return -4.000000f;
++            }
++            return -5.130435f;
++          }
++          if (x[27] <= 0.500f) { // streak
++            return -6.555556f;
++          }
++          return -5.000000f;
++        }
++        if (x[4] <= 4.500f) { // common
++          return -0.333333f;
++        }
++        return -2.833333f;
++      }
++      if (x[0] <= 3.500f) { // match
++        if (x[24] <= -0.500f) { // win2
++          return -1.400000f;
++        }
++        return 0.500000f;
++      }
++      return -2.357143f;
++    }
++    if (x[4] <= 2.500f) { // common
++      if (x[5] <= 61.000f) { // offset
++        if (x[22] <= 0.500f) { // read
++          if (x[1] <= 3.500f) { // rest
++            if (x[10] <= 4.000f) { // offers
++              return -0.800000f;
++            }
++            return 0.000000f;
++          }
++          if (x[10] <= 2.500f) { // offers
++            return -1.500000f;
++          }
++          return -3.615385f;
++        }
++        return 1.000000f;
++      }
++      if (x[0] <= 8.500f) { // match
++        if (x[1] <= 14.500f) { // rest
++          return -5.578947f;
++        }
++        if (x[23] <= -0.500f) { // win1
++          return -4.928571f;
++        }
++        return -1.181818f;
++      }
++      return -0.333333f;
++    }
++    if (x[0] <= 40.500f) { // match
++      if (x[11] <= 3.500f) { // votes
++        if (x[7] <= 2.500f) { // calls
++          return 0.157895f;
++        }
++        if (x[9] <= 0.500f) { // full
++          return -2.071429f;
++        }
++        return -0.800000f;
++      }
++      if (x[5] <= 33.000f) { // offset
++        return 0.300000f;
++      }
++      return 0.900000f;
++    }
++    return 2.300000f;
++  }
++  if (x[3] <= 14.500f) { // native
++    if (x[1] <= 4.500f) { // rest
++      if (x[11] <= 1.500f) { // votes
++        if (x[0] <= 10.500f) { // match
++          if (x[5] <= 22.500f) { // offset
++            return -4.000000f;
++          }
++          return -0.562500f;
++        }
++        return -4.294118f;
++      }
++      return 0.066667f;
++    }
++    if (x[0] <= 4.500f) { // match
++      if (x[11] <= 2.500f) { // votes
++        if (x[0] <= 3.500f) { // match
++          if (x[5] <= 25.500f) { // offset
++            return 0.227273f;
++          }
++          return -1.833333f;
++        }
++        return -2.266667f;
++      }
++      if (x[22] <= 0.500f) { // read
++        if (x[2] <= 2.500f) { // freq
++          return 1.062500f;
++        }
++        return 0.232143f;
++      }
++      if (x[10] <= 4.000f) { // offers
++        return 3.428571f;
++      }
++      return -0.636364f;
++    }
++    if (x[2] <= 3.500f) { // freq
++      if (x[11] <= 2.500f) { // votes
++        if (x[10] <= 2.500f) { // offers
++          return 1.944625f;
++        }
++        return -0.282051f;
++      }
++      if (x[0] <= 25.000f) { // match
++        return 3.096154f;
++      }
++      return 4.962963f;
++    }
++    if (x[0] <= 6.500f) { // match
++      if (x[7] <= 1.500f) { // calls
++        return 5.264706f;
++      }
++      return 3.714286f;
++    }
++    if (x[19] <= 0.500f) { // retrieval
++      return 2.472222f;
++    }
++    return 4.428571f;
++  }
++  if (x[4] <= 0.500f) { // common
++    if (x[0] <= 16.500f) { // match
++      if (x[13] <= 0.500f) { // compiler
++        if (x[25] <= 0.500f) { // win4
++          if (x[24] <= 0.500f) { // win2
++            return -2.920000f;
++          }
++          return -5.333333f;
++        }
++        if (x[2] <= 3.500f) { // freq
++          return -0.051948f;
++        }
++        return -2.876923f;
++      }
++      if (x[24] <= 0.500f) { // win2
++        if (x[11] <= 1.500f) { // votes
++          return -6.692308f;
++        }
++        return -5.416667f;
++      }
++      if (x[0] <= 3.500f) { // match
++        return -4.571429f;
++      }
++      return -3.818182f;
++    }
++    if (x[10] <= 3.500f) { // offers
++      if (x[27] <= 1.500f) { // streak
++        if (x[9] <= 0.500f) { // full
++          return 2.818182f;
++        }
++        return 0.274194f;
++      }
++      return -1.800000f;
++    }
++    return 3.909091f;
++  }
++  if (x[0] <= 10.500f) { // match
++    if (x[10] <= 3.500f) { // offers
++      if (x[5] <= 18.500f) { // offset
++        if (x[7] <= 0.500f) { // calls
++          return 6.000000f;
++        }
++        return 0.200000f;
++      }
++      if (x[1] <= 3.500f) { // rest
++        return -0.234043f;
++      }
++      return -2.085000f;
++    }
++    if (x[7] <= 4.500f) { // calls
++      if (x[23] <= -0.500f) { // win1
++        return 3.413793f;
++      }
++      return 0.520924f;
++    }
++    if (x[10] <= 5.500f) { // offers
++      return 0.154545f;
++    }
++    return -1.193103f;
++  }
++  if (x[4] <= 1.500f) { // common
++    if (x[0] <= 14.500f) { // match
++      if (x[7] <= 2.500f) { // calls
++        return -2.638889f;
++      }
++      return 0.095238f;
++    }
++    if (x[11] <= 1.500f) { // votes
++      return 0.102564f;
++    }
++    return 4.000000f;
++  }
++  if (x[17] <= 0.500f) { // shell
++    if (x[1] <= 8.500f) { // rest
++      return -0.102564f;
++    }
++    return 2.465374f;
++  }
++  if (x[7] <= 4.500f) { // calls
++    return 0.411765f;
++  }
++  return -2.133333f;
++}
+diff --git a/runtime/model/History.hpp b/runtime/model/History.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce8abe6e8896e6e781f482dc529a7e246b8f3904
+--- /dev/null
++++ b/runtime/model/History.hpp
+@@ -0,0 +1,111 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
++#pragma once
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <cstdlib>
++#include <span>
++#include <stdexcept>
++#include <vector>
++
++namespace envdraft {
++inline bool useHistory() {
++    static const auto flag = std::getenv("ENVDRAFT_HISTORY");
++    return flag && flag[0] == '1' && !flag[1];
++}
++
++struct HistoryParams {
++    static constexpr uint32_t maxBlocks = 503;
++    uint32_t position = 0, stride = 0, cap = 0;
++    std::array<uint32_t, 128> available{};
++    uint32_t blocks = 383;
++
++    uint32_t recent() const { return 2047-4*blocks; }
++};
++static_assert(sizeof(HistoryParams) == 528);
++
++struct History {
++    static constexpr uint32_t limit = 16384;
++    static constexpr uint32_t ring = 2048;
++    static constexpr size_t rowBytes = 5 * 2 * 256 * sizeof(uint16_t);
++    std::vector<uint32_t> tokens;
++    std::array<uint8_t, limit> valid{};
++    HistoryParams params{};
++    uint64_t owner = 0;
++    bool pending = false;
++    uint32_t count = 0;
++    bool reusable = false, scheduled = false, replacing = false;
++    uint32_t packedEnd = 0, refreshed = 0;
++
++    static uint32_t interval() {
++        static const auto value = [] {
++            const auto s = std::getenv("ENVDRAFT_REFRESH");
++            if (!s) return 0u;
++            char *end = nullptr;
++            const auto n = std::strtoul(s, &end, 10);
++            return !*end && n <= 512 ? uint32_t(n) : 0u;
++        }();
++        return value;
++    }
++
++    bool append(uint32_t every) const {
++        const auto elapsed = params.position - refreshed;
++        return pending && reusable && elapsed < every;
++    }
++
++    void invalidate() {
++        reusable = scheduled = false;
++    }
++
++    void commit(uint64_t request, size_t end, uint32_t retained) {
++        if (!pending || owner != request || !retained || retained > 16u ||
++            end != params.position + retained) {
++            invalidate();
++            return;
++        }
++        pending = false;
++        reusable = scheduled;
++        if (reusable) {
++            packedEnd = static_cast<uint32_t>(end);
++            // At encode time we only know the previous step's retained count.
++            // A rebuild starts a new observation window.
++            if (replacing) refreshed = packedEnd;
++        }
++    }
++
++    // The current replay must extend a successfully committed prefix. Across
++    // requests also insist on a real engine cache hit and compare every id.
++    uint32_t prepare(std::span<const uint32_t> current, uint64_t request,
++                     uint32_t restored, bool fresh) {
++        const auto pos = static_cast<uint32_t>(current.size());
++        if (current.size() > limit) throw std::invalid_argument("history length");
++        const bool reuse = !pending && !fresh && request == owner;
++        const auto shared = std::min<size_t>(tokens.size(), std::min(pos, reuse ? pos : restored));
++        size_t match = 0;
++        if (!pending)
++            match = std::mismatch(tokens.begin(), tokens.begin()+shared, current.begin()).first - tokens.begin();
++        reusable &= reuse && match == tokens.size() && packedEnd == pos;
++        scheduled = replacing = false;
++        std::fill(valid.begin()+match, valid.begin()+std::max(tokens.size(),current.size()), 0);
++        const auto first = std::max<uint32_t>(match, pos > ring-1 ? pos-(ring-1) : 0);
++        // A prefix hit may start with a hole that is now in the active ring.
++        uint32_t begin = pos > ring-1 ? pos-(ring-1) : 0;
++        while (begin < first && valid[begin]) ++begin;
++        std::fill(valid.begin()+begin, valid.begin()+pos, 1);
++        tokens.assign(current.begin(), current.end());
++        params = {};
++        params.position = pos;
++        count = 0;
++        for (uint32_t b = 0; 4*(b+1) <= pos; ++b) {
++            const auto v = valid.data()+4*b;
++            if (v[0] && v[1] && v[2] && v[3]) {
++                params.available[b/32] |= 1u << (b%32);
++                count += 4*(b+1)+params.recent() <= pos;
++            }
++        }
++        owner = request;
++        pending = true;
++        return begin;
++    }
++};
++}
+diff --git a/runtime/model/Qwen4ExpTarget.cpp b/runtime/model/Qwen4ExpTarget.cpp
+index 15ae95b3b4974b42119e68202d0e0095eac97023..d60b0e557d7c95c7b2675c78385ddff5b38267c6 100644
+--- a/runtime/model/Qwen4ExpTarget.cpp
++++ b/runtime/model/Qwen4ExpTarget.cpp
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #include "model/Qwen4ExpTarget.hpp"
+ 
+ #include "metal/abi/BlockIndexer.h"
+@@ -621,6 +622,14 @@ std::vector<ops::AttentionBlocks> Qwen4ExpTarget::addDecodeQsa(PrefillStep &step
+     firstPositions[lane] = step.chunks[lane].committed_tokens;
+     sparse = sparse || ops::BlockIndexer::sparse(firstPositions[lane], laneCap, topBlocks);
+   }
++  if (d.blockTrace && layer + 1 == geometry_.kvLayout.attentionLayers) {
++    // The decode view stays live until the next step. Prefill aliases these
++    // slots and is deliberately never captured.
++    d.blockTrace->position = firstPositions[0];
++    d.blockTrace->cap = laneCap;
++    d.blockTrace->stride = h.maskWords * 32;
++    if (sparse) d.blockTrace->scores = h.qsaScores;
++  }
+   const ops::IndexerTreeRows tree{b.laneRows,
+                                   d.tree,
+                                   step.rows,
+diff --git a/runtime/model/Qwen4Steps.cpp b/runtime/model/Qwen4Steps.cpp
+index b88a319c2638e1b2c0efca19d39efc857098ce85..bcf6a80b3ef3b5fbf048212f4471f65edcf6c342 100644
+--- a/runtime/model/Qwen4Steps.cpp
++++ b/runtime/model/Qwen4Steps.cpp
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #include "model/Qwen4Steps.hpp"
+ 
+ #include "Checked.hpp"
+@@ -82,7 +83,8 @@ std::vector<Tensor> tensors(const QwenTargetGeometry &g, uint64_t pleRowBytes, b
+   const uint64_t ple = bytesFor<uint16_t>(g.pleWidth()), pleValue = bytesFor<uint16_t>(g.hiddenSize);
+   std::vector<Tensor> result{
+       {&Qwen4Scratch::streams, g.streamRowBytes(), 0, true},
+-      {&Qwen4Scratch::low, bytesFor<uint16_t>(g.hyperRank), 0, false},
++      {&Qwen4Scratch::low, bytesFor<uint16_t>(g.hyperRank),
++       decode && g.hyperRank == 256 ? ops::tableSumsBytes(ops::LinearInput::Table16, g.hyperRank, 8) : 0, false},
+       {&Qwen4Scratch::weights, bytesFor<float>(g.hyperConnections), 0, own},
+       {&Qwen4Scratch::ffnWeights, bytesFor<float>(g.hyperConnections), 0, true},
+       {&Qwen4Scratch::normPartials, 0, ops::HyperNormScratch::kPartialsBytes, false},
+diff --git a/runtime/model/QwenState.cpp b/runtime/model/QwenState.cpp
+index dabf8102d94b7ef4b75df6df3facddc937a14390..4e661562dcf17fe7da53601c1c58c02835d9b4dd 100644
+--- a/runtime/model/QwenState.cpp
++++ b/runtime/model/QwenState.cpp
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #include "model/QwenState.hpp"
+ 
+ #include "metal/CommandGraph.hpp"
+@@ -509,7 +510,7 @@ void QwenStateStorage::swapParity(uint32_t index) {
+ void QwenStateStorage::swapDecodeParity(uint32_t index, uint32_t path) {
+   Lane &current = lane(index);
+   requireAssigned(current);
+-  if (!(path & 1) || path >> ExecutionLimits::targetVerifyRows)
++  if (!(path & 1) || uint64_t{path} >> ExecutionLimits::targetVerifyRows)
+     throw std::invalid_argument("a decode step accepts a path of its rows from its anchor's");
+   current.metadata.activeParity ^= 1;
+   current.metadata.pendingPath = path;
+diff --git a/runtime/model/QwenTarget.hpp b/runtime/model/QwenTarget.hpp
+index 9a4565adec835edff4058d6851f45837e869a3ea..c391e481e48ebfcad712162c813e1a67d10be1b4 100644
+--- a/runtime/model/QwenTarget.hpp
++++ b/runtime/model/QwenTarget.hpp
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #pragma once
+ 
+ #include "Model.hpp"
+@@ -284,6 +285,11 @@ struct QwenTargetPrefillBuffers final {
+ // What a decode step reads and writes beside a prompt chunk's buffers. Every GDN layer reads the one table of the
+ // lanes' cells; `tree` holds the rows' places in their lanes' trees.
+ struct QwenTargetDecodeBuffers final {
++  struct BlockTrace final {
++    metal::MetalBuffer scores;
++    uint32_t position = 0, stride = 0, cap = 0;
++  };
++  BlockTrace *blockTrace = nullptr;
+   ops::StepRows step{};
+   ops::LaneTable gdnStates;
+   std::span<const uint32_t> gdnPendingPaths;
+diff --git a/runtime/model/Runtime.cpp b/runtime/model/Runtime.cpp
+index d9b8010f543960b86a1e178a23cc3e09650da691..b179facf4908e1738783bf5abac758c82e5aed25 100644
+--- a/runtime/model/Runtime.cpp
++++ b/runtime/model/Runtime.cpp
+@@ -1,4 +1,8 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #include "model/Runtime.hpp"
++#include "model/EnvDraft.hpp"
++#include <cstdio>
++#include "model/History.hpp"
+ #ifdef SPLASH_RUNTIME_INSTRUMENTATION
+ #include "model/RuntimeInstrumentation.hpp"
+ #endif
+@@ -378,6 +382,10 @@ struct Runtime::Impl {
+     std::vector<uint32_t> tokens;
+     // Grows while prompt chunks run and as tokens commit, so that no decode cycle waits for a long prompt's index.
+     LookupIndex lookup;
++    envdraft::Router router;
++    bool historySeen = false;
++    uint32_t historyPacked = 0, historyAppended = 0;
++    QwenTargetDecodeBuffers::BlockTrace blockTrace;
+     // The lookup chain its current cycle verifies beside the draft's tree, and its match's length; empty without one.
+     uint32_t lookupLength = 0;
+     std::vector<uint32_t> lookupChain;
+@@ -713,7 +721,7 @@ struct Runtime::Impl {
+     if (geometry.target.ffnKind == QwenFfnKind::SparseMoe)
+       moe.emplace(geometry.target.moeShape(), geometry.target.moeRouterFormat);
+     mostStepRows = geometry.target.stepRows();
+-    if (value.verifyRows == VerifyRows::All) {
++    if (value.verifyRows == VerifyRows::All && !std::getenv("ENVDRAFT_WIDE")) {
+       mostStepRows = geometry.target.lanes * kDraftRows;
+     } else if (model.expertStore()) {
+       // Rows past a streamed expert store's whole rounds would take another round, so a step ends at one.
+@@ -2254,6 +2262,85 @@ struct Runtime::Impl {
+   }
+ 
+   // Each draft layer's table of the lanes' key and value rings.
++  // The archive is scoped to this engine. Draft, verify and look-ahead
++  // submissions share one ordered queue. Persistent lane state remains real.
++  envdraft::History history;
++  MetalBuffer historyRows, historySelection, historyScratch;
++  std::vector<ops::LaneTable> virtualRings;
++  bool historyReady = false;
++
++  void saveDraftHistory(CommandGraph &graph, std::span<Request *const> entries,
++                        std::span<const uint64_t> positions) {
++    historyReady = false;
++    if (!envdraft::useHistory() || entries.size()!=1 || positions[0]+16u>envdraft::History::limit ||
++        geometry.draft.layers!=5 || geometry.target.vocabularySize!=248320 ||
++        draftModel.blockRows(1)!=8 || verifyBudget || forcedStep) return;
++    auto &entry=*entries[0];
++    if (entry.tokens.size()!=positions[0] || entry.router.mode!=envdraft::Router::ToolWide ||
++        entry.constraint!=ConstraintMode::None || samplingPolicy(entry).samples() ||
++        entry.replayingGeneration || !entry.promptComplete) return;
++    const auto &layers=states.draft(entry.stateLane);
++    constexpr size_t words=2048*256, bytes=words*2;
++    for (uint32_t i=0;i<5;++i)
++      if (layers[i].keys.sizeBytes()!=bytes || layers[i].values.sizeBytes()!=bytes) return;
++    if (!historyRows) {
++      historyRows=backend.allocateBuffer(envdraft::History::limit*envdraft::History::rowBytes,
++                                         BufferStorage::Private,"draft history archive");
++      historySelection=backend.allocateBuffer((envdraft::HistoryParams::maxBlocks+2)*sizeof(uint32_t),
++                                             BufferStorage::Private,"draft history selection");
++      historyScratch=backend.allocateBuffer(10*bytes,BufferStorage::Private,"draft history scratch");
++      for (uint32_t i=0;i<5;++i) {
++        std::array<MetalBuffer,1> keys{backend.view(historyScratch,(2*i)*bytes,bytes)};
++        std::array<MetalBuffer,1> values{backend.view(historyScratch,(2*i+1)*bytes,bytes)};
++        virtualRings.push_back(ops::laneTable({keys,values}));
++      }
++    }
++    const uint32_t first=history.prepare(entry.tokens,entry.id,entry.restoredTokens,!entry.historySeen);
++    entry.historySeen=true;
++    if (first<history.params.position) {
++      graph.add("env_history_store",{historyRows},first,
++                {history.params.position-first,10,1},{128,1,1});
++      graph.addresses(historyTable(layers));
++    }
++    historyReady = history.count > history.params.blocks;
++  }
++
++  template <class Rings>
++  static ops::LaneTable historyTable(const Rings &rings) {
++    auto table=std::make_shared<std::vector<MetalBuffer>>();
++    table->reserve(10);
++    for (uint32_t i=0;i<5;++i) {
++      table->push_back(rings[i].keys);
++      table->push_back(rings[i].values);
++    }
++    return table;
++  }
++
++  void packDraftHistory(CommandGraph &graph,std::span<Request *const> entries,
++                        std::span<const uint64_t> positions,DFlashDecodeBuffers &buffers) {
++    if (!historyReady || entries.size()!=1 || !history.pending || history.params.position!=positions[0]) return;
++    auto &entry=*entries[0];
++    const auto &q=entry.blockTrace;
++    if (entry.id!=history.owner || !q.scores || q.position!=positions[0] || !q.cap || q.cap>16u ||
++        q.stride <= (q.position+q.cap)/4 || size_t(q.cap)*q.stride>q.scores.sizeBytes()/4) return;
++    auto p=history.params;
++    p.stride=q.stride;
++    p.cap=q.cap;
++    const auto retained=decodeArena->batchSlice(DecodeTensor::RetainedRows,1);
++    history.replacing=!history.append(history.interval());
++    if (history.replacing) {
++      graph.add("env_history_select",{q.scores,retained,historySelection},p,{1,1,1},{256,1,1});
++      graph.add("env_history_pack",{historyRows,historySelection,historyScratch},{128,2,10},{128,1,1});
++      ++entry.historyPacked;
++    } else {
++      graph.add("env_history_append",{retained,historyScratch},p.position,{16u,10,1},{128,1,1});
++      ++entry.historyAppended;
++    }
++    graph.addresses(historyTable(states.draft(entry.stateLane)));
++    buffers.rings=virtualRings;
++    history.scheduled=true;
++  }
++
+   std::vector<ops::LaneTable> draftRings(std::span<Request *const> entries) const {
+     std::vector<ops::LaneTable> rings;
+     rings.reserve(geometry.draft.layers);
+@@ -2334,7 +2421,7 @@ struct Runtime::Impl {
+       if (i && isStopToken(geometry, token))
+         break;
+       tokens[i] = token;
+-      tree[i] = {(2u << i) - 1u, static_cast<uint16_t>(i ? i - 1 : SPLASH_TREE_ROOT), static_cast<uint16_t>(i)};
++      tree[i] = {~0u >> (31 - i), static_cast<uint16_t>(i ? i - 1 : SPLASH_TREE_ROOT), static_cast<uint16_t>(i)};
+       scores[2 * i] = i ? -1.0F : 1.0F;
+       scores[2 * i + 1] = i ? chances[i - 1] : 1.0F;
+       ++size;
+@@ -2360,6 +2447,7 @@ struct Runtime::Impl {
+     auto d = [&](DecodeTensor tensor) {
+       return decodeArena->batchSlice(tensor, lanes);
+     };
++    saveDraftHistory(graph, entries, logicalPositions);
+     std::array<uint32_t, kLaneCount> cacheLengths{};
+     for (uint32_t lane = 0; lane < lanes; ++lane)
+       cacheLengths[lane] = static_cast<uint32_t>(logicalPositions[lane]);
+@@ -2381,6 +2469,16 @@ struct Runtime::Impl {
+       const VerifyBudget::Acceptance &acceptance =
+           verifyBudget ? verifyBudget->acceptance(policy.samples()) : VerifyBudget::kPrior;
+       tree.calibration = {acceptance.slope, acceptance.intercepts};
++      // The first committed token distinguishes free text from Qwen tool XML.
++      // Reweight draft branches only. The target sampler is unchanged.
++      if (entry.router.toolsEnabled() && lanes == 1 &&
++          !verifyBudget && !policy.samples() && !proposals[lane].forced &&
++          entry.constraint == ConstraintMode::None && entry.generatedTokens &&
++          entry.generatedTokens <= entry.tokens.size() &&
++          entry.tokens[entry.tokens.size() - entry.generatedTokens] != envdraft::toolCall) {
++        tree.calibration.slope = 0.85F;
++        for (auto &z : tree.calibration.intercepts) z -= 0.55F;
++      }
+       if (policy.samples()) {
+         tree.temperature = policy.temperature;
+         tree.noise = policy.noise;
+@@ -2434,7 +2532,9 @@ struct Runtime::Impl {
+         decodeArena->batchSlice(DecodeTensor::DraftPositions, lanes), lengths, std::span(starts).first(lanes),
+         geometry.target.maskToken, draftAttention(lanes));
+     encodeDraftInputs(graph, lanes);
+-    draftModel.addLayers(graph, draftDecodeBuffers(entries), lanes, lengths);
++    auto historyBuffers = draftDecodeBuffers(entries);
++    packDraftHistory(graph, entries, positions, historyBuffers);
++    draftModel.addLayers(graph, historyBuffers, lanes, lengths);
+   }
+ 
+   // Derives each lane's next position and anchor as the tail does. Call before the host acts on the results.
+@@ -2480,6 +2580,7 @@ struct Runtime::Impl {
+ 
+   // Call before the host writes anything the last cycle's tail may still read.
+   void dropDraftAhead() {
++    history.invalidate();
+     draftAhead.reset();
+     backend.settleTail();
+   }
+@@ -2528,11 +2629,29 @@ struct Runtime::Impl {
+     const LookupIndex &index = entry.lookup;
+     if (index.tokens().size() != entry.tokens.size() + 1 || index.tokens().back() != *entry.pendingToken)
+       throw std::logic_error("a lookup index does not hold its request's tokens");
+-    const std::span<const uint32_t> chain = index.proposals(std::min(depth, SPLASH_TREE_CHAIN_TOKENS));
+-    if (chain.empty())
+-      return {};
+-    const uint32_t length = index.match().length;
++    const auto cap = std::min(depth, 15u);
++    auto chain = index.proposals(cap);
++    auto length = index.match().length;
++    entry.router.choose(index.tokens(),entry.generatedTokens,cap,chain,length);
++    if (chain.empty()) return {};
+     const bool samples = samplingEnabled(entry);
++    static const unsigned threshold = [] {
++      const char *arg = std::getenv("ENVDRAFT_CHAIN32");
++      return arg ? unsigned(std::strtoul(arg, nullptr, 10)) : 0u;
++    }();
++    static const bool confirmed = std::getenv("ENVDRAFT_CONFIRMED") != nullptr;
++    if (threshold && length >= threshold && depth == 31 && chain.size() == 15 &&
++        (!confirmed || (entry.router.fullCopies && entry.router.lastKept >= 16)) &&
++        entry.router.mode == envdraft::Router::ToolWide &&
++        entry.router.canExpand(samples, false) && !forcedStep && !verifyBudget &&
++        mostStepRows >= 32 && entry.maxNewTokens - entry.generatedTokens >= 32 &&
++        entry.tokens.size() + 32 <= geometry.target.contextTokens()) {
++      const auto offer = entry.router.selected ? entry.router.follow : index.proposals(31);
++      const bool aligned = offer.size() >= 31 && std::equal(chain.begin(), chain.end(), offer.begin());
++      if (aligned &&
++          std::ranges::none_of(offer.first(31), [&](uint32_t t) { return isStopToken(geometry, t); }))
++        chain = offer.first(31);
++    }
+     auto *tokens = contents<uint32_t>(decodeArena->get(lane, DecodeTensor::ChainTokens), "chain tokens");
+     auto *rates = contents<float>(decodeArena->get(lane, DecodeTensor::ChainRates), "chain rates");
+     for (uint32_t at = 0; at < chain.size(); ++at) {
+@@ -2549,7 +2668,8 @@ struct Runtime::Impl {
+ 
+   // The chances of the copy the lane goes on with once it retained `rows` rows.
+   std::vector<float> nextCopyChances(const Request &entry, uint32_t rows) const {
+-    const std::span<const uint32_t> copy = entry.lookup.proposals(rows + kDecodeRows - 1);
++    if (entry.router.selected) return {};
++    const std::span<const uint32_t> copy = entry.lookup.proposals(rows + 15);
+     return copyChances(entry, copy.subspan(std::min<size_t>(rows, copy.size())), entry.lookup.match().length + rows);
+   }
+ 
+@@ -2678,6 +2798,10 @@ struct Runtime::Impl {
+     }
+     QwenTargetDecodeBuffers decode;
+     decode.step = step;
++    if (lanes == 1 && historyReady && entries[0]->router.toolsEnabled()) {
++      entries[0]->blockTrace = {};
++      decode.blockTrace = &entries[0]->blockTrace;
++    }
+     decode.gdnStates = ops::laneTable({current, next, currentTapes, nextTapes});
+     decode.gdnPendingPaths = std::span(paths).first(lanes);
+     decode.tree = decodeArena->batchSlice(DecodeTensor::TreeRows, lanes);
+@@ -2995,8 +3119,11 @@ struct Runtime::Impl {
+           advanceDraftContext(states.metadata(entry.stateLane).lengths,
+                               nextLength, items[lane].logicalPosition,
+                               nextLength, false, capturesInDecode()));
++      entry.router.observe(entry.lookupChain, {targetTokens, laneResult.retained-1},laneResult.rows.rows);
+       entry.generatedTokens += laneResult.retained;
+       commitSelected(entry, {targetTokens, laneResult.retained});
++      if (history.pending && items.size() == 1)
++        history.commit(entry.id, entry.tokens.size(), laneResult.retained);
+       keepGrammarChain(entry, static_cast<uint32_t>(std::bit_width(laneResult.retainedRows)),
+                        targetTokens[laneResult.retained - 1]);
+       entry.maskWords.clear();
+@@ -3017,6 +3144,8 @@ struct Runtime::Impl {
+       ModelStepResult &result = results.back();
+       if (entry.generatedTokens < entry.maxNewTokens)
+         emitTerminalAnchor(entry, result);
++      entry.router.buffers(timing.bufferSeconds);
++      entry.router.record(result.outputTokens, timing.gpuSeconds, timing.wallSeconds);
+       if (laneResult.captureLengths.targetTokens <= nextLength) {
+         if (laneResult.capture) {
+           result.capturedStates.push_back(states.seal(*laneResult.capture, laneResult.captureLengths));
+@@ -3213,6 +3342,7 @@ StateAdmission Runtime::begin(const ModelRequest &request) {
+ }
+ 
+ void Runtime::suspend(uint64_t requestId) {
++  impl_->history.invalidate();
+   Impl::Request &entry = impl_->request(requestId);
+   if (!entry.resident || entry.verifyMaskRows) {
+     throw std::logic_error("Qwen request cannot be suspended");
+@@ -3268,6 +3398,9 @@ StateAdmission Runtime::beginAt(const ModelRequest &request, uint32_t stateLane)
+   }
+   Impl::Request entry;
+   entry.id = request.id;
++  entry.historySeen = false;
++  entry.historyPacked = entry.historyAppended = 0;
++  entry.router.load(impl_->geometry.target.vocabularySize);
+   entry.promptTokens = static_cast<uint32_t>(request.prompt.size());
+   entry.tokens.assign(request.prompt.begin(), request.prompt.end());
+   entry.maxNewTokens = request.maxNewTokens;
+@@ -3522,6 +3655,8 @@ Runtime::prefillAsync(const BatchPlan &plan,
+           // The client gets the first token now, before the decode cycle that would echo it.
+           if (!impl->emitTerminalAnchor(entry, result))
+             result.firstToken = entry.pendingToken;
++          else
++            entry.router.record(result.outputTokens, 0.0, 0.0);
+         } else {
+           // The first token waits for the request's first mask.
+           impl->captureFinalHidden(entry, lane);
+@@ -3614,8 +3749,10 @@ Runtime::decodeAsync(const BatchPlan &plan,
+   // Wait for a tail this cycle does not continue before writing what it reads.
+   const Impl::DraftLayers layers =
+       impl_->continuesDraftAhead(items) ? Impl::DraftLayers::RanAhead : Impl::DraftLayers::Run;
+-  if (layers == Impl::DraftLayers::Run)
++  if (layers == Impl::DraftLayers::Run) {
++    impl_->history.invalidate();
+     impl_->backend.settleTail();
++  }
+ 
+   const uint32_t width = static_cast<uint32_t>(items.size());
+   std::vector<Impl::DecodeLaneResult> lanes(width);
+@@ -3651,7 +3788,11 @@ Runtime::decodeAsync(const BatchPlan &plan,
+     const std::optional<ops::ThinkingCutoff> &cutoff = policy.thinkingCutoff;
+     const uint32_t left = impl_->verifyBudget ? remaining : kDecodeRows;
+     depths[lane] = std::min({left, kDecodeRows, cutoff && cutoff->row ? cutoff->row + 1 : kDecodeRows}) - 1;
++    if (!impl_->forcedStep && (width != 1 || constrained || cutoff || !entry.grammarChain.empty()))
++      depths[lane] = std::min(depths[lane], 15u);
+     proposals[lane] = impl_->proposeChain(entry, lane, policy, depths[lane]);
++    if (!impl_->forcedStep && proposals[lane].chain() < 31)
++      depths[lane] = std::min(depths[lane], 15u);
+     curves[lane] = impl_->laneCurve(entry, proposals[lane], depths[lane]);
+     // A forced chain grows no tree beside it.
+     holds[lane] = 1 + (proposals[lane].forced ? proposals[lane].chain() : depths[lane]);
+@@ -3662,7 +3803,12 @@ Runtime::decodeAsync(const BatchPlan &plan,
+   const StepCosts::Choice choice = impl_->chooseStep(curves, std::span(holds).first(width),
+                                                      std::span(logicalPositions).first(width), constrained,
+                                                      plan.cycleBoundMilliseconds);
+-  const ops::StepRows step = choice.step;
++  const uint32_t copyRows = proposals[0].chain() == 31 ? 32u : 16u;
++  const bool wideCopy = !impl_->forcedStep && !impl_->verifyBudget && !constrained && width==1 &&
++      impl_->mostStepRows >= copyRows && holds[0] >= copyRows && requests[0]->router.canExpand(
++        Impl::samplingPolicy(*requests[0]).samples(), proposals[0].forced);
++  const ops::StepRows step =
++      wideCopy ? StepCosts::forced(width,copyRows,std::nullopt) : choice.step;
+ #ifdef SPLASH_RUNTIME_INSTRUMENTATION
+   if ((impl_->stepCosts || impl_->costLine) && !impl_->forcedStep) {
+     uint32_t chances = 0;
+@@ -3696,7 +3842,7 @@ Runtime::decodeAsync(const BatchPlan &plan,
+     drafted = drafted || LookupAcceptance::needsDraft(proposals[lane].chances, std::min(most, holds[lane]));
+     // The next step is not chosen yet and may give the lane a whole block.
+     const std::vector<float> next = impl_->nextCopyChances(entry, laneResult.maximumRetained);
+-    ahead = ahead || LookupAcceptance::needsDraft(next, kDecodeRows);
++    ahead = ahead || LookupAcceptance::needsDraft(next, 16u);
+     if (const auto cutoff = Impl::samplingPolicy(entry).thinkingCutoff) {
+       laneResult.endDrafts = cutoff->replacedProposals();
+       laneResult.ownSelections = std::min(cutoff->row, ExecutionLimits::targetVerifyRows);
+@@ -3711,6 +3857,27 @@ Runtime::decodeAsync(const BatchPlan &plan,
+     impl_->prepareDecodeCapture(entry, item, laneResult);
+     maximumRetained[lane] = laneResult.maximumRetained;
+   }
++  // A high-confidence host chain can fill the entire step. The target
++  // still checks every candidate and selects the new anchor as usual.
++  if (wideCopy && requests[0]->router.toolsEnabled() &&
++      proposals[0].chain() >= step.rows - 1 && proposals[0].chances[step.rows-2] > 0.0F) {
++    drafted = false;
++    const auto reach = 2 * step.rows - 1;
++    // Keep the neural tail near the end of a short match. After a miss,
++    // the ordinary Run path rebuilds any draft that did not run ahead.
++    const auto &router = requests[0]->router;
++    ahead = router.toolsEnabled() && router.selected
++        ? router.follow.size() < reach : requests[0]->lookup.proposals(reach).size() < reach;
++  }
++  if (width == 1 && !impl_->forcedStep && !impl_->verifyBudget && !constrained &&
++      !proposals[0].forced && !Impl::samplingPolicy(*requests[0]).samples() &&
++      requests[0]->router.expectsEnd(step.rows))
++    ahead = false;
++  if (wideCopy && step.rows == 32) ahead = false;
++  if (width == 1 && requests[0]->router.audit) {
++    requests[0]->router.draftSteps += drafted;
++    requests[0]->router.aheadSteps += ahead;
++  }
+   for (Impl::DecodeLaneResult &lane : lanes)
+     lane.drafted = drafted;
+ 
+@@ -3748,7 +3915,15 @@ Runtime::decodeAsync(const BatchPlan &plan,
+   const auto targetPart = [&] {
+     impl_->targetModel->startVerifyReads();
+     impl_->encodeBatchVerifyInput(target, step, impl_->anchorPositions(entries, items));
+-    impl_->encodeTargetDecodeForward(target, entries, items, step, *reads);
++    {
++      const auto &router = requests[0]->router;
++      envdraft::Scope profile(width == 1 && step.rows <= 8 && !constrained,
++                              router.expertOrder(), router.toolsEnabled());
++      if (width == 1 && step.rows == 16 && !constrained && router.toolsEnabled() &&
++          envdraft::useDirect16())
++        envdraft::expert.turbo = true;
++      impl_->encodeTargetDecodeForward(target, entries, items, step, *reads);
++    }
+     if (constrained)
+       target.hold([exchange](const metal::HostStepTiming &timing) { exchange->hold = timing; });
+     impl_->encodeVerifyCommit(target, entries, items, {maximumRetained.data(), width}, step);
+@@ -3978,6 +4153,10 @@ void Runtime::end(uint64_t requestId) {
+   auto found = impl_->requests.find(requestId);
+   if (found == impl_->requests.end())
+     return;
++  if (envdraft::useHistory() && std::getenv("ENVDRAFT_STATS"))
++    std::fprintf(stderr, "envdraft archived %u packed %u appended %u\n", unsigned(found->second.historySeen),
++                 found->second.historyPacked, found->second.historyAppended);
++  found->second.router.finish();
+   impl_->releaseImages(found->second);
+   if (found->second.resident)
+     impl_->releaseLane(found->second);
+@@ -4226,7 +4405,7 @@ WarmupStepResult Runtime::warmupDecodeBatch(uint32_t width) {
+   const bool checking = first && impl_->stepCosts && impl_->stepCosts->measured(width);
+   const std::vector<ops::StepRows> checkSteps =
+       checking ? impl_->stepCosts->levelSteps(width) : std::vector<ops::StepRows>{};
+-  const uint32_t laneBlocks = checking ? StepCosts::laneBlocks(checkSteps) : 1;
++  const uint32_t laneBlocks = checking ? StepCosts::laneBlocks(checkSteps) : kv::pagesOf(1 + kDecodeRows);
+   double wallSeconds = 0.0;
+   std::vector<WarmupLaneResult> lanes;
+   std::vector<WarmupPages> pages(width);
+@@ -4357,7 +4536,7 @@ void Runtime::prepareDecodeBatches(std::span<const uint32_t> widths, const std::
+   request.maxNewTokens = 16;
+   beginColdRequest(request, impl_->geometry.target.lanes - 1);
+   try {
+-    const WarmupPages pages = decodeLanePages(0, 1, impl_->kvPages.layout().blockPages());
++    const WarmupPages pages = decodeLanePages(0, kv::pagesOf(1 + kDecodeRows), impl_->kvPages.layout().blockPages());
+     requireRunwayPages(impl_->kvPages, pages, impl_->geometry.target.lanes);
+     BatchPlan prefillPlan{.kind = WorkKind::Prefill, .items = {{id, 1}}, .decodeStage = DecodeStage::Regular};
+     ModelBatchItem item = warmupItem(id, 0, 1, pages);
+@@ -4393,7 +4572,7 @@ WarmupStepResult Runtime::warmupCompositeStateRestore() {
+   try {
+     // Non-contiguous physical ids exercise the page-table lookup.
+     WarmupPages pages;
+-    for (const uint32_t block : {12u, 10u, 11u})
++    for (const uint32_t block : {12u, 10u, 11u, 13u})
+       pages.add(block, impl_->kvPages.layout().blockPages());
+     requireRunwayPages(impl_->kvPages, pages, impl_->geometry.target.lanes);
+     BatchPlan plan{.kind = WorkKind::Prefill,
+diff --git a/runtime/ops/BlockIndexer.cpp b/runtime/ops/BlockIndexer.cpp
+index 1c2cd32ba1008cd725f3fc281ab55187a8f00994..306a14e36d832fe52dd08a80a9fb95cd885916b9 100644
+--- a/runtime/ops/BlockIndexer.cpp
++++ b/runtime/ops/BlockIndexer.cpp
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #include "ops/BlockIndexer.hpp"
+ 
+ #include "metal/abi/BlockIndexer.h"
+@@ -265,7 +266,7 @@ void BlockIndexer::addTreeSelect(metal::CommandGraph &graph, metal::MetalBuffer
+   const uint32_t historyTiles = (history + BLOCK_INDEXER_SCORE_BLOCKS - 1) / BLOCK_INDEXER_SCORE_BLOCKS;
+   graph.add(rows.laneCap <= BLOCK_INDEXER_SCORE_ROWS ? "block_indexer_score_tree" : "block_indexer_score_tree16",
+             {std::move(queries), std::move(blockKeys), rows.tree, rows.laneRows, scores}, params,
+-            {scoreGroups(params.lanes, historyTiles) + 1, 1, params.lanes}, {BLOCK_INDEXER_SCORE_THREADS, 1, 1});
++            {scoreGroups(params.lanes, historyTiles) + 1, (rows.laneCap + 15) / 16, params.lanes}, {BLOCK_INDEXER_SCORE_THREADS, 1, 1});
+   graph.addresses(rows.index.tables);
+   addTreeRank(graph, std::move(scores), std::move(mask), std::move(rowMasks), rows, std::move(selectScratch));
+ }
+diff --git a/runtime/ops/GDN.cpp b/runtime/ops/GDN.cpp
+index 82c8ef91f69f51284d9d1bdcf591986fff97bb7a..cac21f5d047f89827fb65e6b8c406da0c7bca6c0 100644
+--- a/runtime/ops/GDN.cpp
++++ b/runtime/ops/GDN.cpp
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #include "ops/GDN.hpp"
+ 
+ #include "metal/abi/ExecutionGeometry.h"
+@@ -25,9 +26,9 @@ uint32_t headFlags(GdnShape shape, GdnHeadOrder order) noexcept {
+ 
+ static_assert(offsetof(GDNDecodeBatchParams, conv_layer_bytes) == 8);
+ 
+-// The decode kernels hold SPLASH_GDN_NARROW_ROWS rows of a lane, and the _r16 ones every row of a verify block.
+-static_assert(SPLASH_TARGET_VERIFY_ROWS == 16 && SPLASH_GDN_NARROW_ROWS < SPLASH_TARGET_VERIFY_ROWS,
+-              "the _r16 kernels hold every row of a block");
++// The decode kernels hold SPLASH_GDN_NARROW_ROWS rows of a lane, and the _r32 ones every row of a verify block.
++static_assert(SPLASH_TARGET_VERIFY_ROWS == 32 && SPLASH_GDN_NARROW_ROWS < SPLASH_TARGET_VERIFY_ROWS,
++              "the _r32 kernels hold every row of a block");
+ 
+ // A GDN shape the Metal kernels are compiled for. The scans and the fold read no packed rows, so shapes of one head
+ // layout share those kernels, under scanSuffix.
+@@ -279,7 +280,7 @@ PreparedInput GDN::addDecode(metal::CommandGraph &graph, GdnDecodeBuffers buffer
+   for (uint32_t lane = 0; lane < lanes; ++lane) {
+     const uint32_t path = buffers.pendingPaths[lane];
+     // A pending path starts with a step's anchor.
+-    if ((path && !(path & 1)) || path >> SPLASH_TARGET_VERIFY_ROWS)
++    if ((path && !(path & 1)) || uint64_t{path} >> SPLASH_TARGET_VERIFY_ROWS)
+       throw std::invalid_argument("invalid GDN decode tape");
+     most = std::max(most, static_cast<uint32_t>(std::popcount(path)));
+     params.pending_path[lane] = path;
+@@ -302,7 +303,7 @@ PreparedInput GDN::addDecode(metal::CommandGraph &graph, GdnDecodeBuffers buffer
+   const std::string name = std::string("verify_gdn_fused") + tableSuffix(input) + std::string(kernel.suffix);
+   graph.add(stateKernel(normKernel(name, buffers.mixerNorm, shape.headDimension) + (simdgroups == 16 ? "_sg16" : ""),
+                         state.format) +
+-                (most > SPLASH_GDN_NARROW_ROWS ? "_r16" : ""),
++                (most > 16 ? "_r32" : most > SPLASH_GDN_NARROW_ROWS ? "_r16" : ""),
+             std::move(bindings), params, {shape.valueHeads, lanes, 1}, {32 * simdgroups, 1, 1});
+   graph.addresses(buffers.states, true);
+   if (!prepare) return {};
+diff --git a/runtime/ops/LaneRows.hpp b/runtime/ops/LaneRows.hpp
+index b93df2410a1354b6626b25018c8e7d54b9689eda..c522119f43c36c75069e2de4fb02067eb42ab99d 100644
+--- a/runtime/ops/LaneRows.hpp
++++ b/runtime/ops/LaneRows.hpp
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #pragma once
+ 
+ #include "metal/abi/ExecutionGeometry.h"
+@@ -21,7 +22,7 @@ static_assert(kNarrowLaneRows == SPLASH_DRAFT_QUERY_ROWS && kNarrowLaneRows <= S
+ // The least lane cap for `rows` rows over `lanes` lanes: the narrow GDN kernels' where it holds them, else a verify
+ // block's most.
+ [[nodiscard]] constexpr uint32_t verifyLaneCap(uint32_t rows, uint32_t lanes) noexcept {
+-  return rows <= uint64_t{kNarrowLaneRows} * lanes ? kNarrowLaneRows : SPLASH_TARGET_VERIFY_ROWS;
++  return rows <= uint64_t{kNarrowLaneRows} * lanes ? kNarrowLaneRows : rows <= 16ull * lanes ? 16u : SPLASH_TARGET_VERIFY_ROWS;
+ }
+ 
+ // A decode step's rows, packed in lane order, each lane 1 to `laneCap` of them; a kernel's grid spans the cap.
+diff --git a/runtime/ops/LinearGguf.cpp b/runtime/ops/LinearGguf.cpp
+index 59a4f0fda8236e2eb063ec9d95a0403944b765fa..f7bed0743c7c3ade4c1469fb76dd1cdeca43bc3e 100644
+--- a/runtime/ops/LinearGguf.cpp
++++ b/runtime/ops/LinearGguf.cpp
+@@ -1,4 +1,6 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #include "Linear.hpp"
++#include "model/Expert.hpp"
+ 
+ #include "metal/abi/ExecutionGeometry.h"
+ #include "metal/abi/Gguf.h"
+@@ -668,11 +670,26 @@ void Linear::addGgufRegister(metal::CommandGraph &graph, const LinearBuffers &b,
+                                       std::to_string(config.splits) + " splits of " + s.name() + " weights of " +
+                                       std::to_string(s.inputSize) + " inputs");
+       }
+-  if (b.prepared.layout != LinearInput::Table16 || !b.prepared.source.sameView(b.input))
++  static const auto reg = std::getenv("ENVDRAFT_REGISTER_INPUT");
++  const bool stageInput = reg && reg[0] == '1' && !reg[1] &&
++      envdraft::expert.turbo && w.rows == 8 && lanes == 1 && !gate &&
++      k == 8192 && n == 256 && config.splits == 16 && segments.size() == 1 &&
++      segments[0].outputSize == n && segments[0].formatId == quant_affine_format_of(4, 64) &&
++      (b.prepared.layout != LinearInput::Table16 || !b.prepared.source.sameView(b.input));
++  if (!stageInput && (b.prepared.layout != LinearInput::Table16 || !b.prepared.source.sameView(b.input)))
+     graph.add("decode_linear_gguf_prepare", {b.input, b.scratch.input, b.scratch.sums}, k,
+               {k / 32, lanes, 1}, {128, 1, 1});
+   const std::string suffix = "_l" + std::to_string(lanes);
+   const auto [partials, counters] = splitScratch(b, config.splits);
++  const auto direct = [&](std::span<const QuantizedSegment> tensors) {
++    if (!envdraft::expert.turbo || (lanes != 1 && lanes != 2 && lanes != 4)) return;
++    if (std::any_of(tensors.begin(), tensors.end(), [](const QuantizedSegment &s) {
++          return s.formatId == quant_affine_format_of(4, 64);
++        })) {
++      // Mode 1 reads affine coefficients directly. Mode 13 also reads the input in registers.
++      graph.specialize({{5, stageInput ? 13u : 1u}});
++    }
++  };
+   // The fused kernel writes bf16, so fp32 rows take a dispatch per tensor.
+   if (segments.size() > 1 && plan.destination() == FloatOutput::BFloat16) {
+     SegmentOrder order;
+@@ -683,15 +700,17 @@ void Linear::addGgufRegister(metal::CommandGraph &graph, const LinearBuffers &b,
+     graph.add("gguf_decode_sg_fused" + suffix, std::move(bindings), params,
+               {segmentColumns(p) / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});
+     specializeFormats(graph, order);
++    direct(segments);
+     return;
+   }
+   const auto tensor = [&](const QuantizedSegment &s, char epilogue, const metal::MetalBuffer &output,
+                           const metal::MetalBuffer &aux) {
+     graph.add(std::string("gguf_decode_sg_") + s.name() + suffix,
+-              {b.scratch.input, b.scratch.sums, s.plane0, s.plane1Slot(), s.meta, output, partials, counters, aux},
++              {stageInput ? b.input : b.scratch.input, b.scratch.sums, s.plane0, s.plane1Slot(), s.meta, output, partials, counters, aux},
+               GgufDecodeParams{k, config.splits, n, s.columnOffset},
+               {s.outputSize / GGUF_TILE_COLUMNS, config.splits, 1}, {GGUF_REGISTER_THREADS, 1, 1});
+     specializeEpilogue(graph, epilogue, plan.destination());
++    direct({&s, 1});
+   };
+   if (segments.size() == 1) {
+     addDecodeTensor(b, w.epilogue, segments.front(), gate, tensor);
+diff --git a/runtime/ops/MoE.cpp b/runtime/ops/MoE.cpp
+index 0bd3529f5e72ea2c5fa12e36897639f6681b6f24..7d5edca7dc13cb2f064e41d02ca50da910322b8e 100644
+--- a/runtime/ops/MoE.cpp
++++ b/runtime/ops/MoE.cpp
+@@ -1,4 +1,6 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #include "ops/MoE.hpp"
++#include "model/Expert.hpp"
+ 
+ #include "metal/abi/ExecutionGeometry.h"
+ #include "metal/abi/Gguf.h"
+@@ -9,6 +11,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <cstdio>
+ #include <memory>
+ #include <stdexcept>
+ #include <string>
+@@ -186,19 +189,35 @@ void addExperts(metal::CommandGraph &graph, const MoeBuffers &buffers, const Blo
+   const std::array<uint32_t, 2> downFormats = passFormats<2>({down.routed.formatId, down.shared.formatId});
+   // The grouping zeroed the chained passes' counters, which lie past the tile count.
+   if (group.chained && range == MOE_TILES_ALL) {
+-    graph.add(kernel + (mixed ? "_chained_mixed" : "_chained") + slices + activation,
++    const auto af4 = quant_affine_format_of(4, 64);
++    const bool lean = std::getenv("ENVDRAFT_LEAN_STAGE") && envdraft::expert.turbo &&
++                         group.rows == 8 && group.lanes == 1 && plan.tileRows() == 8 &&
++                         (!plan.readsInPlace() || group.rows == 8) &&
++                         hidden == 2048 && intermediate == 512 && !plan.configuration().matrixTile &&
++                         shape.sharedSlices == 1 && !mixed && activation.empty() && slices.empty() &&
++                         gate.routed.formatId == af4 && gate.shared.formatId == af4 &&
++                         down.routed.formatId == af4 && down.shared.formatId == af4;
++    graph.add(lean ? "moe_expert_gguf_m8_lean" : kernel + (mixed ? "_chained_mixed" : "_chained") + slices + activation,
+               {plan.readsInPlace() ? buffers.input : scratch.groupedInput, scratch.tileDescriptors, scratch.tileCount,
+                gate.shared.plane0, gate.shared.plane1Slot(), gate.shared.meta,
+                up.shared.plane0, up.shared.plane1Slot(), up.shared.meta,
+                scratch.expertIntermediate, slots, weights.expertScales, scratch.groupedRoutes,
+                down.shared.plane0, down.shared.plane1Slot(), down.shared.meta, scratch.expertOutput},
+-              MoeGgufChainedParams{gateUpParams, downParams, MOE_CHAINED_POLLS},
++              MoeGgufChainedParams{gateUpParams, downParams, envdraft::expert.active ? envdraft::expert.polls : MOE_CHAINED_POLLS},
+               {(uint64_t{group.gate_up_columns} + group.down_columns) * tiles, 1, 1},
+               metal::IndirectGrid{scratch.tileCount, offsetof(MoeTileCount, chained_grid)},
+               {GGUF_STAGED_THREADS, 1, 1});
+     graph.specialize({{MOE_CONSTANT_FORMAT0, gateUpFormats[0]}, {MOE_CONSTANT_FORMAT1, gateUpFormats[1]},
+                       {MOE_CONSTANT_FORMAT2, gateUpFormats[2]}, {MOE_CONSTANT_FORMAT3, gateUpFormats[3]},
+                       {MOE_CONSTANT_DOWN_FORMAT0, downFormats[0]}, {MOE_CONSTANT_DOWN_FORMAT1, downFormats[1]}});
++    static const auto gate = std::getenv("ENVDRAFT_GATE");
++    if (envdraft::expert.turbo && (group.rows == 8 || group.rows == 16) && plan.tileRows() == 8 && hidden == 2048 &&
++        !plan.configuration().matrixTile && !mixed && shape.sharedSlices == 1 &&
++        gateUpFormats[0] == quant_affine_format_of(4, 64) &&
++        gateUpFormats[3] == gateUpFormats[0]) {
++      const uint32_t flags = group.rows == 8 && gate && gate[0] == '1' && !gate[1] ? 1u : 0u;
++      if (flags) graph.specialize({{MOE_CONSTANT_DOWN_COLUMN_TILES, flags}});
++    }
+     graph.addresses(weights.chunks.planes());
+     return;
+   }
+@@ -418,17 +437,41 @@ void MoE::addRouting(metal::CommandGraph &graph, const MoeBuffers &buffers, cons
+   const uint32_t lanes = group.lanes;
+   if (lanes > SPLASH_MAXIMUM_BATCH_WIDTH) throw std::invalid_argument("a MoE step has more lanes than a batch");
+   if (lanes) requireBytes(buffers.laneRows, uint64_t{lanes} * sizeof(SplashLaneRows), "MoE lane rows");
+-  MoE::addRoutes(graph, buffers.input, weights.router, weights.sharedScalarGate, weights.selectionBias,
+-                 scratch.groupedInput, scratch.selectedExperts, scratch.routingWeights, rows, shape,
+-                 plan.configuration().router);
++  static const auto scores = std::getenv("ENVDRAFT_ROUTE_SCORES");
++  const bool scoreEnabled = scores && scores[0] == '1' && !scores[1] &&
++      weights.router.formatId == GGUF_FMT_BF16;
++  const bool fusedRoute = scoreEnabled && lanes == 1 &&
++      (rows == 8 || rows == 16) && group.chained && !group.streamed && !group.shared_apart &&
++      shape.router == MoeRouter::Softmax && !shape.selectionBias && shape.sharedGate &&
++      shape.sharedSlices == 1 && shape.expertsPerToken == 8 && shape.routerWidth() == 256 &&
++      shape.hiddenSize == 2048 && shape.experts == 256;
++  if (fusedRoute)
++    graph.add("envdraft_route_scores", {buffers.input, weights.router.plane0, scratch.groupedInput,
++        weights.sharedScalarGate.plane0, scratch.routingWeights},
++        GgufFloatParams{rows, 2048, {256,0}, {256,0}, {0,0}, 0},
++        {32+rows,1,1}, {256,1,1});
++  else
++    MoE::addRoutes(graph, buffers.input, weights.router, weights.sharedScalarGate, weights.selectionBias,
++                   scratch.groupedInput, scratch.selectedExperts, scratch.routingWeights, rows, shape,
++                   plan.configuration().router);
+   // The grouping writes the passes' grids too, of live tiles alone: threadgroups that return at once still cost time.
+   // It puts a streamed block's absent experts last and copies the slot table into expertSlots.
+   metal::BufferList grouping{scratch.selectedExperts, scratch.tileDescriptors, scratch.tileCount, scratch.groupedRoutes,
+                              scratch.routeRows, weights.slotTable, scratch.expertSlots};
+   if (lanes) grouping.push_back(buffers.laneRows);
+   const char *kernel = lanes ? "moe_group_routes_verified" : "moe_group_routes";
+-  graph.add(routingKernel(kernel, shape, &CompiledMoeRouting::slicesSuffix), std::move(grouping), group,
++  if (fusedRoute)
++    grouping.insert(grouping.end(), {scratch.groupedInput, buffers.input, weights.sharedScalarGate.plane0,
++                                      scratch.routingWeights});
++  graph.add(fusedRoute ? "envdraft_route_verified"
++                       : routingKernel(kernel, shape, &CompiledMoeRouting::slicesSuffix), std::move(grouping), group,
+             {1, 1, 1}, {lanes ? shape.routerWidth() : MOE_GROUP_THREADS, 1, 1});
++  if (lanes) {
++    const bool reorder = group.chained && !group.streamed && !group.shared_apart &&
++        group.rows <= 8 && group.tile_rows >= group.rows && envdraft::expert.active;
++    const uint32_t order = reorder ? envdraft::expert.order : 1u;
++    graph.specialize({{0, order | (fusedRoute ? 256u : 0u)}});
++  }
+ }
+ 
+ // A streamed block's passes over the experts resident before its load, on the grouping's copy of their slots.
+diff --git a/runtime/ops/RelativeAttention.cpp b/runtime/ops/RelativeAttention.cpp
+index 2cfc3bb523e9bf2000b4da56604d7ad6d4fe387e..ca5d90adb0c91c552444887cd5e6c3506ca8fd6d 100644
+--- a/runtime/ops/RelativeAttention.cpp
++++ b/runtime/ops/RelativeAttention.cpp
+@@ -1,3 +1,4 @@
++// Modified by EnvDraft for the single-lane Qwen4 v131 experiment.
+ #include "ops/RelativeAttention.hpp"
+ 
+ #include "Bfloat16.hpp"
+@@ -88,7 +89,7 @@ RelativeAttentionPlan RelativeAttention::plan(std::span<const kv::ChunkedPrefill
+   const bool decode = step == StepKind::Decode;
+   if (decode)
+     for (const kv::ChunkedPrefillParams &chunk : sequences)
+-      if (chunk.chunk_tokens != sequences.front().chunk_tokens || chunk.chunk_tokens > SPLASH_TARGET_VERIFY_ROWS)
++      if (chunk.chunk_tokens != sequences.front().chunk_tokens || chunk.chunk_tokens > SPLASH_RELATIVE_VERIFY_ROWS)
+         throw std::invalid_argument("a decode step's lanes share a lane cap of at most a verify block's rows");
+   RelativeAttentionPlan plan(layout, step);
+   const AttentionWorkspace slot = attentionWorkspace(SPLASH_RELATIVE_ATTENTION_PART_ROWS, kHeadDimension);
