@@ -1,0 +1,10 @@
+rep,order,task,passed,timeout,requests,tokens,decode_ms,cycles,verify_rows,switched
+0,0,extract,True,False,9,2037,6975.468,335,3306,34
+0,1,exit,True,False,5,881,3619.368,187,1584,21
+0,2,single,False,False,26,9939,24663.637,982,12974,74
+1,0,exit,True,False,5,881,3615.455,187,1584,21
+1,1,single,False,False,22,8498,22355.842,917,11392,74
+1,2,extract,True,False,9,2037,7207.611,335,3306,34
+2,0,single,False,False,26,9975,25829.38,995,13071,74
+2,1,extract,True,False,9,2037,7239.941,335,3306,34
+2,2,exit,True,False,5,881,3738.295,187,1584,21
