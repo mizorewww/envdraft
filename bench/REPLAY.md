@@ -1,13 +1,13 @@
 # Compare two engines on the same Python edit
 
-After [preparing the models](../models/README.md) and [building both versions of Splash](../engine/README.md), run this from the repository root with both local ports free.
+Given a Python file and the instruction to extract a helper function, how long does each engine take to generate the exact same edit? On a [supported Mac](../README.md#quick-start), stop any running EnvDraft server and run the following from the repository root. The command automatically prepares the models and builds both versions of Splash.
 
 ```sh
-.venv/bin/python -m bench.replay
+./envdraft replay
 ```
 
-This replays one real decision from Pi's `extract` task. Pi has just read
-`rollout.py` and Qwen4 now proposes an edit. The command rebuilds that input
+The request was captured when [Pi](https://pi.dev/), a terminal coding agent, had just read
+`rollout.py` and was about to ask Qwen4 for an edit. The command rebuilds that input
 from the [task](commit_jobs.py), [initial file](fixtures/rollout.py.txt),
 and [standard Pi prompt and tools](replay/pi.json). It needs neither Docker
 nor a Pi installation. It never executes a tool, applies an edit or runs the

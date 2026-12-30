@@ -1,12 +1,12 @@
 # Check the numbers offline
 
-Run `python3 evidence/report.py` from the repository root. It uses the Python
+Run `./envdraft report` from the repository root. It uses the Python
 standard library and the CSVs here. You can check the arithmetic on any machine.
 To generate new measurements on a Mac, use the [live benchmark](../bench/README.md).
 
 ## Live Pi tasks
 
-[live.csv](live.csv) contains all nine runs behind the headline. Each row is
+[live.csv](live.csv) contains nine attempts at the [three live tasks](../bench/README.md#three-live-tasks) using EnvDraft. Each row is
 one task. The three rounds restart the server and rotate the task order.
 `rep` and `order` count from zero. The report numbers rounds from one.
 
@@ -90,7 +90,7 @@ tasks](../bench/README.md#three-live-tasks) with the smaller patch on
 the same M3 Max. Six of nine attempts passed. The first and third rounds
 reached 292.19 and 276.51 tok/s. In both, Pi finished `single` but failed
 its tests. In the second round `single` timed out. The run has no pooled
-score and did not reproduce the headline speed.
+score and fell short of the original three-round result.
 
 Pi took different paths across the two complete rounds. For example,
 `single` produced 15,598 net tokens in round one and 8,604 in round three.

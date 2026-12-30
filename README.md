@@ -1,70 +1,89 @@
 # EnvDraft
 
-A small overlay on [Splash 1.9.2](https://github.com/incoai/splash/tree/9b9c018a3c98277a1c245917b24a96858ec18f5a) for running Qwen4-35B-A3B with a coding agent on Apple Silicon. It leaves the target weights alone. It adds an edit-aware candidate index, a tuned DFlash2 draft, a longer history for that draft and an option to verify 32 positions at once.
+[中文说明](README.zh-CN.md) · [Quick start](#quick-start) · [Speed test](#speed-test)
 
-[中文文章](https://mizore.blog/posts/qwen4-350-tokens-per-second-on-m3-max/) · [English article](https://mizore.blog/en/posts/qwen4-350-tokens-per-second-on-m3-max/) · [Measurements](evidence/README.md) · [Patch](engine/v131.patch)
+**EnvDraft speeds up code edits with Qwen4 on Apple Silicon.** It runs the 4-bit Qwen4-35B-A3B model on your Mac and gives your editor a local OpenAI Chat Completions endpoint.
 
-先运行 `./envdraft report` 可以离线复算文章里的结果。用 Apple Silicon Mac 实测时，`./envdraft replay` 会自动编译原版和修改版，回放文中提取函数的那条请求。要让 Pi 自己完成三道题，再准备 Docker 和 npm，运行 `./envdraft benchmark`。下方同时列出了原始实验和发布前复测，耗时取决于硬件和实际生成的内容。
+On an M3 Max, generating [the same Python edit](bench/REPLAY.md#fresh-clone-of-v100) took **3.68 seconds with stock [Splash](https://github.com/incoai/splash) and 2.10 seconds with EnvDraft**. Both produced the same 793 tokens. Only decoding was timed.
 
-## Recalculate the numbers on any machine
+## Why code edits?
+
+Extracting a helper added six lines to a 29-line function. The editor needed the exact text to replace and the replacement, so the model wrote 29 old lines followed by 35 new ones. **Every original line appeared twice.**
+
+Splash, the inference engine EnvDraft builds on, already uses a small model to guess the next few tokens. Qwen4 checks those guesses in parallel. This is called *speculative decoding*.
+
+EnvDraft also finds likely continuations in the code your editor sent. It prepares them in the format the editor expects, including escaped quotes and newlines. Qwen4 can verify up to 32 positions at once. A [draft model tuned for code edits](models/README.md) guesses the parts that need new code. Short edits with little reuse may see no speedup.
+
+## Quick start
 
 ```sh
-git clone --branch v1.0.0 --depth 1 \
-  https://github.com/mizorewww/envdraft.git
+git clone --depth 1 https://github.com/mizorewww/envdraft.git
 cd envdraft
-./envdraft report
 ```
 
-This takes Python 3 and the included CSVs. It runs offline. The report includes the unsuccessful runs and the cases where the generated outputs differed.
+Choose one command. Each works straight after cloning.
 
-## Run the model on a Mac
+| I want to… | Run |
+| --- | --- |
+| Use Qwen4 in my editor | `./envdraft serve` |
+| Compare EnvDraft with stock Splash on my Mac | `./envdraft replay` |
+| Check the [recorded measurements](evidence/) offline with Python 3 on any computer | `./envdraft report` |
 
-The experiment used an M3 Max with 128 GB of unified memory. Use a checkout path without spaces. You need macOS 26.4 or newer, a recent Xcode with the Metal 4 toolchain, Git, `uv` and about 34 GB of model files plus space for builds and caches. The [build notes](engine/README.md) describe the compiler requirements. Check that `xcrun -sdk macosx metal -v` works first.
+`serve` and `replay` automatically build Splash and download the models.
+
+- **Software**  macOS 26.4 or later, [Xcode with Metal 4](engine/README.md) and [uv](https://docs.astral.sh/uv/) (`brew install uv`).
+- **Storage**  A checkout path without spaces and about **34 GB of disk space** for weights plus room for builds.
+- **Memory**  The test Mac had **128 GB of unified memory**. The minimum memory requirement is untested.
+
+## Use it in your editor
+
+Run `./envdraft serve` and leave the terminal open. Once it prints `Qwen4 available`, enter these settings in a client that supports a custom API URL.
+
+| Setting | Value |
+| --- | --- |
+| API | OpenAI Chat Completions |
+| Base URL | `http://127.0.0.1:18382/v1` |
+| Model | `qwen4` |
+| API key, if the client requires one | `local-only` |
+
+The server handles one request at a time on localhost without authentication. Your editor chooses which files to send and applies the edits.
+
+<details>
+<summary>Try an edit from a second terminal without installing an editor</summary>
 
 ```sh
-./envdraft replay
+curl -fsS http://127.0.0.1:18382/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "qwen4",
+    "messages": [{
+      "role": "user",
+      "content": "Subtract a new discount argument. Return only Python code.\n\ndef total(price, tax):\n    return price + tax"
+    }],
+    "stream": false,
+    "max_tokens": 128
+  }' | python3 -c 'import json,sys; print(json.load(sys.stdin)["choices"][0]["message"]["content"])'
 ```
 
-This builds two copies of the same Splash revision, one unmodified and one with the [patch](engine/v131.patch). It fetches [pinned public weights](models/README.md), verifies their hashes and merges a 48.9 MB training delta into DFlash2. Then it [replays the function extraction](bench/REPLAY.md) in the article twice per build, reversing the order. Check the prompt length, generated tokens and output agreement before comparing rates. The tool call is never executed.
+The server returned this function without changing any files.
 
-To verify a smaller edit, run `./envdraft smoke`. Add `--compare` to check both builds, down to the edited file. A short edit can perform about the same on either build. To serve the model locally, run `./envdraft serve` and follow the [Pi client instructions](bench/README.md).
-
-Live commands prepare missing dependencies on first use. Run `./envdraft setup` to repeat setup and recheck the weights. Downloads resume on retry. To reuse local copies, set `ENVDRAFT_MODEL_CACHE` to the parent of the two named model directories before setup. Existing files in the Hugging Face cache are also considered. Builds and weights stay under `.local/` and the Python environment under `.venv/`.
-
-## Let Pi solve the three tasks
-
-Start an ARM64 Docker engine on the Mac and install npm (tested with npm 11). The first run builds a Pi 1.11.0 image from the locked dependencies. Each task runs in a disposable container with network access to the local model, no host mounts and no host agent credentials. See [isolation and scoring](bench/README.md) before running generated shell commands. Stop any running EnvDraft server first.
-
-```sh
-./envdraft benchmark --rounds 1
-./envdraft benchmark
+```python
+def total(price, tax, discount=0):
+    return price + tax - discount
 ```
 
-The full command restarts the engine three times and rotates the tasks. The three tasks are snapshots of real maintenance work in this project. They cover extracting a fixture, preserving failures in a CSV and supporting a single benchmark configuration. They were reused during development. Each attempt gets 65 seconds. Results go in a new CSV in `.local/`. A timeout leaves the round incomplete. The full command returns a nonzero status for an incomplete round or a round below 340 tok/s. Functional correctness has its own column.
+</details>
 
-## How to interpret the measurements
+## Speed test
 
-| Measurement on the original M3 Max | Net decode rate | Scope |
-| --- | ---: | --- |
-| Function extraction, stock Splash | 224.77 tok/s | Same edit, 793 tokens per run |
-| Function extraction, EnvDraft | 373.16 tok/s | Same edit, 793 tokens per run |
-| Three Pi tasks × three rounds, EnvDraft | 352.04 tok/s | All 9 attempts, 6 passed |
-| Only the successful Pi attempts | 268.92 tok/s | 6 attempts |
+Stop any running server with Ctrl-C and run `./envdraft replay`. It sends the [function extraction request](bench/REPLAY.md) twice to each engine in opposite orders. It only reports a speedup when all four replies match, including the exact edit arguments.
 
-On the release build the [same paired replay](bench/REPLAY.md) produced four matching outputs at 207.62 and 342.78 tok/s respectively, a **1.65×** speedup.
+```text
+Four matching outputs. Pooled stock 215.23 tok/s, v131 378.17 tok/s, 1.76x.
+```
 
-The opening comparison is a controlled replay. The live Pi run measures EnvDraft alone. The first token of each response comes from prefill, so decode rate is `sum(tokens − requests) / sum(decode seconds)`. It excludes prefill and tool time. The failed task produced 76.5% of the output. The three live tasks can take different paths even with greedy decoding.
+Here `stock` means Splash 1.9.2 and `v131` means EnvDraft. The ratio compares generation speed after the first token. It excludes reading the prompt, executing tools and running tests. Results vary with the hardware and the edit.
 
-A later rebuild completed one round at 358.84 tok/s and timed out on the third task in the next two rounds. The [evidence](evidence/) keeps these measurements separate. Treat 352.04 as the outcome of one recorded experiment. Rerunning it can give a different result.
+For a [full coding session](bench/README.md#three-live-tasks), `./envdraft benchmark` runs three tasks using EnvDraft alone. It requires Docker and npm. Six of nine attempts passed. The failed task generated most of the tokens. [Task results and timeouts](evidence/README.md) are reported separately.
 
-On the same Mac, the [release check](evidence/release.csv) ran at **292.19 tok/s** in round one and **276.51 tok/s** in round three. The second round timed out on `single`, so the run has no aggregate speed. Six of nine attempts passed.
-
-## What lives here
-
-- [engine/](engine/) has one patch, a builder and a small CPU regression test. The builder fetches the upstream source into a disposable checkout. The unmodified control uses the same commit.
-- [router/](router/) prepares likely tool arguments from context and exposes a local, single-client chat endpoint. The target model verifies the proposals.
-- [models/](models/) pins the weights and reconstructs the v19 draft. The release contains the training delta, with no target weights or training transcripts.
-- [bench/](bench/) and [pi/](pi/) contain the replay, checks, task snapshots and locked Pi environment. [evidence/](evidence/) contains numerical records for offline verification.
-
-The default `splash` branch contains the runnable overlay. The [earlier experiments](https://github.com/mizorewww/envdraft/tree/9cc6c986230a1c4f6a843f8c6753bd6db8e8ca76) and [training loss](https://github.com/mizorewww/envdraft/blob/9cc6c986230a1c4f6a843f8c6753bd6db8e8ca76/tuning/fit.py#L70-L194) are preserved separately. You only need this release to run inference. See the [upstream notices](engine/THIRD_PARTY_NOTICES), [Splash license](engine/LICENSE) and [model sources](models/README.md).
-
+[Source patch](engine/v131.patch) · [Build and license](engine/README.md) · [Model files](models/README.md) · [Issues](https://github.com/mizorewww/envdraft/issues) · [Technical write-up](https://mizore.blog/en/posts/qwen4-350-tokens-per-second-on-m3-max/)
